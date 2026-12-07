@@ -147,14 +147,100 @@ def ffmpeg_input(url):
     return ["-headers", f"X-Radiko-AuthToken: {token}\r\n", "-user_agent", UA, "-i", url]
 
 
-# ---------------------------------------------------------------- live
-def open_live(sid):
-    """ブラウザへ流す AAC(ADTS)ストリームの ffmpeg プロセスを返す。"""
+# ---------------------------------------------------------------- live(ブラウザ)
+def _drain_stderr(proc, label):
+    def run():
+        for line in proc.stderr:
+            line = line.decode(errors="replace").strip()
+            if line:
+                log(f"{label}: {line[:200]}")
+    threading.Thread(target=run, daemon=True).start()
+
+
+def open_live(sid, fmt="mp3"):
+    """ブラウザへ流すストリームの ffmpeg プロセスと Content-Type を返す。
+    mp3: どのブラウザでも再生できる(Pi で MP3 に変換、負荷はごくわずか)
+    aac: 変換なし(ブラウザによっては再生できない)"""
     if not re.fullmatch(r"[A-Z0-9\-_]+", sid):
         raise ValueError("bad station")
-    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", *ffmpeg_input(live_url(sid)),
-           "-vn", "-c:a", "copy", "-f", "adts", "pipe:1"]
-    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if fmt == "aac":
+        out, ctype = ["-c:a", "copy", "-f", "adts"], "audio/aac"
+    else:
+        out, ctype = ["-c:a", "libmp3lame", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-f", "mp3"], "audio/mpeg"
+    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", *ffmpeg_input(live_url(sid)), "-vn", *out, "pipe:1"]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    _drain_stderr(proc, f"ライブ {sid}")
+    return proc, ctype
+
+
+# ---------------------------------------------------------------- Pi 本体で再生
+LOCAL = {"proc": None, "what": None, "device": None, "volume": 80, "started": None}
+
+
+def audio_devices():
+    """/proc/asound/cards から出力先を作る(HDMI は hdmi: プラグイン、それ以外は plughw:)。"""
+    devs = []
+    try:
+        with open("/proc/asound/cards", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                m = re.match(r"\s*\d+\s+\[(\S+)\s*\]:\s*(\S+)\s*-\s*(.+)", line)
+                if not m:
+                    continue
+                cid, driver, name = m.group(1), m.group(2), m.group(3).strip()
+                if "hdmi" in driver.lower():
+                    devs.append({"id": f"hdmi:CARD={cid},DEV=0", "name": f"HDMI ({name})"})
+                else:
+                    devs.append({"id": f"plughw:CARD={cid},DEV=0", "name": name})
+    except FileNotFoundError:
+        pass
+    return devs
+
+
+def local_status():
+    p = LOCAL["proc"]
+    playing = bool(p and p.poll() is None)
+    return {"playing": playing, "what": LOCAL["what"] if playing else None, "device": LOCAL["device"],
+            "volume": LOCAL["volume"], "devices": audio_devices()}
+
+
+def local_stop():
+    p = LOCAL["proc"]
+    if p and p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            p.kill()
+    LOCAL["proc"] = None
+
+
+def local_play(kind, target, device=None, volume=80):
+    """kind: live(target=局ID)/ file(target=録音ファイル名)"""
+    local_stop()
+    devs = audio_devices()
+    if not devs:
+        raise RuntimeError("Pi に音声の出力先がありません(HDMI でテレビ・モニターにつなぐか、USB スピーカーを挿してください)")
+    device = device if device in [d["id"] for d in devs] else devs[0]["id"]
+    volume = max(0, min(150, int(volume)))
+    if kind == "live":
+        if not re.fullmatch(r"[A-Z0-9\-_]+", target):
+            raise ValueError("bad station")
+        inp, label = ffmpeg_input(live_url(target)), target
+    else:
+        path = os.path.join(rec_dir(), os.path.basename(target))
+        if not os.path.isfile(path):
+            raise RuntimeError("ファイルがありません")
+        inp, label = ["-i", path], os.path.basename(target)
+    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", *inp, "-vn", "-af", f"volume={volume / 100:.2f}",
+           "-ac", "2", "-ar", "48000", "-f", "alsa", device]
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    _drain_stderr(proc, f"Pi 再生 {label}")
+    LOCAL.update(proc=proc, what={"kind": kind, "target": target}, device=device, volume=volume,
+                 started=time.time())
+    time.sleep(1.5)
+    if proc.poll() is not None:
+        raise RuntimeError("再生を始められませんでした。ラジオの「ログ」を確認してください")
+    return local_status()
 
 
 # ---------------------------------------------------------------- 予約

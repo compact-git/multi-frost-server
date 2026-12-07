@@ -59,6 +59,11 @@ ja: {
   upd_none:"最新版です。", upd_redo:"同じ版で入れ直す(修復)", upd_nodocker:"Docker が入っていません。更新すると入ります。",
   upd_confirm:"更新します。数分〜十数分かかり、途中で管理画面が再起動します。よろしいですか?",
   upd_started:"更新を始めました。しばらくしてからこの画面を再読み込みしてください。",
+  con_title:"保守用コマンド", con_desc:"複数行を書くと 1 行ずつ順に実行します(root 権限)。cd や変数は次の行へ引き継がれます。入力を待つコマンドは使えません(apt は -y を付けてください)。実行には管理パスワードが必要です。",
+  con_run:"実行", con_stop:"止める", con_stoperr:"エラーで止める", con_pw:"管理パスワード", con_hist:"— 履歴 —",
+  out_label:"再生先", out_browser:"このブラウザ", out_pi:"Pi 本体", fmt_mp3:"MP3(どのブラウザでも)", fmt_aac:"AAC(無変換)",
+  vol:"音量", pi_playing:"Pi で再生中:", pi_idle:"停止中", pi_nodev:"Pi に音声の出力先がありません(HDMI または USB スピーカー)",
+  play_fail:"再生できませんでした。ラジオの設定欄の「ログ」を確認してください。", play_pi:"Pi で再生",
 },
 en: {
   tab_home:"Home", tab_radio:"Radio", tab_storage:"Storage", tab_settings:"Settings",
@@ -119,6 +124,11 @@ en: {
   upd_none:"Up to date.", upd_redo:"Reinstall this version (repair)", upd_nodocker:"Docker is not installed. Updating installs it.",
   upd_confirm:"Update now? It takes several minutes and the admin page restarts during it.",
   upd_started:"Update started. Reload this page after a while.",
+  con_title:"Maintenance commands", con_desc:"Lines run one by one as root. cd and variables carry over. Commands that wait for input cannot be used (add -y to apt). The admin password is required.",
+  con_run:"Run", con_stop:"Stop", con_stoperr:"Stop on error", con_pw:"Admin password", con_hist:"— History —",
+  out_label:"Play on", out_browser:"This browser", out_pi:"The Pi", fmt_mp3:"MP3 (any browser)", fmt_aac:"AAC (no conversion)",
+  vol:"Volume", pi_playing:"Playing on the Pi:", pi_idle:"Stopped", pi_nodev:"The Pi has no audio output (HDMI or USB speaker)",
+  play_fail:"Could not play. Check the Log in the radio settings.", play_pi:"Play on Pi",
 }};
 let LANG = "ja";
 function pickLang(pref){

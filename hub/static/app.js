@@ -58,9 +58,9 @@ async function boot() {
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
-  if (b.dataset.tab === "radio") loadRadio();
+  if (b.dataset.tab === "radio") loadRadio(); else clearInterval(piTimer);
   if (b.dataset.tab === "storage") loadStorage();
-  if (b.dataset.tab === "settings") { loadWifi(); loadUpdate(); }
+  if (b.dataset.tab === "settings") { loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initConsole(); } }
 });
 
 // ------------------------------------------------------------ ジョブ
@@ -233,13 +233,34 @@ async function loadRadio() {
     $("#radio-area").textContent = st.area;
     $("#stations").innerHTML = st.stations.map(s =>
       `<button data-sid="${esc(s.id)}">${s.logo ? `<img src="${esc(s.logo)}" alt="" loading="lazy">` : ""}${esc(s.name)}</button>`).join("");
-    $("#stations").querySelectorAll("button").forEach(b => b.onclick = () => {
-      const p = $("#player");
+    $("#stations").querySelectorAll("button").forEach(b => b.onclick = async () => {
       const playing = b.classList.contains("on");
       $("#stations").querySelectorAll("button").forEach(x => x.classList.remove("on"));
+      $("#play-err").textContent = "";
+      if (outMode() === "pi") {
+        if (playing) { await piStop(); return; }
+        b.classList.add("on"); await piPlay("live", b.dataset.sid); return;
+      }
+      const p = $("#player");
       if (playing) { p.pause(); p.removeAttribute("src"); p.load(); return; }
-      b.classList.add("on"); p.src = "/api/radio/live/" + b.dataset.sid + "?t=" + Date.now(); p.play();
+      b.classList.add("on");
+      p.src = `/api/radio/live/${b.dataset.sid}?fmt=${$("#out-fmt").value}&t=${Date.now()}`;
+      p.play().catch(() => {});
     });
+    $("#player").onerror = async () => {
+      if (!$("#player").getAttribute("src")) return;
+      $("#play-err").textContent = t("play_fail");
+      $("#radio-log").textContent = (await api("/api/radio/log")).join("\n");
+    };
+    $("#out").value = store.get("mfs_out", "browser");
+    $("#out-fmt").value = store.get("mfs_fmt", "mp3");
+    $("#out").onchange = () => { store.set("mfs_out", $("#out").value); applyOut(); };
+    $("#out-fmt").onchange = () => store.set("mfs_fmt", $("#out-fmt").value);
+    $("#pi-stop").onclick = piStop;
+    $("#pi-vol").onchange = () => { store.set("mfs_vol", $("#pi-vol").value); const w = piState && piState.what; if (piState && piState.playing && w) piPlay(w.kind, w.target); };
+    $("#pi-dev").onchange = () => { store.set("mfs_dev", $("#pi-dev").value); const w = piState && piState.what; if (piState && piState.playing && w) piPlay(w.kind, w.target); };
+    $("#pi-vol").value = store.get("mfs_vol", "80");
+    applyOut();
     $("#pg-station").innerHTML = st.stations.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
     const days = []; const now = new Date(); if (now.getHours() < 5) now.setDate(now.getDate() - 1);
     for (let i = -7; i <= 6; i++) { const d = new Date(now); d.setDate(d.getDate() + i);
@@ -250,6 +271,7 @@ async function loadRadio() {
     $("#kw-save").onclick = async () => { await post("/api/radio/keywords", {keywords: $("#kw").value.split("\n")}); toast(t("saved")); setTimeout(loadRes, 3000); };
     $("#r-buffer").onchange = () => post("/api/module/radio/settings", {buffer_sec: $("#r-buffer").value});
   }
+  applyOut();
   $("#r-buffer").value = String((mod.settings || {}).buffer_sec || 30);
   $("#kw").value = (await api("/api/radio/keywords")).join("\n");
   loadPrograms(); loadRes(); loadRecs(); loadDrive();
@@ -287,7 +309,10 @@ async function loadRecs() {
      <button data-a="del" data-i="${i}" class="danger">${t("del")}</button></div>`).join("");
   $("#recordings").querySelectorAll("button[data-a]").forEach(b => b.onclick = async () => {
     const r = recs[+b.dataset.i];
-    if (b.dataset.a === "play") { const p = $("#player"); p.src = "/api/radio/file/" + encodeURIComponent(r.name); p.play(); }
+    if (b.dataset.a === "play") {
+      if (outMode() === "pi") { await piPlay("file", r.name); return; }
+      const p = $("#player"); p.src = "/api/radio/file/" + encodeURIComponent(r.name); p.play().catch(() => {});
+    }
     if (b.dataset.a === "drive") { try { const j = await post("/api/radio/upload", {name: r.name}); showJob(j.job); } catch (e) { toast(e.message); } }
     if (b.dataset.a === "del" && confirm(t("confirm_del"))) { await api("/api/radio/recordings", {method: "DELETE", body: {name: r.name}}); loadRecs(); }
   });
@@ -355,6 +380,77 @@ async function loadWifi() {
     await post("/api/wifi", {chip_fix: e.target.checked});
     if (confirm(t("wf_reboot"))) post("/api/system/reboot"); else loadWifi();
   };
+}
+
+// ------------------------------------------------------------ 小さな保存(ブラウザごと)
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+
+// ------------------------------------------------------------ ラジオの再生先
+let piState = null, piTimer = null;
+const outMode = () => $("#out").value;
+function applyOut() {
+  const pi = outMode() === "pi";
+  document.querySelectorAll(".out-p").forEach(e => e.classList.toggle("hidden", !pi));
+  document.querySelectorAll(".out-b").forEach(e => e.classList.toggle("hidden", pi));
+  if (pi) { const p = $("#player"); p.pause(); refreshPi(); clearInterval(piTimer); piTimer = setInterval(refreshPi, 5000); }
+  else clearInterval(piTimer);
+}
+async function refreshPi() {
+  piState = await api("/api/radio/local");
+  const sel = $("#pi-dev");
+  const want = piState.playing ? piState.device : store.get("mfs_dev", "");
+  sel.innerHTML = piState.devices.length ? piState.devices.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")
+                                         : `<option value="">${t("pi_nodev")}</option>`;
+  if (want && piState.devices.some(d => d.id === want)) sel.value = want;
+  const w = piState.what;
+  $("#pi-now").textContent = piState.playing ? `${t("pi_playing")} ${w.kind === "live" ? w.target : w.target}` : t("pi_idle");
+  $("#stations").querySelectorAll("button").forEach(b => b.classList.toggle("on", !!(piState.playing && w.kind === "live" && w.target === b.dataset.sid)));
+}
+async function piPlay(kind, target) {
+  $("#play-err").textContent = "";
+  try { await post("/api/radio/local", {kind, target, device: $("#pi-dev").value, volume: +$("#pi-vol").value}); }
+  catch (e) { $("#play-err").textContent = e.message; $("#radio-log").textContent = (await api("/api/radio/log")).join("\n"); }
+  refreshPi();
+}
+async function piStop() { await post("/api/radio/local", {action: "stop"}); refreshPi(); }
+
+// ------------------------------------------------------------ 保守用コマンド
+let conSince = 0, conTimer = null;
+function conHistory() { try { return JSON.parse(store.get("mfs_con_hist", "[]")); } catch (e) { return []; } }
+function conFillHistory() {
+  const h = conHistory();
+  $("#con-hist").innerHTML = `<option value="">${t("con_hist")}</option>` +
+    h.map((x, i) => `<option value="${i}">${esc(x.split("\n")[0].slice(0, 60))}${x.includes("\n") ? " …" : ""}</option>`).join("");
+}
+async function conPoll() {
+  const r = await api("/api/console?since=" + conSince);
+  const out = $("#con-out");
+  if (r.total < conSince) { out.textContent = ""; conSince = 0; }
+  if (r.lines.length) { out.textContent += (out.textContent ? "\n" : "") + r.lines.join("\n"); out.scrollTop = out.scrollHeight; }
+  conSince = r.total;
+  $("#con-run").disabled = r.state === "running";
+  if (r.state !== "running") { clearInterval(conTimer); conTimer = null; }
+}
+function initConsole() {
+  $("#con-pw").placeholder = t("con_pw");
+  $("#con-in").placeholder = "df -h\nsystemctl status docker --no-pager\ndocker ps";
+  conFillHistory();
+  $("#con-hist").onchange = () => { const h = conHistory()[+$("#con-hist").value]; if (h) $("#con-in").value = h; $("#con-hist").value = ""; };
+  $("#con-run").onclick = async () => {
+    const script = $("#con-in").value;
+    try {
+      await post("/api/console/run", {script, password: $("#con-pw").value, stop_on_error: $("#con-stoperr").checked});
+      const h = conHistory().filter(x => x !== script); h.unshift(script); store.set("mfs_con_hist", JSON.stringify(h.slice(0, 20))); conFillHistory();
+      $("#con-out").textContent = ""; conSince = 0;
+      clearInterval(conTimer); conTimer = setInterval(conPoll, 1000); conPoll();
+    } catch (e) { toast(e.message); }
+  };
+  $("#con-stop").onclick = async () => { await post("/api/console/stop"); conPoll(); };
+  $("#con-in").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("#con-run").click(); };
+  conPoll();
 }
 
 // ------------------------------------------------------------ キットの更新

@@ -331,3 +331,23 @@ def start_update(tag):
               f"&& bash /root/mfs-install.sh --tag {tag}")
     subprocess.Popen(["systemd-run", "--unit", f"mfs-update-{int(time.time())}", "--collect",
                       "bash", "-c", script + " >> /var/log/multi-frost-server-update.log 2>&1"])
+
+
+# ---------------------------------------------------------------- SSH(openmediavault 対策)
+def ensure_ssh_group(job=None):
+    """openmediavault は SSH を「_ssh」グループの人だけに絞る。導入スクリプトが足すのは
+    pi と sudo で実行した人だけなので、Imager で作った一般ユーザー(UID 1000〜59999)を足して元に戻す。"""
+    import grp
+    import pwd
+    try:
+        members = set(grp.getgrnam("_ssh").gr_mem)
+    except KeyError:
+        return []  # OMV 未導入
+    added = []
+    for u in pwd.getpwall():
+        if 1000 <= u.pw_uid < 60000 and u.pw_shell.endswith(("bash", "sh", "zsh")) and u.pw_name not in members:
+            if subprocess.run(["usermod", "-a", "-G", "_ssh", u.pw_name], capture_output=True).returncode == 0:
+                added.append(u.pw_name)
+    if added and job:
+        job.write("SSH でログインできるよう _ssh グループに追加: " + ", ".join(added))
+    return added

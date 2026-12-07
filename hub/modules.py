@@ -284,6 +284,8 @@ def _install_omv(job, url):
     run(["omv-rpc", "-u", "admin", "WebGui", "setSettings", json.dumps(settings)], job, check=False)
     run("omv-salt deploy run nginx", job, check=False)
     run("systemctl restart nginx", job, check=False)
+    from core import ensure_ssh_group
+    ensure_ssh_group(job)
     job.write("openmediavault の画面は 8080 番に移しました。完了後に一度再起動してください")
 
 

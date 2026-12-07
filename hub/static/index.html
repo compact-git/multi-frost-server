@@ -42,8 +42,17 @@
       <div id="radio-on">
         <div class="panel">
           <div class="row"><h3 data-i="radio_live"></h3><span id="radio-area" class="chip"></span></div>
+          <div class="row out-row">
+            <span data-i="out_label"></span>
+            <select id="out"><option value="browser" data-i="out_browser"></option><option value="pi" data-i="out_pi"></option></select>
+            <select id="out-fmt" class="out-b"><option value="mp3" data-i="fmt_mp3"></option><option value="aac" data-i="fmt_aac"></option></select>
+            <select id="pi-dev" class="out-p"></select>
+            <label class="out-p row" style="flex:1;margin:0"><span data-i="vol"></span><input id="pi-vol" type="range" min="0" max="150" value="80"></label>
+          </div>
           <div id="stations" class="stations"></div>
-          <audio id="player" controls preload="none"></audio>
+          <audio id="player" class="out-b" controls preload="none"></audio>
+          <div class="row out-p"><span id="pi-now" class="muted"></span><button id="pi-stop" data-i="con_stop"></button></div>
+          <p id="play-err" class="err"></p>
         </div>
         <div class="panel">
           <div class="row"><h3 data-i="radio_guide"></h3>
@@ -102,6 +111,19 @@
         <h3 data-i="set_pw"></h3>
         <input id="pw-old" type="password"><input id="pw-new" type="password">
         <button id="pw-save" data-i="save"></button>
+      </div>
+      <div class="panel">
+        <h3 data-i="con_title"></h3>
+        <p class="muted" data-i="con_desc"></p>
+        <div class="row"><select id="con-hist"></select></div>
+        <textarea id="con-in" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+        <div class="row">
+          <input id="con-pw" type="password" autocomplete="current-password">
+          <label class="row" style="flex:none;margin:0"><input type="checkbox" id="con-stoperr" checked style="width:auto;flex:none;min-width:0"> <span data-i="con_stoperr"></span></label>
+          <button id="con-run" data-i="con_run"></button>
+          <button id="con-stop" class="danger" data-i="con_stop"></button>
+        </div>
+        <pre id="con-out" class="console"></pre>
       </div>
       <div class="panel">
         <h3 data-i="upd_title"></h3>

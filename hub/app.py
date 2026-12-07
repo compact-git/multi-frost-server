@@ -21,6 +21,7 @@ import core  # noqa: E402
 import ddns  # noqa: E402
 import gdrive  # noqa: E402
 import modules  # noqa: E402
+import console  # noqa: E402
 import radio  # noqa: E402
 import wifi  # noqa: E402
 from core import JOBS, SESSIONS, load_config, module_cfg, save_config, start_job  # noqa: E402
@@ -175,7 +176,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(radio.programs(q.get("station", ""), q.get("date")))
         m = re.fullmatch(r"/api/radio/live/([A-Z0-9\-_]+)", p)
         if m:
-            return self.stream_live(m.group(1))
+            return self.stream_live(m.group(1), q.get("fmt", "mp3"))
         if p == "/api/radio/reservations":
             return self.send_json(radio.reservations())
         if p == "/api/radio/keywords":
@@ -184,6 +185,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(radio.recordings())
         if p == "/api/radio/log":
             return self.send_json(radio.LOG[-100:])
+        if p == "/api/radio/local":
+            return self.send_json(radio.local_status())
+        if p == "/api/console":
+            return self.send_json(console.status(q.get("since", 0)))
         m = re.fullmatch(r"/api/radio/file/(.+)", p)
         if m:
             name = os.path.basename(unquote(m.group(1)))
@@ -208,15 +213,21 @@ class Handler(BaseHTTPRequestHandler):
                                    "docker": modules.docker_ready()})
         return self.err("not found", 404)
 
-    def stream_live(self, sid):
-        proc = radio.open_live(sid)
+    def stream_live(self, sid, fmt):
+        proc, ctype = radio.open_live(sid, fmt)
+        first = proc.stdout.read(4096)
+        if not first:
+            proc.kill()
+            time.sleep(0.3)
+            return self.err("受信できませんでした。ラジオの「ログ」を確認してください", 502)
         self.send_response(200)
-        self.send_header("Content-Type", "audio/aac")
+        self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
         try:
+            self.wfile.write(first)
             while True:
                 chunk = proc.stdout.read(4096)
                 if not chunk:
@@ -370,6 +381,24 @@ class Handler(BaseHTTPRequestHandler):
                 gdrive.upload(f, folder=radio.settings().get("drive_folder") or "Radi Frost")
                 job.write("保存しました")
             return self.send_json({"job": start_job("drive:upload", up).id})
+        if p == "/api/radio/local":
+            d = self.body_json()
+            if d.get("action") == "stop":
+                radio.local_stop()
+                return self.send_json(radio.local_status())
+            return self.send_json(radio.local_play(d.get("kind", "live"), d.get("target", ""),
+                                                   d.get("device"), d.get("volume", 80)))
+        # ---- 保守用コマンド窓(管理パスワードの再入力が必要)
+        if p == "/api/console/run":
+            d = self.body_json()
+            if not core.check_password(d.get("password", ""), load_config()["admin"]):
+                time.sleep(1)
+                return self.err("管理パスワードが違います", 403)
+            console.run(d.get("script", ""), bool(d.get("stop_on_error", True)))
+            return self.send_json(console.status())
+        if p == "/api/console/stop":
+            console.stop()
+            return self.send_json(console.status())
         # ---- Google ドライブ
         if p == "/api/drive/link":
             return self.send_json(gdrive.start_link())
@@ -430,6 +459,7 @@ ALT_PORT = int(os.environ.get("MFS_ALT_PORT", "8090"))
 
 
 def main():
+    core.ensure_ssh_group()
     radio.start()
     ddns.start()
     modules.PORT80["release"] = release_main
