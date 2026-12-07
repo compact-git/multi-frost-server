@@ -124,7 +124,9 @@ function cardBody(m) {
   case "vpn":
     return m.installed ? `<p>${t("vpn_ok")} <a href="https://${host}:${esc(m.ui_port)}" target="_blank">${t("vpn_ui")} ↗</a></p>` : `<p class="muted">${t("vpn_none")}</p>`;
   case "nas":
-    return `<p class="muted">${m.installed ? t("nas_note") : t("nas_first")}</p>`;
+    return `<p class="muted">${m.installed ? t("nas_note") : t("nas_first")}</p>
+      ${m.installed ? `<p>${t("nas_ports")}: ${esc((m.web_ports || []).join(", ") || "—")}</p>` : ""}
+      ${m.needs_fix ? `<p class="err">⚠ ${t("nas_fix_d")}</p><button data-act="nas-fix">${t("nas_fix")}</button>` : ""}`;
   case "tv": {
     const c = m.check || {};
     const ok = b => `<span class="chip ${b ? "ok" : "ng"}">${b ? "OK" : "—"}</span>`;
@@ -198,6 +200,7 @@ function bindCard(m) {
     const r = await post("/api/ddns/test"); const pre = card.querySelector("[data-ddns]");
     pre.classList.remove("hidden"); pre.textContent = (r.result || []).join("\n");
   });
+  act("nas-fix", async () => { const r = await post("/api/nas/fix"); showJob(r.job); });
   act("fw-fetch", async () => { const r = await post("/api/tv/firmware/fetch"); showJob(r.job); });
   act("fw-file", () => card.querySelector("[data-fw]").click());
   const fw = card.querySelector("[data-fw]");

@@ -344,6 +344,8 @@ class Handler(BaseHTTPRequestHandler):
             blob = self.body_raw(4 * 1024 * 1024)
             job = start_job("tv:firmware", modules.install_firmware_bytes, blob)
             return self.send_json({"job": job.id})
+        if p == "/api/nas/fix":
+            return self.send_json({"job": start_job("nas:port-fix", lambda job: modules.omv_set_port(job, 8080)).id})
         if p == "/api/tv/firmware/fetch":
             return self.send_json({"job": start_job("tv:firmware", modules.fetch_firmware).id})
         if p == "/api/tv/scan":
@@ -434,22 +436,32 @@ class Handler(BaseHTTPRequestHandler):
 
 
 SERVERS = {}
+_PENDING = set()
 
 
 def serve(port):
-    for _ in range(60):
-        try:
-            srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
-            break
-        except OSError:
-            time.sleep(5)  # 他のプログラムが使用中なら空くまで待つ
-    else:
-        print(f"port {port} busy", flush=True)
+    """そのポートで待ち受ける。他のプログラムが使っていれば、空くまで裏で待ち続ける。"""
+    if port in SERVERS or port in _PENDING:
         return
-    srv.daemon_threads = True
-    SERVERS[port] = srv
-    print(f"Multi Frost Server Hub listening on :{port}", flush=True)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    _PENDING.add(port)
+
+    def attempt():
+        warned = False
+        while port not in SERVERS:
+            try:
+                srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+            except OSError:
+                if not warned:
+                    print(f"port {port} busy, waiting", flush=True)
+                    warned = True
+                time.sleep(10)
+                continue
+            srv.daemon_threads = True
+            SERVERS[port] = srv
+            _PENDING.discard(port)
+            print(f"Multi Frost Server Hub listening on :{port}", flush=True)
+            srv.serve_forever()
+    threading.Thread(target=attempt, daemon=True).start()
 
 
 def release_main():
@@ -471,6 +483,9 @@ def main():
     modules.PORT80["reclaim"] = lambda: serve(MAIN_PORT)
     serve(MAIN_PORT)
     serve(ALT_PORT)   # 予備(OMV 導入中や 80 番が使えないとき用)
+    # OMV の画面が 80 番を使っていたら(ポート移動の失敗)、8080 番へ移して管理画面が 80 番を取り直す
+    if modules.omv_needs_fix():
+        start_job("nas:port-fix", lambda job: modules.omv_set_port(job, 8080))
     while True:
         time.sleep(3600)
 

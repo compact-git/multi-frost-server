@@ -286,6 +286,50 @@ def install_omv(job):
         PORT80["reclaim"]()
 
 
+def listen_ports(proc_name):
+    """そのプログラムが待ち受けている TCP ポートの一覧"""
+    ports = set()
+    for line in sh(["ss", "-ltnpH"]).splitlines():
+        if f'"{proc_name}"' in line:
+            addr = line.split()[3]
+            try:
+                ports.add(int(addr.rsplit(":", 1)[1]))
+            except (ValueError, IndexError):
+                pass
+    return sorted(ports)
+
+
+def omv_set_port(job, port=8080):
+    """OMV の画面のポートを変える。今の設定を読み出してポートだけ書き換える(OMV の版による項目の違いに強い)。"""
+    rc, out = run(["omv-rpc", "-u", "admin", "WebGui", "getSettings"], job, check=False)
+    settings = None
+    if rc == 0:
+        try:
+            settings = json.loads(out.strip().splitlines()[-1])
+        except (json.JSONDecodeError, IndexError):
+            settings = None
+    if isinstance(settings, dict):
+        settings["port"] = port
+        rc, _ = run(["omv-rpc", "-u", "admin", "WebGui", "setSettings", json.dumps(settings)], job, check=False)
+    if rc != 0 or not isinstance(settings, dict):
+        job.write("読み出した設定で書き換えられなかったため、最小限の項目で設定します")
+        minimal = {"port": port, "enablessl": False, "sslport": 8443, "forcesslonly": False,
+                   "sslcertificateref": "", "timeout": 30}
+        run(["omv-rpc", "-u", "admin", "WebGui", "setSettings", json.dumps(minimal)], job, check=False)
+    run("omv-salt deploy run nginx", job, check=False)
+    run("systemctl restart nginx", job, check=False)
+    ports = listen_ports("nginx")
+    job.write(f"nginx の待ち受けポート: {ports}")
+    if port not in ports or 80 in ports:
+        raise RuntimeError("OMV の画面を 8080 番へ移せませんでした。上の記録を確認してください")
+    PORT80["reclaim"]()
+    job.write(f"OMV の画面は http://<Piのアドレス>:{port} で開きます")
+
+
+def omv_needs_fix():
+    return omv_installed() and 80 in listen_ports("nginx")
+
+
 def _install_omv(job, url):
     job.write("openmediavault 8 をインストールします(20〜40分ほどかかります)")
     job.write("ネットワーク設定は変更しない(-n)、自動再起動しない(-r)で実行します")
@@ -434,6 +478,8 @@ def status(mid, cfg):
         st["check"] = tv_check()
     if mid == "nas":
         st["installed"] = omv_installed()
+        st["web_ports"] = listen_ports("nginx") if st["installed"] else []
+        st["needs_fix"] = 80 in st["web_ports"]
     if mid == "vpn":
         st.update(vpn_status())
     return st
