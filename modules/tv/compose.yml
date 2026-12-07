@@ -1,0 +1,46 @@
+# 地デジ: Mirakurun(チューナー管理)+ EPGStation(番組表・録画・視聴)
+# PX-S1UD は Linux 標準の DVB ドライバ(smsusb)で動く。B-CAS はコンテナ内の pcscd で読む。
+services:
+  mirakurun:
+    build:
+      context: ./mirakurun
+      args:
+        BASE_IMAGE: ${MIRAKURUN_IMAGE}
+        DVBCONF_REPO: ${DVBCONF_REPO}
+        DVBCONF_REF: ${DVBCONF_REF}
+    image: multi-frost-server/mirakurun:local
+    container_name: mfs-mirakurun
+    network_mode: host
+    privileged: true          # /dev/dvb と USB カードリーダーを使うため
+    cap_add: [SYS_ADMIN, SYS_NICE]
+    environment:
+      TZ: ${TZ}
+      LOG_LEVEL: "2"
+    volumes:
+      - ${MFS_STATE}/tv/mirakurun/config:/app-config
+      - ${MFS_STATE}/tv/mirakurun/data:/app-data
+      - /dev:/dev
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "1m", max-file: "3"}}
+
+  epgstation:
+    build:
+      context: ./epgstation
+      args:
+        BASE_IMAGE: ${EPGSTATION_IMAGE}
+    image: multi-frost-server/epgstation:local
+    container_name: mfs-epgstation
+    network_mode: host
+    depends_on: [mirakurun]
+    devices:
+      - ${ENC_DEVICE}:${ENC_DEVICE}   # Pi 4 は /dev/video11(ハードウェアエンコーダー)、Pi 5 は /dev/null
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ${MFS_STATE}/tv/epgstation/config.yml:/app/config/config.yml:ro
+      - ${MFS_STATE}/tv/epgstation/data:/app/data
+      - ${MFS_STATE}/tv/epgstation/logs:/app/logs
+      - ${MFS_DATA}/tv/recorded:/app/recorded
+      - ${MFS_DATA}/tv/thumbnail:/app/thumbnail
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "1m", max-file: "3"}}

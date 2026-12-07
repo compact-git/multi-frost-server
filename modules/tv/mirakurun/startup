@@ -1,0 +1,5 @@
+#!/bin/sh
+# Mirakurun 起動前に pcscd を立ち上げる(ホスト側では pcscd を動かさない)
+mkdir -p /run/pcscd
+pcscd --foreground >/dev/null 2>&1 &
+sleep 1

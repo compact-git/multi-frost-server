@@ -1,0 +1,1 @@
+- [bash, -c, "mkdir -p /etc/NetworkManager/conf.d && printf '[connection]\\nwifi.powersave = 2\\n' > /etc/NetworkManager/conf.d/mfs-wifi-powersave.conf"]

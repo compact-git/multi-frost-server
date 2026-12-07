@@ -1,0 +1,375 @@
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtBytes = n => { if (n == null) return "-"; const u = ["B","KB","MB","GB","TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + u[i]; };
+const host = location.hostname;
+const ICONS = {vpn:"🛡", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", tunnel:"🌐", ddns:"🔁"};
+let STATUS = null;
+
+async function api(path, opt = {}) {
+  const o = {method: opt.method || "GET", headers: {"X-MFS": "1"}, credentials: "same-origin"};
+  if (opt.body !== undefined) {
+    if (opt.raw) { o.body = opt.body; o.headers["Content-Type"] = "application/octet-stream"; }
+    else { o.body = JSON.stringify(opt.body); o.headers["Content-Type"] = "application/json"; }
+    if (o.method === "GET") o.method = "POST";
+  }
+  const r = await fetch(path, o);
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && !path.startsWith("/api/login")) { boot(); throw new Error("login"); }
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+const post = (p, b = {}) => api(p, {method: "POST", body: b});
+function toast(msg) { alert(msg); }
+
+// ------------------------------------------------------------ 認証
+async function boot() {
+  const me = await api("/api/me");
+  pickLang(me.lang);
+  $("#ver").textContent = "Multi Frost Server v" + (me.kit || "?") + " — © compact";
+  if (me.logged_in) {
+    $("#auth").classList.add("hidden"); $("#main").classList.remove("hidden"); $("#tabs").classList.remove("hidden"); refresh();
+    const jid = new URLSearchParams(location.search).get("job"); if (jid) showJob(jid);
+    return;
+  }
+  $("#main").classList.add("hidden"); $("#tabs").classList.add("hidden"); $("#auth").classList.remove("hidden");
+  const setup = me.setup;
+  $("#auth-title").textContent = t(setup ? "setup_title" : "login_title");
+  $("#auth-desc").textContent = t(setup ? "setup_desc" : "login_desc");
+  $("#auth-pw").placeholder = t("pw"); $("#auth-pw2").placeholder = t("pw2");
+  $("#auth-pw2").classList.toggle("hidden", !setup);
+  $("#auth-go").textContent = t("go");
+  $("#auth-go").onclick = async () => {
+    $("#auth-err").textContent = "";
+    const pw = $("#auth-pw").value;
+    try {
+      if (setup) {
+        if (pw !== $("#auth-pw2").value) { $("#auth-err").textContent = t("pw_mismatch"); return; }
+        await post("/api/setup", {password: pw});
+      } else await post("/api/login", {password: pw});
+      $("#auth-pw").value = $("#auth-pw2").value = "";
+      boot();
+    } catch (e) { $("#auth-err").textContent = e.message; }
+  };
+  $("#auth-pw").onkeydown = e => { if (e.key === "Enter" && !setup) $("#auth-go").click(); };
+}
+
+// ------------------------------------------------------------ タブ
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
+  if (b.dataset.tab === "radio") loadRadio();
+  if (b.dataset.tab === "storage") loadStorage();
+  if (b.dataset.tab === "settings") loadWifi();
+});
+
+// ------------------------------------------------------------ ジョブ
+function showJob(id, after) {
+  $("#job").classList.remove("hidden");
+  $("#job-log").textContent = "";
+  let timer;
+  const tick = async () => {
+    try {
+      const j = await api("/api/jobs/" + id);
+      $("#job-title").textContent = j.title;
+      $("#job-state").textContent = t(j.state === "running" ? "running" : j.state === "done" ? "done" : "error");
+      $("#job-state").className = "chip " + (j.state === "done" ? "ok" : j.state === "error" ? "ng" : "warn");
+      const pre = $("#job-log"); const atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
+      pre.textContent = j.log.join("\n"); if (atEnd) pre.scrollTop = pre.scrollHeight;
+      if (j.state === "running") timer = setTimeout(tick, 1500); else { refresh(); after && after(j); }
+    } catch (e) { timer = setTimeout(tick, 3000); }
+  };
+  $("#job-close").onclick = () => { clearTimeout(timer); $("#job").classList.add("hidden"); refresh(); };
+  tick();
+}
+
+// ------------------------------------------------------------ ホーム
+async function refresh() {
+  STATUS = await api("/api/status");
+  const s = STATUS.system;
+  const memPct = s.mem_total ? Math.round(s.mem_used / s.mem_total * 100) : 0;
+  const diskPct = s.disk_total ? Math.round(s.disk_used / s.disk_total * 100) : 0;
+  $("#sys").innerHTML = `
+    <div><span>${t("sys_model")}</span><b style="font-size:14px">${esc(s.model)}</b></div>
+    <div><span>${t("sys_temp")}</span><b>${s.temp ?? "-"}℃</b></div>
+    <div><span>${t("sys_load")}</span><b>${s.load != null ? s.load.toFixed(2) : "-"}</b></div>
+    <div><span>${t("sys_mem")}</span><b>${memPct}%</b><div class="bar-meter"><i style="width:${memPct}%"></i></div></div>
+    <div><span>${t("sys_disk")} (${esc(STATUS.data_root)})</span><b>${fmtBytes(s.disk_total - s.disk_used)}</b><div class="bar-meter"><i style="width:${diskPct}%"></i></div></div>
+    <div><span>${t("sys_ip")}</span><b style="font-size:14px">${esc((s.ips || []).slice(0, 2).join(" "))}</b></div>
+    ${s.boot_sd ? `<div style="grid-column:1/-1" class="muted">⚠ ${t("sd_warn")}</div>` : ""}`;
+  $("#mods").innerHTML = STATUS.modules.map(cardHtml).join("");
+  STATUS.modules.forEach(bindCard);
+  $("#root-path").value = STATUS.data_root;
+}
+
+function link(port, path = "") { return `${location.protocol}//${host}:${port}${path}`; }
+
+function cardHtml(m) {
+  const running = (m.containers || []).filter(c => c.state === "running").length;
+  const total = (m.containers || []).length;
+  let chip = m.enabled ? `<span class="chip ok">${t("on")}</span>` : `<span class="chip">${t("off")}</span>`;
+  if (m.enabled && total && running < total) chip = `<span class="chip warn">${running}/${total}</span>`;
+  const open = m.enabled && m.port ? `<a href="${link(m.port)}" target="_blank" rel="noopener">${t("open")} ↗</a>` : "";
+  return `<div class="panel card" id="card-${m.id}">
+    <div class="head"><div class="ico">${ICONS[m.id]}</div>
+      <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
+      ${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label></div>
+    <div class="body">${cardBody(m)}</div>
+    <div class="row">${open}</div></div>`;
+}
+
+function cardBody(m) {
+  const S = m.settings || {};
+  switch (m.id) {
+  case "vpn":
+    return m.installed ? `<p>${t("vpn_ok")} <a href="https://${host}:${esc(m.ui_port)}" target="_blank">${t("vpn_ui")} ↗</a></p>` : `<p class="muted">${t("vpn_none")}</p>`;
+  case "nas":
+    return `<p class="muted">${m.installed ? t("nas_note") : t("nas_first")}</p>`;
+  case "tv": {
+    const c = m.check || {};
+    const ok = b => `<span class="chip ${b ? "ok" : "ng"}">${b ? "OK" : "—"}</span>`;
+    return `<table>
+      <tr><td>${t("tv_tuner")}</td><td>${ok(c.tuner && c.dvb)}</td></tr>
+      <tr><td>${t("tv_fw")}</td><td>${ok(c.firmware)} <button data-act="fw-fetch">${t("tv_fw_fetch")}</button>
+        <button data-act="fw-file">${t("tv_fw_upload")}</button><input type="file" class="hidden" data-fw></td></tr>
+      <tr><td>${t("tv_reader")}</td><td>${ok(c.reader)}</td></tr>
+      <tr><td>${t("tv_enc")}</td><td>${c.model === "Pi 5" ? t("enc_sw") : t("enc_hw")}</td></tr></table>
+      <p class="muted">${t("tv_help")}</p>
+      ${m.enabled ? `<button data-act="scan">${t("tv_scan")}</button>` : ""}
+      <details data-adv><summary>${t("tv_adv")}</summary>
+        <p class="muted">tuners.yml</p><textarea rows="8" data-f="tuners.yml"></textarea>
+        <p class="muted">channels.yml</p><textarea rows="8" data-f="channels.yml"></textarea>
+        <button data-act="tvfiles">${t("save")}</button></details>`;
+  }
+  case "cloud":
+    return `<details><summary>${t("settings")}</summary>
+      <label>${t("cloud_user")}<input data-k="admin_user" value="${esc(S.admin_user)}"></label>
+      <label>${t("cloud_pw")}<input data-k="admin_password" type="password" value="${esc(S.admin_password)}"></label>
+      <label>${t("cloud_host")}<input data-k="public_host" placeholder="cloud.example.com" value="${esc(S.public_host)}"></label>
+      <p class="muted">${t("cloud_note")}</p><button data-act="save">${t("save")}</button></details>`;
+  case "media":
+    return `<p class="muted">Kodi: 「Jellyfin for Kodi」 / WebDAV: Nextcloud</p>`;
+  case "radio":
+    return `<p class="muted">${t("tab_radio")} → ${t("radio_live")} / ${t("radio_guide")} / ${t("radio_res")}</p>`;
+  case "tunnel":
+    return `<details><summary>${t("settings")}</summary>
+      <label>${t("tunnel_token")}<textarea data-k="token" rows="3">${esc(S.token)}</textarea></label>
+      <button data-act="save">${t("save")}</button>
+      <p class="muted">${t("tunnel_map")}</p>
+      <table><tr><th>例</th><th>Service</th></tr>
+        <tr><td>home.example.com</td><td><code>http://localhost:80</code></td></tr>
+        <tr><td>cloud.example.com</td><td><code>http://localhost:8081</code></td></tr>
+        <tr><td>tv.example.com</td><td><code>http://localhost:8888</code></td></tr>
+        <tr><td>nas.example.com</td><td><code>http://localhost:8080</code></td></tr></table>
+      <p class="muted">⚠ ${t("tunnel_warn")}</p></details>`;
+  case "ddns":
+    return `<details><summary>${t("settings")}</summary>
+      <label>${t("ddns_id")}<input data-k="mydns_id" value="${esc(S.mydns_id)}"></label>
+      <label>${t("ddns_pw")}<input data-k="mydns_password" type="password" value="${esc(S.mydns_password)}"></label>
+      <label><input type="checkbox" data-k="mydns_ipv6" style="width:auto" ${S.mydns_ipv6 ? "checked" : ""}> ${t("ddns_v6")}</label>
+      <label>${t("ddns_urls")}<textarea data-k="custom_urls" rows="2">${esc(S.custom_urls)}</textarea></label>
+      <label>${t("ddns_int")}<input data-k="interval_min" type="number" min="10" value="${esc(S.interval_min || 60)}"></label>
+      <div class="row"><button data-act="save">${t("save")}</button><button data-act="ddns-test">${t("ddns_test")}</button></div>
+      <pre data-ddns class="hidden"></pre></details>`;
+  }
+  return "";
+}
+
+function bindCard(m) {
+  const card = $("#card-" + m.id);
+  card.querySelector(".switch input").onchange = async e => {
+    const on = e.target.checked;
+    if (!on && !confirm(t("confirm_off"))) { e.target.checked = true; return; }
+    try {
+      const r = await post(`/api/module/${m.id}/${on ? "enable" : "disable"}`);
+      // NAS の初回導入中は 80 番を OMV に明け渡すので、予備ポートへ移って経過を表示
+      if (m.id === "nas" && on && !m.installed && location.port !== "8090") { location.href = `${location.protocol}//${host}:8090/?job=${r.job}`; return; }
+      showJob(r.job);
+    }
+    catch (err) { e.target.checked = !on; toast(err.message); }
+  };
+  const act = (name, fn) => { const b = card.querySelector(`[data-act="${name}"]`); if (b) b.onclick = fn; };
+  act("save", async () => {
+    const body = {};
+    card.querySelectorAll("[data-k]").forEach(i => body[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value);
+    try { await post(`/api/module/${m.id}/settings`, body); toast(t("saved")); } catch (e) { toast(e.message); }
+  });
+  act("ddns-test", async () => {
+    const r = await post("/api/ddns/test"); const pre = card.querySelector("[data-ddns]");
+    pre.classList.remove("hidden"); pre.textContent = (r.result || []).join("\n");
+  });
+  act("fw-fetch", async () => { const r = await post("/api/tv/firmware/fetch"); showJob(r.job); });
+  act("fw-file", () => card.querySelector("[data-fw]").click());
+  const fw = card.querySelector("[data-fw]");
+  if (fw) fw.onchange = async () => {
+    const f = fw.files[0]; if (!f) return;
+    const r = await api("/api/tv/firmware", {method: "POST", raw: true, body: await f.arrayBuffer()}); showJob(r.job);
+  };
+  act("scan", async () => { const r = await post("/api/tv/scan"); showJob(r.job); });
+  const adv = card.querySelector("[data-adv]");
+  if (adv) adv.ontoggle = async () => {
+    if (!adv.open) return;
+    const f = await api("/api/tv/files");
+    adv.querySelectorAll("[data-f]").forEach(ta => ta.value = f[ta.dataset.f] || "");
+  };
+  act("tvfiles", async () => {
+    const body = {}; adv.querySelectorAll("[data-f]").forEach(ta => body[ta.dataset.f] = ta.value);
+    await post("/api/tv/files", body); toast(t("saved"));
+  });
+}
+
+// ------------------------------------------------------------ ラジオ
+let radioLoaded = false;
+const fmtT = s => `${s.slice(4, 6)}/${s.slice(6, 8)} ${s.slice(8, 10)}:${s.slice(10, 12)}`;
+
+async function loadRadio() {
+  const mod = STATUS && STATUS.modules.find(m => m.id === "radio");
+  const on = mod && mod.enabled;
+  $("#radio-off").classList.toggle("hidden", on); $("#radio-on").classList.toggle("hidden", !on);
+  if (!on) return;
+  if (!radioLoaded) {
+    radioLoaded = true;
+    const st = await api("/api/radio/stations");
+    $("#radio-area").textContent = st.area;
+    $("#stations").innerHTML = st.stations.map(s =>
+      `<button data-sid="${esc(s.id)}">${s.logo ? `<img src="${esc(s.logo)}" alt="" loading="lazy">` : ""}${esc(s.name)}</button>`).join("");
+    $("#stations").querySelectorAll("button").forEach(b => b.onclick = () => {
+      const p = $("#player");
+      const playing = b.classList.contains("on");
+      $("#stations").querySelectorAll("button").forEach(x => x.classList.remove("on"));
+      if (playing) { p.pause(); p.removeAttribute("src"); p.load(); return; }
+      b.classList.add("on"); p.src = "/api/radio/live/" + b.dataset.sid + "?t=" + Date.now(); p.play();
+    });
+    $("#pg-station").innerHTML = st.stations.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+    const days = []; const now = new Date(); if (now.getHours() < 5) now.setDate(now.getDate() - 1);
+    for (let i = -7; i <= 6; i++) { const d = new Date(now); d.setDate(d.getDate() + i);
+      const v = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+      days.push(`<option value="${v}" ${i === 0 ? "selected" : ""}>${d.getMonth() + 1}/${d.getDate()}</option>`); }
+    $("#pg-date").innerHTML = days.join("");
+    $("#pg-station").onchange = $("#pg-date").onchange = loadPrograms;
+    $("#kw-save").onclick = async () => { await post("/api/radio/keywords", {keywords: $("#kw").value.split("\n")}); toast(t("saved")); setTimeout(loadRes, 3000); };
+    $("#r-buffer").onchange = () => post("/api/module/radio/settings", {buffer_sec: $("#r-buffer").value});
+  }
+  $("#r-buffer").value = String((mod.settings || {}).buffer_sec || 30);
+  $("#kw").value = (await api("/api/radio/keywords")).join("\n");
+  loadPrograms(); loadRes(); loadRecs(); loadDrive();
+  $("#radio-log").textContent = (await api("/api/radio/log")).join("\n");
+}
+
+async function loadPrograms() {
+  const list = await api(`/api/radio/programs?station=${encodeURIComponent($("#pg-station").value)}&date=${$("#pg-date").value}`);
+  $("#programs").innerHTML = list.map((p, i) =>
+    `<div class="item"><div class="t"><b>${esc(p.title)}</b><span>${fmtT(p.ft)}–${p.to.slice(8, 10)}:${p.to.slice(10, 12)} ${esc(p.pfm)}</span></div>
+     <button data-i="${i}">${t("reserve")}</button></div>`).join("");
+  $("#programs").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    try { await post("/api/radio/reservations", list[+b.dataset.i]); b.disabled = true; loadRes(); } catch (e) { toast(e.message); }
+  });
+}
+
+async function loadRes() {
+  const res = await api("/api/radio/reservations");
+  $("#reservations").innerHTML = res.map(r =>
+    `<div class="item"><div class="t"><b>${esc(r.title)}</b><span>${fmtT(r.ft)} ${esc(r.station)} ${r.source === "keyword" ? "🔑" : ""}</span></div>
+     <span class="chip ${r.state === "done" ? "ok" : r.state === "failed" || r.state === "missed" ? "ng" : r.state === "recording" ? "warn" : ""}">${t("st_" + r.state)}</span>
+     ${r.state === "waiting" ? `<button data-id="${esc(r.id)}">${t("del")}</button>` : ""}</div>`).join("");
+  $("#reservations").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    await api("/api/radio/reservations", {method: "DELETE", body: {id: b.dataset.id}}); loadRes();
+  });
+}
+
+async function loadRecs() {
+  const recs = await api("/api/radio/recordings");
+  $("#recordings").innerHTML = recs.map((r, i) =>
+    `<div class="item"><div class="t"><b>${esc(r.name)}</b><span>${fmtBytes(r.size)}</span></div>
+     <button data-a="play" data-i="${i}">${t("play")}</button>
+     <a href="/api/radio/file/${encodeURIComponent(r.name)}?dl=1"><button>${t("dl")}</button></a>
+     <button data-a="drive" data-i="${i}">${t("upload_drive")}</button>
+     <button data-a="del" data-i="${i}" class="danger">${t("del")}</button></div>`).join("");
+  $("#recordings").querySelectorAll("button[data-a]").forEach(b => b.onclick = async () => {
+    const r = recs[+b.dataset.i];
+    if (b.dataset.a === "play") { const p = $("#player"); p.src = "/api/radio/file/" + encodeURIComponent(r.name); p.play(); }
+    if (b.dataset.a === "drive") { try { const j = await post("/api/radio/upload", {name: r.name}); showJob(j.job); } catch (e) { toast(e.message); } }
+    if (b.dataset.a === "del" && confirm(t("confirm_del"))) { await api("/api/radio/recordings", {method: "DELETE", body: {name: r.name}}); loadRecs(); }
+  });
+}
+
+async function loadDrive() {
+  const d = await api("/api/drive");
+  const S = (STATUS.modules.find(m => m.id === "radio").settings) || {};
+  let h = `<h3 style="margin-top:12px">${t("drive")}</h3>`;
+  if (!d.configured) h += `<p class="muted">${t("drive_cfg_missing")}</p>`;
+  else if (d.connected) h += `<p><span class="chip ok">${t("drive_connected")}</span> <button id="dr-unlink">${t("drive_unlink")}</button></p>`;
+  else if (d.pending) h += `<p>${t("drive_code")} <b style="font-size:20px;letter-spacing:.1em">${esc(d.pending.user_code)}</b><br>
+      <a href="${esc(d.pending.url)}" target="_blank" rel="noopener">${esc(d.pending.url)}</a></p>`;
+  else h += `<button id="dr-link">${t("drive_link")}</button>`;
+  h += `<label><input type="checkbox" id="dr-auto" style="width:auto" ${S.drive_upload ? "checked" : ""}> ${t("drive_auto")}</label>
+        <label><input type="checkbox" id="dr-del" style="width:auto" ${S.drive_delete_local ? "checked" : ""}> ${t("drive_del")}</label>
+        <label>${t("drive_folder")}<input id="dr-folder" value="${esc(S.drive_folder || "Radi Frost")}"></label>
+        <button id="dr-save">${t("save")}</button>`;
+  $("#drive-box").innerHTML = h;
+  const b = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+  b("#dr-link", async () => { try { await post("/api/drive/link"); loadDrive(); pollDrive(); } catch (e) { toast(e.message); } });
+  b("#dr-unlink", async () => { await post("/api/drive/disconnect"); loadDrive(); });
+  b("#dr-save", async () => { await post("/api/module/radio/settings", {drive_upload: $("#dr-auto").checked,
+    drive_delete_local: $("#dr-del").checked, drive_folder: $("#dr-folder").value}); await refresh(); toast(t("saved")); });
+}
+function pollDrive() { let n = 0; const iv = setInterval(async () => {
+  const d = await api("/api/drive"); if (!d.pending || ++n > 360) { clearInterval(iv); loadDrive(); } }, 5000); }
+
+// ------------------------------------------------------------ 保存先
+async function loadStorage() {
+  const disks = await api("/api/disks");
+  $("#disks").innerHTML = disks.map((d, i) =>
+    `<div class="item"><div class="t"><b>${esc(d.label || d.path)} <span class="muted">${esc(d.model || "")}</span></b>
+      <span>${esc(d.path)} · ${esc(d.fstype || "-")} · ${fmtBytes(d.size)} ${d.mount ? "· " + esc(d.mount) : ""}</span></div>
+      ${d.system ? `<span class="chip">${t("system")}</span>` : d.mount
+        ? `<button data-use="${esc(d.mount)}">${t("use_here")}</button>` : `<button data-m="${i}">${t("mount")}</button>`}</div>`).join("");
+  $("#disks").querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
+    if (!confirm(t("confirm_mount"))) return;
+    try { const r = await post("/api/disks/mount", {path: disks[+b.dataset.m].path}); showJob(r.job, loadStorage); } catch (e) { toast(e.message); }
+  });
+  $("#disks").querySelectorAll("[data-use]").forEach(b => b.onclick = () => { $("#root-path").value = b.dataset.use + "/multi-frost-server"; });
+}
+$("#root-save").onclick = async () => {
+  try { const r = await post("/api/data_root", {path: $("#root-path").value}); toast(r.note); refresh(); } catch (e) { toast(e.message); }
+};
+
+// ------------------------------------------------------------ Wi-Fi
+async function loadWifi() {
+  const w = await api("/api/wifi");
+  if (!w.iface) { $("#wifi").innerHTML = `<p class="muted">${t("wf_none")}</p>`; return; }
+  const c = w.counts || {};
+  $("#wifi").innerHTML = `
+    ${w.wired ? `<p class="muted">${t("wf_wired")}</p>` : ""}
+    <table><tr><td>${t("wf_conn")}</td><td>${esc(w.ssid || "—")} ${w.security ? `<span class="chip">${esc(w.security)}</span>` : ""}</td></tr>
+      <tr><td>${t("wf_signal")}</td><td>${esc(w.signal ?? "—")}</td></tr>
+      <tr><td>${t("wf_ps")}</td><td>${esc(w.powersave || "—")}</td></tr>
+      <tr><td>${t("wf_counts")}</td><td>${c.reconnects || 0} / ${c.nm_restarts || 0} / ${c.driver_reloads || 0} ${c.last_time ? "(" + esc(c.last_action) + " " + esc(c.last_time) + ")" : ""}</td></tr></table>
+    ${w.rej16 >= 3 && !w.chip_fix.length ? `<p class="err">⚠ ${t("wf_rej").replace("%n", w.rej16)}</p>` : ""}
+    <div class="row"><label class="switch"><input type="checkbox" id="wf-guard" ${w.guard ? "checked" : ""}><span></span></label> ${t("wf_guard")}</div>
+    <p class="muted">${t("wf_guard_d")}</p>
+    <div class="row"><label class="switch"><input type="checkbox" id="wf-chip" ${w.chip_fix.length ? "checked" : ""}><span></span></label> ${t("wf_chip")}</div>
+    <p class="muted">${t("wf_chip_d")}</p>`;
+  $("#wf-guard").onchange = e => post("/api/wifi", {guard: e.target.checked}).then(loadWifi);
+  $("#wf-chip").onchange = async e => {
+    await post("/api/wifi", {chip_fix: e.target.checked});
+    if (confirm(t("wf_reboot"))) post("/api/system/reboot"); else loadWifi();
+  };
+}
+
+// ------------------------------------------------------------ 設定
+$("#lang").onchange = async () => { await post("/api/lang", {lang: $("#lang").value}); pickLang($("#lang").value); refresh(); };
+$("#pw-save").onclick = async () => {
+  try { await post("/api/password", {old: $("#pw-old").value, new: $("#pw-new").value}); $("#pw-old").value = $("#pw-new").value = ""; toast(t("saved")); }
+  catch (e) { toast(e.message); }
+};
+$("#reboot").onclick = () => confirm(t("confirm_reboot")) && post("/api/system/reboot");
+$("#shutdown").onclick = () => confirm(t("confirm_shutdown")) && post("/api/system/shutdown");
+$("#logout").onclick = async () => { await post("/api/logout"); boot(); };
+
+// 入力中・設定を開いている間は再描画しない
+setInterval(() => {
+  const busy = document.querySelector("#mods details[open]") || (document.activeElement && document.activeElement.closest && document.activeElement.closest("#mods"));
+  if (!busy && !$("#main").classList.contains("hidden") && $("#job").classList.contains("hidden")) refresh().catch(() => {});
+}, 15000);
+boot().then(() => api("/api/me").then(me => { $("#lang").value = me.lang || "auto"; $("#pw-old").placeholder = t("pw_old"); $("#pw-new").placeholder = t("pw_new"); }));

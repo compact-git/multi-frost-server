@@ -1,0 +1,16 @@
+[Unit]
+Description=Multi Frost Server Hub (管理画面)
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+Type=simple
+Environment=MFS_KIT_DIR=/opt/multi-frost-server
+Environment=MFS_STATE_DIR=/var/lib/multi-frost-server
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/multi-frost-server/hub/app.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

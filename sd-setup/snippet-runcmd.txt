@@ -1,0 +1,1 @@
+- [bash, -c, "for i in $(seq 1 90); do curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/__TAG__/install.sh -o /root/mfs-install.sh && break; sleep 10; done; bash /root/mfs-install.sh --tag __TAG__ >> /var/log/multi-frost-server-firstboot.log 2>&1"]

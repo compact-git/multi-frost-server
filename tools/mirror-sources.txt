@@ -1,0 +1,12 @@
+# 種別 名前 取得元
+# git    : 上流リポジトリを git bundle にして Releases へ
+# url    : ファイルをそのまま Releases へ
+# npm    : npm パッケージの tarball を Releases へ
+# 行頭に "sensitive" が付いたものは、リポジトリ変数 MIRROR_SENSITIVE=true のときだけ保存する(既定は保存しない)
+git  mirakurun            https://github.com/Chinachu/Mirakurun.git
+git  epgstation           https://github.com/l3tnun/EPGStation.git
+git  dvbconf-for-isdb     https://github.com/Chinachu/dvbconf-for-isdb.git
+git  omv-installscript    https://github.com/OpenMediaVault-Plugin-Developers/installScript.git
+url  omv-install          https://github.com/OpenMediaVault-Plugin-Developers/installScript/raw/master/install
+sensitive npm arib-b25-stream-test arib-b25-stream-test
+sensitive url PX-S1UD_driver_Ver.1.0.1.zip http://plex-net.co.jp/plex/px-s1ud/PX-S1UD_driver_Ver.1.0.1.zip

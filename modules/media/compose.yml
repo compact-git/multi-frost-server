@@ -1,0 +1,15 @@
+# メディアサーバー: Jellyfin(ブラウザで再生できるメディアサーバー)
+# Kodi からは「Jellyfin for Kodi」アドオンで同じライブラリを再生できる。
+services:
+  jellyfin:
+    image: ${JELLYFIN_IMAGE}
+    container_name: mfs-jellyfin
+    network_mode: host        # DLNA / 自動検出のため
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ${MFS_STATE}/media/config:/config
+      - ${MFS_STATE}/media/cache:/cache
+      - ${MFS_DATA}:/data/multi-frost-server:ro        # 録画・ラジオ・メディア置き場
+      - /srv:/data/srv:ro                     # NAS(openmediavault)のディスク
+    restart: unless-stopped

@@ -1,0 +1,39 @@
+# Multi Frost Server — 版固定ファイル
+# KEY=VALUE 形式(シェルからも Python からも読む)。
+# 実機検証が済んだ版をここに固定し、同じ版を mirror ワークフローで GHCR / Releases に保全する。
+# 「要確認」のついた行は、Pi 5 実機で動作を確認したら確定させる。
+
+KIT_VERSION=0.2.0
+KIT_REPO=compact-git/multi-frost-server
+
+# ---- 地デジ ----
+MIRAKURUN_IMAGE=chinachu/mirakurun:4.0.0-beta.18
+# 要確認: v3 系は beta のため、v2 系の最終版で固定する予定
+EPGSTATION_IMAGE=l3tnun/epgstation:v2.10.0-debian
+DVBCONF_REPO=https://github.com/Chinachu/dvbconf-for-isdb.git
+DVBCONF_REF=master
+PXS1UD_DRIVER_URL=http://plex-net.co.jp/plex/px-s1ud/PX-S1UD_driver_Ver.1.0.1.zip
+
+# ---- クラウド(Nextcloud) ----
+NEXTCLOUD_IMAGE=nextcloud:33-apache
+MARIADB_IMAGE=mariadb:11.4
+REDIS_IMAGE=redis:7-alpine
+
+# ---- メディアサーバー ----
+JELLYFIN_IMAGE=jellyfin/jellyfin:latest
+
+# ---- 外部公開 ----
+CLOUDFLARED_IMAGE=cloudflare/cloudflared:latest
+
+# ---- NAS(openmediavault 8 / Debian 13 trixie) ----
+OMV_INSTALL_URL=https://github.com/OpenMediaVault-Plugin-Developers/installScript/raw/master/install
+
+# ---- VPN(VPN Frost Server と同居。本体の開発は VPN Frost Server 側) ----
+VPN_FROST_INSTALL_URL=
+VPN_FROST_UI_PORT=8443
+
+# ---- ミラー(上流が消えたときの取得先) ----
+MIRROR_REGISTRY=ghcr.io/compact-git/multi-frost-server-mirror
+MIRROR_RELEASE_REPO=compact-git/multi-frost-server
+# 権利面で公開しにくい部品(チューナーのファームウェア等)の保管先。空なら使わない。
+SENSITIVE_MIRROR_URL=

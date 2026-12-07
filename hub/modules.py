@@ -1,0 +1,415 @@
+"""機能モジュールの定義と ON/OFF 処理。"""
+import io
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import urllib.request
+import zipfile
+
+from core import (KIT_DIR, STATE_DIR, VERSIONS, data_root, is_pi5, load_config,
+                  module_cfg, run, save_config, sh)
+
+# 各モジュールの表示順・種別・ポート
+MODULES = [
+    {"id": "vpn",    "kind": "external", "port": None},
+    {"id": "nas",    "kind": "omv",      "port": 8080},
+    {"id": "tv",     "kind": "compose",  "port": 8888},
+    {"id": "media",  "kind": "compose",  "port": 8096},
+    {"id": "cloud",  "kind": "compose",  "port": 8081},
+    {"id": "radio",  "kind": "internal", "port": None},
+    {"id": "tunnel", "kind": "compose",  "port": None},
+    {"id": "ddns",   "kind": "internal", "port": None},
+]
+MODULE_IDS = [m["id"] for m in MODULES]
+
+
+def mdef(mid):
+    for m in MODULES:
+        if m["id"] == mid:
+            return m
+    raise KeyError(mid)
+
+
+# ================================================================ docker helpers
+def compose_cmd():
+    if subprocess.run(["docker", "compose", "version"], capture_output=True).returncode == 0:
+        return ["docker", "compose"]
+    return ["docker-compose"]
+
+
+def mirror_name(image):
+    """chinachu/mirakurun:4.0 -> ghcr.io/compact-git/multi-frost-server-mirror/chinachu-mirakurun:4.0"""
+    name, _, tag = image.rpartition(":") if ":" in image.split("/")[-1] else (image, "", "latest")
+    return f"{VERSIONS.get('MIRROR_REGISTRY')}/{name.replace('/', '-')}:{tag}"
+
+
+def ensure_image(job, image):
+    """上流から取得し、失敗したらミラーから取得して元の名前を付け直す。"""
+    if subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode == 0:
+        return
+    rc, _ = run(["docker", "pull", image], job, check=False)
+    if rc == 0:
+        return
+    alt = mirror_name(image)
+    job.write(f"上流から取得できないため、ミラーを使います: {alt}")
+    run(["docker", "pull", alt], job)
+    run(["docker", "tag", alt, image], job)
+
+
+def env_path(mid):
+    return os.path.join(STATE_DIR, "env", f"{mid}.env")
+
+
+def write_env(mid, values):
+    os.makedirs(os.path.dirname(env_path(mid)), exist_ok=True)
+    with open(env_path(mid), "w", encoding="utf-8") as f:
+        for k, v in values.items():
+            f.write(f"{k}={v}\n")
+    os.chmod(env_path(mid), 0o600)
+
+
+def compose(job, mid, *args):
+    base = compose_cmd() + ["--env-file", env_path(mid),
+                            "-f", os.path.join(KIT_DIR, "modules", mid, "compose.yml"),
+                            "-p", f"mfs-{mid}"]
+    return run(base + list(args), job)
+
+
+def project_containers(mid):
+    out = sh(["docker", "ps", "-a", "--filter", f"label=com.docker.compose.project=mfs-{mid}",
+              "--format", "{{json .}}"])
+    res = []
+    for line in out.splitlines():
+        try:
+            c = json.loads(line)
+            res.append({"name": c.get("Names"), "state": c.get("State"), "status": c.get("Status")})
+        except json.JSONDecodeError:
+            pass
+    return res
+
+
+def common_env(cfg):
+    return {"TZ": "Asia/Tokyo", "MFS_DATA": data_root(cfg), "MFS_STATE": STATE_DIR}
+
+
+# ================================================================ 地デジ
+TV_STATE = os.path.join(STATE_DIR, "tv")
+FIRMWARE = "/lib/firmware/isdbt_rio.inp"
+
+
+def tv_check():
+    usb = sh("lsusb")
+    return {
+        "tuner": "0511:0045" in usb or "PX-S1UD" in usb,
+        "dvb": os.path.exists("/dev/dvb/adapter0/frontend0"),
+        "firmware": os.path.exists(FIRMWARE),
+        "reader": bool(re.search(r"(Smart ?Card|SCR3310|NTT|ACR|Reader|CCID|076b:|04e6:)", usb, re.I)),
+        "model": "Pi 5" if is_pi5() else "Pi 4 以前",
+    }
+
+
+def install_firmware_bytes(job, blob):
+    with open(FIRMWARE, "wb") as f:
+        f.write(blob)
+    job.write(f"{FIRMWARE} に配置しました ({len(blob)} bytes)")
+    run("modprobe -r smsusb; modprobe smsusb", job, check=False)
+
+
+def fetch_firmware(job):
+    url = VERSIONS.get("PXS1UD_DRIVER_URL")
+    job.write(f"メーカー配布のドライバを取得: {url}")
+    try:
+        blob = urllib.request.urlopen(url, timeout=60).read()
+    except Exception as e:  # noqa: BLE001
+        alt = VERSIONS.get("SENSITIVE_MIRROR_URL")
+        if not alt:
+            raise RuntimeError(f"取得失敗 ({e})。メーカーサイトから入手した zip 内の isdbt_rio.inp を「ファイルを選んで取り込む」で入れてください")
+        job.write(f"取得失敗 ({e})。保管先を試します")
+        blob = urllib.request.urlopen(alt.rstrip("/") + "/" + os.path.basename(url), timeout=60).read()
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        names = [n for n in z.namelist() if n.lower().endswith("isdbt_rio.inp")]
+        if not names:
+            raise RuntimeError("zip 内に isdbt_rio.inp が見つかりません")
+        install_firmware_bytes(job, z.read(names[0]))
+
+
+def tv_presets():
+    """Pi 5 はソフトウェア(libx264)、Pi 4 はハードウェア(h264_v4l2m2m)でエンコード。"""
+    if is_pi5():
+        v720 = "-c:v libx264 -preset veryfast -tune zerolatency -vf yadif,scale=-2:720 -b:v 3000k -maxrate 3500k -bufsize 6000k -g 60"
+        v480 = "-c:v libx264 -preset veryfast -tune zerolatency -vf yadif,scale=-2:480 -b:v 1200k -maxrate 1500k -bufsize 3000k -g 60"
+        v1080 = "-c:v libx264 -preset superfast -tune zerolatency -vf yadif -b:v 6000k -maxrate 7000k -bufsize 12000k -g 60"
+    else:
+        v720 = "-c:v h264_v4l2m2m -pix_fmt yuv420p -vf yadif,scale=-2:720 -b:v 3000k -g 60"
+        v480 = "-c:v h264_v4l2m2m -pix_fmt yuv420p -vf yadif,scale=-2:480 -b:v 1200k -g 60"
+        v1080 = None
+    return v720, v480, v1080
+
+
+def render_epgstation_config(cfg):
+    v720, v480, v1080 = tv_presets()
+    a = "-c:a aac -ar 48000 -b:a 160k -ac 2"
+    hls = ("%FFMPEG% -re -i pipe:0 -sn -threads 0 -ignore_unknown -max_muxing_queue_size 1024 "
+           "-f hls -hls_time 2 -hls_list_size 10 -hls_allow_cache 1 "
+           "-hls_segment_filename %streamFileDir%/stream%streamNum%-%09d.ts -hls_flags delete_segments "
+           "{a} {v} -flags +loop-global_header %OUTPUT%")
+    m2ts = "%FFMPEG% -re -i pipe:0 -sn -threads 0 -ignore_unknown -max_muxing_queue_size 1024 {a} {v} -y -f mpegts pipe:1"
+    rec_hls = ("%FFMPEG% -i pipe:0 -sn -threads 0 -ignore_unknown -max_muxing_queue_size 1024 "
+               "-f hls -hls_time 3 -hls_list_size 0 -hls_allow_cache 1 "
+               "-hls_segment_filename %streamFileDir%/stream%streamNum%-%09d.ts "
+               "{a} {v} -flags +loop-global_header %OUTPUT%")
+
+    def q(s):
+        return "'" + s.replace("'", "''") + "'"
+
+    live_hls = [("720p", v720), ("480p", v480)] + ([("1080i→1080p", v1080)] if v1080 else [])
+    lines = [
+        "port: 8888",
+        "mirakurunPath: http://127.0.0.1:40772/",
+        "dbtype: sqlite",
+        "sqlite:",
+        "    extensions: []",
+        "    regexp: false",
+        "epgUpdateIntervalTime: 10",
+        "conflictPriority: 1",
+        "recPriority: 2",
+        "recordedFormat: '%YEAR%年%MONTH%月%DAY%日%HOUR%時%MIN%分-%TITLE%'",
+        "recordedFileExtension: .m2ts",
+        "recorded:",
+        "    - name: recorded",
+        "      path: '%ROOT%/recorded'",
+        "thumbnail: '%ROOT%/thumbnail'",
+        "thumbnailSize: 480x270",
+        "thumbnailPosition: 5",
+        "ffmpeg: /usr/bin/ffmpeg",
+        "ffprobe: /usr/bin/ffprobe",
+        "encodeProcessNum: 1",
+        "concurrentEncodeNum: 1",
+        "encode: []",
+        "urlscheme:",
+        "    m2ts:",
+        "        ios: vlc-x-callback://x-callback-url/stream?url=PROTOCOL://ADDRESS",
+        "        android: intent://ADDRESS#Intent;package=org.videolan.vlc;type=video;scheme=PROTOCOL;end",
+        "        mac: vlc://PROTOCOL://ADDRESS",
+        "        win: vlc://PROTOCOL://ADDRESS",
+        "    video:",
+        "        ios: vlc-x-callback://x-callback-url/stream?url=PROTOCOL://ADDRESS",
+        "        android: intent://ADDRESS#Intent;package=org.videolan.vlc;type=video;scheme=PROTOCOL;end",
+        "        mac: vlc://PROTOCOL://ADDRESS",
+        "        win: vlc://PROTOCOL://ADDRESS",
+        "    download:",
+        "        ios: vlc-x-callback://x-callback-url/download?url=PROTOCOL://ADDRESS&filename=FILENAME",
+        "stream:",
+        "    live:",
+        "        ts:",
+        "            m2ts:",
+        "                - name: 無変換(アプリ向け・最高画質)",
+        "                - name: 720p",
+        "                  cmd: " + q(m2ts.format(a=a, v=v720)),
+        "            hls:",
+    ]
+    for name, v in live_hls:
+        lines += [f"                - name: {name}", "                  cmd: " + q(hls.format(a=a, v=v))]
+    lines += ["    recorded:", "        ts:", "            hls:"]
+    for name, v in [("720p", v720), ("480p", v480)]:
+        lines += [f"                - name: {name}", "                  cmd: " + q(rec_hls.format(a=a, v=v))]
+    path = os.path.join(TV_STATE, "epgstation", "config.yml")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+TUNERS_YML = """- name: PX-S1UD
+  types:
+    - GR
+  command: dvbv5-zap -a 0 -c /opt/dvbconf/conf/dvbv5_channels_isdbt.conf -r -P <channel>
+  dvbDevicePath: /dev/dvb/adapter0/dvr0
+  decoder: arib-b25-stream-test
+  isDisabled: false
+"""
+
+
+def prepare_tv(cfg):
+    mc = os.path.join(TV_STATE, "mirakurun", "config")
+    os.makedirs(mc, exist_ok=True)
+    os.makedirs(os.path.join(TV_STATE, "mirakurun", "data"), exist_ok=True)
+    tuners = os.path.join(mc, "tuners.yml")
+    if not os.path.exists(tuners):
+        with open(tuners, "w", encoding="utf-8") as f:
+            f.write(TUNERS_YML)
+    for d in ("recorded", "thumbnail"):
+        os.makedirs(os.path.join(data_root(cfg), "tv", d), exist_ok=True)
+    os.makedirs(os.path.join(TV_STATE, "epgstation", "data"), exist_ok=True)
+    os.makedirs(os.path.join(TV_STATE, "epgstation", "logs"), exist_ok=True)
+    render_epgstation_config(cfg)
+
+
+def channel_scan(job):
+    job.write("地上波のチャンネルスキャンを開始します(10〜20分かかります)")
+    run(["curl", "-sS", "-N", "-X", "PUT",
+         "http://127.0.0.1:40772/api/config/channels/scan?type=GR&setDisabledOnAdd=false&refresh=true"],
+        job, timeout=3600)
+    run(["curl", "-sS", "-X", "POST", "http://127.0.0.1:40772/api/restart"], job, check=False)
+    job.write("スキャン完了。番組表の取得には数分かかります")
+
+
+# ================================================================ NAS (openmediavault)
+def omv_installed():
+    return shutil.which("omv-rpc") is not None
+
+
+# OMV は導入中に nginx を 80 番で起動しようとするため、その間だけ Hub は 80 番を明け渡す
+PORT80 = {"release": lambda: None, "reclaim": lambda: None}
+
+
+def install_omv(job):
+    url = VERSIONS.get("OMV_INSTALL_URL")
+    job.write("導入中は管理画面を 8090 番ポートで表示します")
+    PORT80["release"]()
+    try:
+        _install_omv(job, url)
+    finally:
+        PORT80["reclaim"]()
+
+
+def _install_omv(job, url):
+    job.write("openmediavault 8 をインストールします(20〜40分ほどかかります)")
+    job.write("ネットワーク設定は変更しない(-n)、自動再起動しない(-r)で実行します")
+    run(f"wget -qO /tmp/omv-install {url} && bash /tmp/omv-install -n -r", job, timeout=7200)
+    settings = {"port": 8080, "enablessl": False, "sslport": 8443, "forcesslonly": False,
+                "sslcertificateref": "", "timeout": 30}
+    run(["omv-rpc", "-u", "admin", "WebGui", "setSettings", json.dumps(settings)], job, check=False)
+    run("omv-salt deploy run nginx", job, check=False)
+    run("systemctl restart nginx", job, check=False)
+    job.write("openmediavault の画面は 8080 番に移しました。完了後に一度再起動してください")
+
+
+OMV_SERVICES = ["openmediavault-engined", "nginx", "php8.4-fpm", "smbd", "nmbd", "nfs-server"]
+
+
+# ================================================================ VPN (VPN Frost Server)
+def vpn_status():
+    installed = os.path.isdir("/opt/vpn-frost-server") or bool(
+        sh("systemctl list-unit-files 'vpn-frost*' --no-legend"))
+    return {"installed": installed, "ui_port": VERSIONS.get("VPN_FROST_UI_PORT"),
+            "install_url": VERSIONS.get("VPN_FROST_INSTALL_URL")}
+
+
+# ================================================================ enable / disable
+def enable(job, mid):
+    cfg = load_config()
+    m = module_cfg(cfg, mid)
+    s = m["settings"]
+    root = data_root(cfg)
+    os.makedirs(root, exist_ok=True)
+
+    if mid == "tv":
+        prepare_tv(cfg)
+        write_env(mid, {**common_env(cfg),
+                        "MIRAKURUN_IMAGE": VERSIONS["MIRAKURUN_IMAGE"],
+                        "EPGSTATION_IMAGE": VERSIONS["EPGSTATION_IMAGE"],
+                        "DVBCONF_REPO": VERSIONS["DVBCONF_REPO"],
+                        "DVBCONF_REF": VERSIONS["DVBCONF_REF"],
+                        "ENC_DEVICE": "/dev/video11" if (not is_pi5() and os.path.exists("/dev/video11")) else "/dev/null"})
+        for img in (VERSIONS["MIRAKURUN_IMAGE"], VERSIONS["EPGSTATION_IMAGE"]):
+            ensure_image(job, img)
+        compose(job, mid, "up", "-d", "--build")
+        if not os.path.exists(os.path.join(TV_STATE, "mirakurun", "config", "channels.yml")) \
+                or os.path.getsize(os.path.join(TV_STATE, "mirakurun", "config", "channels.yml")) < 20:
+            job.write("初回のため、画面の「チャンネルスキャン」を実行してください")
+
+    elif mid == "cloud":
+        if not s.get("admin_user") or not s.get("admin_password"):
+            raise RuntimeError("先に管理者ユーザー名とパスワードを設定してください")
+        s.setdefault("db_password", secrets.token_urlsafe(24))
+        s.setdefault("db_root_password", secrets.token_urlsafe(24))
+        save_config(cfg)
+        domains = " ".join(filter(None, ["localhost", sh("hostname") + ".local",
+                                         *sh("hostname -I").split(), s.get("public_host", "")]))
+        os.makedirs(os.path.join(root, "cloud", "data"), exist_ok=True)
+        write_env(mid, {**common_env(cfg),
+                        "NEXTCLOUD_IMAGE": VERSIONS["NEXTCLOUD_IMAGE"],
+                        "MARIADB_IMAGE": VERSIONS["MARIADB_IMAGE"],
+                        "REDIS_IMAGE": VERSIONS["REDIS_IMAGE"],
+                        "NC_ADMIN_USER": s["admin_user"], "NC_ADMIN_PASSWORD": s["admin_password"],
+                        "DB_PASSWORD": s["db_password"], "DB_ROOT_PASSWORD": s["db_root_password"],
+                        "NC_TRUSTED_DOMAINS": f'"{domains}"'})
+        for img in (VERSIONS["NEXTCLOUD_IMAGE"], VERSIONS["MARIADB_IMAGE"], VERSIONS["REDIS_IMAGE"]):
+            ensure_image(job, img)
+        compose(job, mid, "up", "-d")
+        job.write("初回起動は数分かかります。http://<Piのアドレス>:8081 で開きます")
+
+    elif mid == "media":
+        os.makedirs(os.path.join(root, "media"), exist_ok=True)
+        write_env(mid, {**common_env(cfg), "JELLYFIN_IMAGE": VERSIONS["JELLYFIN_IMAGE"]})
+        ensure_image(job, VERSIONS["JELLYFIN_IMAGE"])
+        compose(job, mid, "up", "-d")
+
+    elif mid == "tunnel":
+        tok = (s.get("token") or "").strip()
+        if not tok:
+            raise RuntimeError("Cloudflare Tunnel のトークンを貼り付けてください")
+        if tok.startswith("cloudflared"):
+            tok = tok.split()[-1]
+        write_env(mid, {**common_env(cfg), "CLOUDFLARED_IMAGE": VERSIONS["CLOUDFLARED_IMAGE"],
+                        "TUNNEL_TOKEN": tok})
+        ensure_image(job, VERSIONS["CLOUDFLARED_IMAGE"])
+        compose(job, mid, "up", "-d")
+
+    elif mid == "nas":
+        if not omv_installed():
+            install_omv(job)
+        for svc in OMV_SERVICES:
+            run(["systemctl", "enable", "--now", svc], job, check=False)
+        job.write("openmediavault は http://<Piのアドレス>:8080 で開きます(初期ユーザー admin / openmediavault)")
+        job.write("初期パスワードはすぐに変更してください。OMV の「compose」プラグインは入れないでください(Docker の管理が二重になります)")
+
+    elif mid == "vpn":
+        st = vpn_status()
+        if not st["installed"]:
+            if not st["install_url"]:
+                raise RuntimeError("VPN Frost Server の導入手順は準備中です(VPN Frost Server 側の公開待ち)")
+            run(f"wget -qO /tmp/vpn-frost-install {st['install_url']} && bash /tmp/vpn-frost-install", job)
+
+    elif mid in ("radio", "ddns"):
+        pass  # Hub 内で動く
+
+    m["enabled"] = True
+    save_config(cfg)
+    job.write("有効にしました")
+
+
+def disable(job, mid):
+    cfg = load_config()
+    m = module_cfg(cfg, mid)
+    kind = mdef(mid)["kind"]
+    if kind == "compose" and os.path.exists(env_path(mid)):
+        compose(job, mid, "down")
+    elif mid == "nas" and omv_installed():
+        for svc in OMV_SERVICES:
+            run(["systemctl", "disable", "--now", svc], job, check=False)
+    elif mid == "vpn":
+        job.write("VPN の停止は VPN Frost Server の画面で行ってください(ここでは表示を切り替えるだけです)")
+    m["enabled"] = False
+    save_config(cfg)
+    job.write("無効にしました(保存データは残っています)")
+
+
+def status(mid, cfg):
+    m = module_cfg(cfg, mid)
+    d = mdef(mid)
+    st = {"id": mid, "enabled": m["enabled"], "kind": d["kind"], "port": d["port"],
+          "settings": {k: ("********" if "password" in k or k == "token" else v)
+                       for k, v in m["settings"].items() if k not in ("db_password", "db_root_password")}}
+    if d["kind"] == "compose":
+        st["containers"] = project_containers(mid)
+    if mid == "tv":
+        st["check"] = tv_check()
+    if mid == "nas":
+        st["installed"] = omv_installed()
+    if mid == "vpn":
+        st.update(vpn_status())
+    return st

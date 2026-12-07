@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1620">
+<title>Multi Frost Server</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <div class="brand"><span class="logo">❄</span><span>Multi Frost <b>Server</b></span></div>
+    <nav id="tabs" class="tabs hidden">
+      <button data-tab="home" class="on" data-i="tab_home"></button>
+      <button data-tab="radio" data-i="tab_radio"></button>
+      <button data-tab="storage" data-i="tab_storage"></button>
+      <button data-tab="settings" data-i="tab_settings"></button>
+    </nav>
+  </header>
+
+  <!-- ログイン / 初期設定 -->
+  <section id="auth" class="panel narrow hidden">
+    <h2 id="auth-title"></h2>
+    <p id="auth-desc" class="muted"></p>
+    <input id="auth-pw" type="password" autocomplete="current-password">
+    <input id="auth-pw2" type="password" class="hidden" autocomplete="new-password">
+    <button id="auth-go" class="primary"></button>
+    <p id="auth-err" class="err"></p>
+  </section>
+
+  <main id="main" class="hidden">
+    <!-- ホーム -->
+    <section data-page="home">
+      <div id="sys" class="panel sys"></div>
+      <div id="mods" class="grid"></div>
+    </section>
+
+    <!-- ラジオ -->
+    <section data-page="radio" class="hidden">
+      <div id="radio-off" class="panel hidden"><p data-i="radio_off"></p></div>
+      <div id="radio-on">
+        <div class="panel">
+          <div class="row"><h3 data-i="radio_live"></h3><span id="radio-area" class="chip"></span></div>
+          <div id="stations" class="stations"></div>
+          <audio id="player" controls preload="none"></audio>
+        </div>
+        <div class="panel">
+          <div class="row"><h3 data-i="radio_guide"></h3>
+            <select id="pg-station"></select><select id="pg-date"></select></div>
+          <div id="programs" class="list"></div>
+        </div>
+        <div class="panel">
+          <h3 data-i="radio_kw"></h3>
+          <p class="muted" data-i="radio_kw_desc"></p>
+          <textarea id="kw" rows="3"></textarea>
+          <button id="kw-save" data-i="save"></button>
+        </div>
+        <div class="panel">
+          <h3 data-i="radio_res"></h3>
+          <div id="reservations" class="list"></div>
+        </div>
+        <div class="panel">
+          <h3 data-i="radio_rec"></h3>
+          <div id="recordings" class="list"></div>
+        </div>
+        <div class="panel">
+          <h3 data-i="radio_set"></h3>
+          <label><span data-i="radio_buffer"></span>
+            <select id="r-buffer"><option>15</option><option>30</option><option>60</option><option>180</option></select></label>
+          <div id="drive-box"></div>
+          <details><summary data-i="log"></summary><pre id="radio-log"></pre></details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ストレージ -->
+    <section data-page="storage" class="hidden">
+      <div class="panel">
+        <h3 data-i="st_root"></h3>
+        <p class="muted" data-i="st_root_desc"></p>
+        <div class="row"><input id="root-path"><button id="root-save" data-i="save"></button></div>
+      </div>
+      <div class="panel">
+        <h3 data-i="st_disks"></h3>
+        <p class="muted" data-i="st_disks_desc"></p>
+        <div id="disks" class="list"></div>
+      </div>
+    </section>
+
+    <!-- 設定 -->
+    <section data-page="settings" class="hidden">
+      <div class="panel">
+        <h3 data-i="set_lang"></h3>
+        <select id="lang"><option value="auto">Auto</option><option value="ja">日本語</option><option value="en">English</option></select>
+      </div>
+      <div class="panel">
+        <h3>Wi-Fi</h3>
+        <div id="wifi"></div>
+      </div>
+      <div class="panel">
+        <h3 data-i="set_pw"></h3>
+        <input id="pw-old" type="password"><input id="pw-new" type="password">
+        <button id="pw-save" data-i="save"></button>
+      </div>
+      <div class="panel">
+        <h3 data-i="set_power"></h3>
+        <div class="row"><button id="reboot" data-i="reboot"></button><button id="shutdown" class="danger" data-i="shutdown"></button><button id="logout" data-i="logout"></button></div>
+      </div>
+      <p class="muted center" id="ver"></p>
+    </section>
+  </main>
+
+  <!-- ジョブ表示 -->
+  <div id="job" class="modal hidden">
+    <div class="panel">
+      <div class="row"><h3 id="job-title"></h3><span id="job-state" class="chip"></span></div>
+      <pre id="job-log"></pre>
+      <button id="job-close" data-i="close"></button>
+    </div>
+  </div>
+</div>
+<script src="/static/i18n.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

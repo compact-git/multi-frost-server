@@ -1,0 +1,305 @@
+"""Multi Frost Server — 共通部品(設定・認証・ジョブ・システム情報)。標準ライブラリのみ。"""
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import threading
+import time
+import uuid
+
+KIT_DIR = os.environ.get("MFS_KIT_DIR", "/opt/multi-frost-server")
+STATE_DIR = os.environ.get("MFS_STATE_DIR", "/var/lib/multi-frost-server")
+CONFIG_PATH = os.path.join(STATE_DIR, "config.json")
+DEFAULT_DATA_ROOT = "/srv/multi-frost-server"
+
+_lock = threading.RLock()
+
+
+# ---------------------------------------------------------------- versions
+def read_versions():
+    path = os.path.join(KIT_DIR, "versions.lock")
+    out = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                out[k.strip()] = v.strip()
+    except FileNotFoundError:
+        pass
+    return out
+
+
+VERSIONS = read_versions()
+
+
+# ---------------------------------------------------------------- config
+DEFAULT_CONFIG = {
+    "admin": None,              # {"salt":..., "hash":...}
+    "lang": "auto",
+    "data_root": DEFAULT_DATA_ROOT,
+    "modules": {},              # id -> {"enabled": bool, "settings": {...}}
+    "secret": None,
+}
+
+
+def load_config():
+    with _lock:
+        try:
+            with open(CONFIG_PATH, encoding="utf-8") as f:
+                cfg = json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError):
+            cfg = {}
+        merged = json.loads(json.dumps(DEFAULT_CONFIG))
+        merged.update(cfg)
+        if not merged.get("secret"):
+            merged["secret"] = secrets.token_hex(32)
+            save_config(merged)
+        return merged
+
+
+def save_config(cfg):
+    with _lock:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        tmp = CONFIG_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, CONFIG_PATH)
+
+
+def module_cfg(cfg, mid):
+    m = cfg["modules"].setdefault(mid, {})
+    m.setdefault("enabled", False)
+    m.setdefault("settings", {})
+    return m
+
+
+def data_root(cfg=None):
+    cfg = cfg or load_config()
+    return cfg.get("data_root") or DEFAULT_DATA_ROOT
+
+
+# ---------------------------------------------------------------- auth
+def hash_password(pw, salt=None):
+    salt = salt or secrets.token_hex(16)
+    h = hashlib.scrypt(pw.encode(), salt=bytes.fromhex(salt), n=2 ** 14, r=8, p=1, dklen=32)
+    return {"salt": salt, "hash": h.hex()}
+
+
+def check_password(pw, rec):
+    if not rec:
+        return False
+    h = hash_password(pw, rec["salt"])["hash"]
+    return hmac.compare_digest(h, rec["hash"])
+
+
+class Sessions:
+    TTL = 60 * 60 * 24 * 14
+
+    def __init__(self):
+        self._s = {}
+        self._fails = {}
+
+    def create(self):
+        tok = secrets.token_urlsafe(32)
+        self._s[tok] = time.time() + self.TTL
+        return tok
+
+    def valid(self, tok):
+        exp = self._s.get(tok or "")
+        if not exp:
+            return False
+        if exp < time.time():
+            self._s.pop(tok, None)
+            return False
+        return True
+
+    def drop(self, tok):
+        self._s.pop(tok or "", None)
+
+    # 簡易ブルートフォース対策(IPごとに 10 回失敗で 5 分待ち)
+    def blocked(self, ip):
+        n, until = self._fails.get(ip, (0, 0))
+        return until > time.time()
+
+    def fail(self, ip):
+        n, until = self._fails.get(ip, (0, 0))
+        n += 1
+        self._fails[ip] = (n, time.time() + 300 if n >= 10 else 0)
+
+    def ok(self, ip):
+        self._fails.pop(ip, None)
+
+
+SESSIONS = Sessions()
+
+
+# ---------------------------------------------------------------- jobs
+class Job:
+    def __init__(self, title):
+        self.id = uuid.uuid4().hex[:12]
+        self.title = title
+        self.log = []
+        self.state = "running"   # running / done / error
+        self.started = time.time()
+
+    def write(self, line):
+        line = str(line).rstrip()
+        if line:
+            self.log.append(line)
+            if len(self.log) > 2000:
+                self.log = self.log[-2000:]
+
+    def as_dict(self):
+        return {"id": self.id, "title": self.title, "state": self.state,
+                "log": self.log[-400:], "started": self.started}
+
+
+JOBS = {}
+
+
+def start_job(title, fn, *args):
+    job = Job(title)
+    JOBS[job.id] = job
+
+    def run():
+        try:
+            fn(job, *args)
+            job.state = "done"
+        except Exception as e:  # noqa: BLE001
+            job.write(f"ERROR: {e}")
+            job.state = "error"
+    threading.Thread(target=run, daemon=True).start()
+    # 古いジョブを掃除
+    for jid in [k for k, v in JOBS.items() if v.state != "running" and time.time() - v.started > 86400]:
+        JOBS.pop(jid, None)
+    return job
+
+
+def run(cmd, job=None, check=True, env=None, cwd=None, timeout=None):
+    """コマンドを実行し、出力をジョブログへ流す。"""
+    if job:
+        job.write("$ " + (cmd if isinstance(cmd, str) else " ".join(cmd)))
+    p = subprocess.Popen(cmd, shell=isinstance(cmd, str), stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, env=env, cwd=cwd)
+    out = []
+    start = time.time()
+    for line in p.stdout:
+        out.append(line)
+        if job:
+            job.write(line)
+        if timeout and time.time() - start > timeout:
+            p.kill()
+            break
+    rc = p.wait()
+    if check and rc != 0:
+        raise RuntimeError(f"command failed ({rc})")
+    return rc, "".join(out)
+
+
+def sh(cmd, default=""):
+    try:
+        return subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True,
+                              text=True, timeout=20).stdout.strip()
+    except Exception:  # noqa: BLE001
+        return default
+
+
+# ---------------------------------------------------------------- system
+def pi_model():
+    try:
+        with open("/proc/device-tree/model", encoding="utf-8", errors="ignore") as f:
+            return f.read().strip("\x00\n ")
+    except FileNotFoundError:
+        return sh("uname -m")
+
+
+def is_pi5():
+    return "Raspberry Pi 5" in pi_model() or "Compute Module 5" in pi_model()
+
+
+def system_status():
+    st = {"model": pi_model(), "hostname": sh("hostname"), "kit": VERSIONS.get("KIT_VERSION", "?")}
+    try:
+        with open("/sys/class/thermal/thermal_zone0/temp") as f:
+            st["temp"] = round(int(f.read()) / 1000, 1)
+    except (FileNotFoundError, ValueError):
+        st["temp"] = None
+    try:
+        st["load"] = os.getloadavg()[0]
+    except OSError:
+        st["load"] = None
+    mem = {}
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, v = line.split(":", 1)
+                mem[k] = int(v.split()[0])
+        st["mem_total"] = mem.get("MemTotal", 0) * 1024
+        st["mem_used"] = (mem.get("MemTotal", 0) - mem.get("MemAvailable", 0)) * 1024
+    except FileNotFoundError:
+        pass
+    root = data_root()
+    probe = root if os.path.exists(root) else "/"
+    du = shutil.disk_usage(probe)
+    st["disk_path"] = probe
+    st["disk_total"], st["disk_used"] = du.total, du.used
+    th = sh("vcgencmd get_throttled")
+    st["throttled"] = th.split("=")[-1] if "=" in th else None
+    st["ips"] = sh("hostname -I").split()
+    root_src = sh("findmnt -no SOURCE /")
+    st["boot_sd"] = "mmcblk" in root_src
+    return st
+
+
+def list_disks():
+    raw = sh(["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,TYPE,MOUNTPOINT,FSTYPE,LABEL,UUID,MODEL"])
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return []
+    out = []
+
+    def walk(devs, model=""):
+        for d in devs:
+            m = d.get("model") or model
+            if d.get("type") == "part" or (d.get("type") == "disk" and d.get("fstype")):
+                out.append({"path": d.get("path"), "size": d.get("size"), "fstype": d.get("fstype"),
+                            "label": d.get("label"), "uuid": d.get("uuid"),
+                            "mount": d.get("mountpoint"), "model": m})
+            walk(d.get("children") or [], m)
+    walk(data.get("blockdevices", []))
+    root_src = sh("findmnt -no SOURCE /")
+    for d in out:
+        d["system"] = bool(d["mount"] in ("/", "/boot", "/boot/firmware") or d["path"] == root_src)
+    return out
+
+
+def mount_disk(job, path, uuid_, fstype, label):
+    """既存のパーティションを /srv/mfs-<名前> に自動マウント(フォーマットはしない)。"""
+    if fstype not in ("ext4", "xfs", "btrfs", "exfat", "ntfs", "vfat"):
+        raise RuntimeError(f"未対応のファイルシステム: {fstype}")
+    name = "".join(c for c in (label or uuid_[:8]) if c.isalnum() or c in "-_") or uuid_[:8]
+    mp = f"/srv/mfs-{name}"
+    os.makedirs(mp, exist_ok=True)
+    opts = "defaults,nofail,x-systemd.device-timeout=10s"
+    if fstype in ("exfat", "vfat", "ntfs"):
+        opts += ",uid=1000,gid=100,umask=002"
+    fs = "ntfs3" if fstype == "ntfs" else fstype
+    line = f"UUID={uuid_} {mp} {fs} {opts} 0 2  # multi-frost-server\n"
+    with open("/etc/fstab", encoding="utf-8") as f:
+        if f"UUID={uuid_} " in f.read():
+            job.write("fstab に登録済みです")
+        else:
+            with open("/etc/fstab", "a", encoding="utf-8") as fa:
+                fa.write(line)
+            job.write("fstab に追加: " + line.strip())
+    run("systemctl daemon-reload", job, check=False)
+    run(["mount", mp], job)
+    return mp

@@ -1,0 +1,187 @@
+# Multi Frost Serverv0.1.0
+
+Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
+機能はどれも、ブラウザの管理画面から ON / OFF できます。
+
+| 機能 | 中身 | 開くアドレス |
+|---|---|---|
+| VPN | VPN Frost Server(SoftEther + strongSwan IKEv2)と同居 | VPN Frost Server 側の画面 |
+| NAS | openmediavault 8 | `http://<Pi>:8080` |
+| 地デジ | Mirakurun + EPGStation(PX-S1UD + B-CAS カードリーダー) | `http://<Pi>:8888` |
+| メディアサーバー | Jellyfin | `http://<Pi>:8096` |
+| オンラインストレージ | Nextcloud(WebDAV 対応) | `http://<Pi>:8081` |
+| ラジオ | Radi Frost の Pi サーバー版(radiko 聴取・予約録音・Google ドライブ保存) | 管理画面の「ラジオ」 |
+| Cloudflare Tunnel | cloudflared | — |
+| DDNS | MyDNS ほか | — |
+
+管理画面は `http://<Piの名前>.local/` で開きます。予備として 8090 番ポートでも開けます。
+
+---
+
+## 1. 必要なもの
+
+- Raspberry Pi 5(8GB 以上を推奨)。Pi 4 でも動きます。
+- Raspberry Pi OS Lite **64bit**(Debian 13 trixie)。openmediavault 8 が trixie 専用のためです。
+- 地デジを使う場合:PX-S1UD と、B-CAS カードとカードリーダー
+- 保存用に USB の SSD か HDD を推奨します。microSD だけでも動きますが、録画や Nextcloud の書き込みで microSD が早く傷みます。
+
+## 2. 導入手順(ターミナルは使いません)
+
+1. Raspberry Pi Imager で Raspberry Pi OS Lite 64bit を書き込みます。ユーザー名・Wi-Fi・タイムゾーンなどは、Imager の「OS のカスタマイズ」で設定します。
+2. 書き込みが終わったら、SD カード(SSD)を挿したまま、`sd-setup` フォルダの準備ツールを実行します。
+   - **Windows**:`MFS-SD-Setup.bat` をダブルクリックします。カードを選んで「書き込む」を押します。
+   - **Mac / Linux**:`sh mfs-sd-setup.sh /Volumes/bootfs` を実行します(Linux では `/media/<ユーザー名>/bootfs`)。
+   - このツールは、Imager が作った `user-data` に自動セットアップの行を追記するだけです。Imager で設定した内容はそのまま残り、bootfs にファイルは増えません。
+3. Pi に挿して電源を入れます。初回起動時にキットが自動で導入されます(10〜20分)。ネットワークがつながるまで、最大15分待ってから取得を始めます。
+4. ブラウザで `http://<Piの名前>.local/` を開き、管理パスワードを決めます。
+5. 使いたい機能のスイッチを ON にします。
+
+導入の記録は `/var/log/multi-frost-server-install.log` に残ります。
+
+## 2.5 Wi-Fi の切断対策
+
+サーバーには有線 LAN をおすすめします。Wi-Fi で使う場合に備えて、次の3段構えの対策を入れています。
+
+| 対策 | 内容 | 入るタイミング |
+|---|---|---|
+| 省電力を切る | Pi の Wi-Fi は、省電力中に応答しなくなることがあります。NetworkManager と `iw` の両方で省電力を切ります | 初回起動の最初(準備ツール)と導入時 |
+| 認証タイムアウト対策 | Pi の Wi-Fi 部品(brcmfmac)が認証で時間切れ(`status_code=16`)になり、つながらなくなる問題への対策です。`options brcmfmac feature_disable=0x82000` を入れます(WIRES-X Pi キットと同じ対処)。**WPA3 だけのルーターではつながらなくなる**ため、準備ツールのチェックで選べます | 初回起動の最初。準備ツールで選んだ場合だけ |
+| 見張りと自動復旧 | 30秒ごとにゲートウェイへ ping を送ります。続けて失敗したら、再接続 → NetworkManager の再起動 → ドライバの読み直し の順に自動で直します | 導入後。常に動作 |
+
+- 管理画面の「設定 → Wi-Fi」で、接続先・電波・省電力の状態・自動復旧の回数を確認できます。
+- 認証タイムアウト対策と見張りは、その画面で ON / OFF できます。
+- 準備ツールで認証タイムアウト対策を外した場合でも、時間切れがこの起動中に3回以上起きると、画面に「対策を入れる」ことをすすめる表示が出ます。
+
+## 3. 機能ごとの説明
+
+### 地デジ(Pi 5 でのスムーズな視聴)
+
+- Pi 5 にはハードウェアのエンコーダーがありません。代わりに CPU で変換します(libx264)。Raspberry Pi 公式の資料では、Pi 5 は 1080p30 の H.264 を CPU だけでリアルタイムに変換できます。PX-S1UD は1チューナーなので、同時に変換するのは1本です。
+- 視聴方法は次の2通りです。
+  - **ブラウザで見る**:720p(標準)、480p(モバイル回線向け)、1080p の中から選びます。インターレースを解除して H.264 に変換します。
+  - **アプリで見る**:「無変換」を選ぶと、VLC などで放送の TS をそのまま再生します。最高画質で、Pi の負荷はほぼゼロです。
+- Pi 4 では、ハードウェアエンコーダー(h264_v4l2m2m)を自動で使います。
+- 初回の流れ:ON にする → ファームウェアを入れる(「メーカーから取得」または「ファイルを選んで取り込む」)→ チャンネルスキャン。
+- B-CAS は、Mirakurun コンテナの中で pcscd を動かして読みます。そのため、Pi 本体の pcscd は止めてあります。
+
+### NAS(openmediavault 8)
+
+- 初めて ON にしたときに openmediavault をインストールします(20〜40分)。
+- Pi のネットワーク設定を書き換えないオプション(`-n`)を付けて導入します。導入後は OMV の画面を 8080 番ポートへ移します。
+- OMV は、導入中に 80 番ポートを使おうとします。その間だけ管理画面が 8090 番へ移り、画面も自動で切り替わります。
+- OMV の「compose」プラグインは入れないでください。Docker の管理が二重になります。
+
+### メディアサーバー(Kodi について)
+
+- Kodi は、テレビにつないで使う再生アプリです。Pi をサーバー専用にし、別の端末からブラウザで再生するという今回の前提では、Kodi はサーバーになれません。
+- そこで、ブラウザで再生できるメディアサーバーとして **Jellyfin** を使います。
+- 再生できる場所は、保存先(録画・ラジオ・メディア)、NAS のディスク(`/srv`)、Nextcloud のファイルです。
+- Kodi を使いたい場合は、Kodi 側に「Jellyfin for Kodi」アドオンを入れると同じライブラリを再生できます。Kodi から WebDAV(Nextcloud)を直接開くこともできます。
+
+### オンラインストレージ(Nextcloud)
+
+- 管理者のユーザー名とパスワードを設定してから ON にします。この2つは初回の起動時だけ使われます。
+- NAS のフォルダは、Nextcloud の「外部ストレージ」アプリで `/srv/...` を指定すると見えるようになります。
+
+### ラジオ(Radi Frost の Pi サーバー版)
+
+- radiko の認証は Pi が行います。Pi が自宅にあれば、自宅のエリアで聴けます。
+- ライブ:Pi が受け取った AAC を、再エンコードせずにブラウザへ流します。
+- 予約:番組表から選んで予約します。キーワードでの自動予約もでき、6時間ごとに1週間分の番組表を確認します。同じ番組の重複予約はできません(先に登録した方が残ります)。
+- 録音が途中で切れた場合は、放送終了後にタイムフリーで取り直します。
+- 保存先は「データの保存先/radio」です。NAS・Nextcloud・Jellyfin からも見えます。
+- **Google ドライブ保存は GAS 不要です。** 「接続」を押して表示されたコードを google.com/device に入力するだけで使えます。保存範囲は「このアプリが作ったファイルだけ」(drive.file)なので、ドライブの他のファイルには触れません。
+
+### Cloudflare Tunnel
+
+- 利用者は Cloudflare の画面でトンネルを作り、表示されたトークンを管理画面に貼り付けます。
+- 公開ホスト名の宛先は `http://localhost:<ポート>` で指定します。管理画面のカードに対応表があります。
+- **Tunnel にできないこと**
+  - VPN(IKEv2 の UDP 500/4500)は通せません。VPN 用には DDNS とポート開放が引き続き必要です。
+  - Cloudflare の CDN 規約では、無料プランでの動画配信が制限されています。テレビ視聴や Jellyfin の再生は VPN 経由にしてください。
+  - 無料プランでは、1回のアップロードが 100MB までです。Nextcloud の公式アプリは分割して送るので問題ありません。ブラウザから大きいファイルを送ると失敗することがあります。
+
+### DDNS
+
+- MyDNS のマスターID とパスワードを入れておくと、既定で60分ごとに通知します。IPv6 にも対応しています。
+- DuckDNS などの更新 URL も、1行に1つずつ追加できます。
+
+## 4. ポート割り当て(VPN Frost Server への引き継ぎ用)
+
+| ポート | 使う機能 |
+|---|---|
+| 80 / 8090 | 管理画面(8090 は予備) |
+| 8080 | openmediavault |
+| 8081 | Nextcloud |
+| 8096 | Jellyfin |
+| 8888 | EPGStation |
+| 40772 | Mirakurun |
+| 8443 | VPN Frost Server の管理画面(予約) |
+| 443 / 992 / 1194 / 5555, UDP 500 / 4500 | SoftEther・IKEv2(VPN Frost Server 側) |
+
+VPN Frost Server 側で決めてほしいこと:
+
+- 導入スクリプトの URL(`versions.lock` の `VPN_FROST_INSTALL_URL`)
+- 管理画面のポート(80 番は避ける)
+- 導入済みかどうかの判定方法(今は `/opt/vpn-frost-server` があるか、または `vpn-frost*` の systemd ユニットがあるかで判定)
+- MyDNS の更新をどちらが受け持つか(両方で動かすと二重になります)
+
+## 5. 検証済み環境のミラー
+
+`.github/workflows/mirror.yml` を手動で実行すると、次の場所に保全します。毎月1日には自動でも実行します。
+
+- **Docker イメージ**:`versions.lock` にある全イメージを、`ghcr.io/compact-git/multi-frost-server-mirror/...` へマルチアーキテクチャのまま複製します。導入時に上流から取得できなかった場合は、自動でここから取得します。
+- **ソース・配布物**:`tools/mirror-sources.txt` にある Mirakurun・EPGStation・dvbconf-for-isdb・OMV 導入スクリプトなどを、Releases の `mirror-<日付>` と `mirror-latest` に保存します。
+- 権利面で公開しにくい部品(PX-S1UD のファームウェア、B25 デコーダー)には、リストで `sensitive` 印を付けています。リポジトリ変数 `MIRROR_SENSITIVE=true` にしたときだけ保存します。公開リポジトリには置かず、非公開の保管先を使うことを勧めます。その保管先の URL は `versions.lock` の `SENSITIVE_MIRROR_URL` に入れます。
+
+## 6. 配布者(compact)が一度だけやること
+
+1. リポジトリ `compact-git/multi-frost-server` は作成済みで、タグ `v0.2.0` を準備ツールが参照します。
+2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
+3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
+
+## 7. 実機での確認が必要な項目(v0.2.0 時点で未検証)
+
+この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
+
+- [ ] Windows の準備ツール(`MFS-SD-Setup.bat`)での user-data 追記と、初回起動での自動導入
+- [ ] Pi OS Lite trixie での `install.sh`(`docker.io` / `docker-compose` パッケージ)
+- [ ] Wi-Fi の見張り(切断 → 自動復旧)
+- [ ] PX-S1UD の認識(smsusb ドライバ + `isdbt_rio.inp`)
+- [ ] Mirakurun 4.0.0-beta.18 + dvbv5-zap + dvbconf のチャンネル名と、チャンネルスキャンの結果
+- [ ] コンテナ内 pcscd + arib-b25-stream-test による B-CAS での解除
+- [ ] EPGStation の版(`versions.lock` に v2.10.0-debian と書いた行は要確認)と、Pi 5 での 720p / 1080p 変換時の CPU 負荷・遅延
+- [ ] openmediavault 8 の導入(`-n -r`)と、8080 番への移動(`omv-rpc WebGui setSettings`)
+- [ ] Nextcloud と Cloudflare Tunnel を組み合わせたときの https 判定
+- [ ] radiko の認証・ライブ・予約録音・タイムフリーでの取り直し
+- [ ] Google ドライブのデバイスコード接続(クライアント ID の設定後)
+
+## 8. 名前・場所の一覧
+
+| 項目 | 値 |
+|---|---|
+| リポジトリ | compact-git/multi-frost-server |
+| 導入先 | /opt/multi-frost-server |
+| 設定・状態 | /var/lib/multi-frost-server |
+| データ保存先(初期値) | /srv/multi-frost-server |
+| 自動起動 | multi-frost-server-hub.service / mfs-wifi-guard.service |
+| コンテナ名 | mfs-〇〇(例: mfs-mirakurun) |
+| イメージのミラー | ghcr.io/compact-git/multi-frost-server-mirror |
+| 導入ログ | /var/log/multi-frost-server-install.log |
+
+## 9. ファイル構成
+
+```
+install.sh              導入スクリプト(cloud-init から実行)
+versions.lock           版の固定とミラー先
+hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
+  app.py core.py modules.py radio.py gdrive.py ddns.py wifi.py brand.json static/
+modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
+systemd/                管理画面の自動起動
+sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品
+tools/mfs-wifi-guard    Wi-Fi の見張り
+tools/mirror-sources.txt, .github/workflows/mirror.yml   ミラー
+LICENSE(MIT, Copyright (c) compact)  THIRD_PARTY.md
+```
+
+本キットはサポートしません。自己責任でご利用ください。

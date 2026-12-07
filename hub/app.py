@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""Multi Frost Server — 管理 Web UI(Hub)。標準ライブラリのみで動く。
+
+起動: python3 app.py  (既定 0.0.0.0:80、root 権限で動かす)
+"""
+import json
+import mimetypes
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import core  # noqa: E402
+import ddns  # noqa: E402
+import gdrive  # noqa: E402
+import modules  # noqa: E402
+import radio  # noqa: E402
+import wifi  # noqa: E402
+from core import JOBS, SESSIONS, load_config, module_cfg, save_config, start_job  # noqa: E402
+
+STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+COOKIE = "mfs_session"
+
+SETTING_KEYS = {
+    "cloud": {"admin_user", "admin_password", "public_host"},
+    "tunnel": {"token"},
+    "radio": {"buffer_sec", "drive_upload", "drive_folder", "drive_delete_local"},
+    "ddns": {"mydns_id", "mydns_password", "mydns_ipv6", "custom_urls", "interval_min"},
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "MultiFrostServer"
+    protocol_version = "HTTP/1.1"
+
+    # ------------------------------------------------------------ utils
+    def log_message(self, fmt, *args):  # 静かにする
+        pass
+
+    def client_ip(self):
+        return self.headers.get("CF-Connecting-IP") or self.client_address[0]
+
+    def session(self):
+        c = SimpleCookie(self.headers.get("Cookie", ""))
+        return c[COOKIE].value if COOKIE in c else None
+
+    def authed(self):
+        return SESSIONS.valid(self.session())
+
+    def send_json(self, obj, code=200, headers=None):
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def err(self, msg, code=400):
+        self.send_json({"error": str(msg)}, code)
+
+    def body_json(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 1024 * 1024:
+            raise ValueError("too large")
+        raw = self.rfile.read(n) if n else b"{}"
+        return json.loads(raw or b"{}")
+
+    def body_raw(self, limit):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > limit:
+            raise ValueError("too large")
+        return self.rfile.read(n)
+
+    def send_file(self, path, ctype=None, download_name=None):
+        size = os.path.getsize(path)
+        ctype = ctype or mimetypes.guess_type(path)[0] or "application/octet-stream"
+        start, end = 0, size - 1
+        rng = self.headers.get("Range")
+        code = 200
+        if rng:
+            m = re.match(r"bytes=(\d*)-(\d*)", rng)
+            if m:
+                if m.group(1):
+                    start = int(m.group(1))
+                    end = int(m.group(2)) if m.group(2) else end
+                else:
+                    start = max(0, size - int(m.group(2)))
+                code = 206
+        end = min(end, size - 1)
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        if code == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        if download_name:
+            from urllib.parse import quote
+            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(download_name)}")
+        self.end_headers()
+        with open(path, "rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = f.read(min(256 * 1024, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+
+    # ------------------------------------------------------------ GET
+    def do_GET(self):
+        u = urlparse(self.path)
+        p = u.path
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        try:
+            if p == "/" or p == "/index.html":
+                return self.send_file(os.path.join(STATIC, "index.html"), "text/html; charset=utf-8")
+            if p.startswith("/static/"):
+                f = os.path.normpath(os.path.join(STATIC, p[len("/static/"):]))
+                if not f.startswith(STATIC) or not os.path.isfile(f):
+                    return self.err("not found", 404)
+                return self.send_file(f)
+            if p == "/api/me":
+                cfg = load_config()
+                return self.send_json({"setup": cfg["admin"] is None, "logged_in": self.authed(),
+                                       "lang": cfg.get("lang", "auto"), "kit": core.VERSIONS.get("KIT_VERSION")})
+            if not self.authed():
+                return self.err("login required", 401)
+            return self.route_get(p, q)
+        except BrokenPipeError:
+            pass
+        except Exception as e:  # noqa: BLE001
+            try:
+                self.err(e, 500)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def route_get(self, p, q):
+        cfg = load_config()
+        if p == "/api/status":
+            return self.send_json({"system": core.system_status(), "data_root": core.data_root(cfg),
+                                   "modules": [modules.status(m, cfg) for m in modules.MODULE_IDS]})
+        m = re.fullmatch(r"/api/jobs/(\w+)", p)
+        if m:
+            j = JOBS.get(m.group(1))
+            return self.send_json(j.as_dict()) if j else self.err("no job", 404)
+        if p == "/api/jobs":
+            return self.send_json([j.as_dict() for j in JOBS.values() if j.state == "running"])
+        if p == "/api/disks":
+            return self.send_json(core.list_disks())
+        if p == "/api/tv/files":
+            d = os.path.join(modules.TV_STATE, "mirakurun", "config")
+            out = {}
+            for n in ("tuners.yml", "channels.yml"):
+                try:
+                    with open(os.path.join(d, n), encoding="utf-8") as f:
+                        out[n] = f.read()
+                except FileNotFoundError:
+                    out[n] = ""
+            return self.send_json(out)
+        # ---- radio
+        if p == "/api/radio/stations":
+            return self.send_json(radio.stations())
+        if p == "/api/radio/programs":
+            return self.send_json(radio.programs(q.get("station", ""), q.get("date")))
+        m = re.fullmatch(r"/api/radio/live/([A-Z0-9\-_]+)", p)
+        if m:
+            return self.stream_live(m.group(1))
+        if p == "/api/radio/reservations":
+            return self.send_json(radio.reservations())
+        if p == "/api/radio/keywords":
+            return self.send_json(radio.keywords())
+        if p == "/api/radio/recordings":
+            return self.send_json(radio.recordings())
+        if p == "/api/radio/log":
+            return self.send_json(radio.LOG[-100:])
+        m = re.fullmatch(r"/api/radio/file/(.+)", p)
+        if m:
+            name = os.path.basename(unquote(m.group(1)))
+            f = os.path.join(radio.rec_dir(), name)
+            if not os.path.isfile(f):
+                return self.err("not found", 404)
+            return self.send_file(f, "audio/mp4", name if q.get("dl") else None)
+        if p == "/api/drive":
+            return self.send_json(gdrive.status())
+        if p == "/api/ddns":
+            return self.send_json(ddns.LAST)
+        if p == "/api/wifi":
+            return self.send_json(wifi.status())
+        return self.err("not found", 404)
+
+    def stream_live(self, sid):
+        proc = radio.open_live(sid)
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/aac")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        try:
+            while True:
+                chunk = proc.stdout.read(4096)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            proc.kill()
+
+    # ------------------------------------------------------------ POST / DELETE
+    def do_POST(self):
+        self.handle_write("POST")
+
+    def do_DELETE(self):
+        self.handle_write("DELETE")
+
+    def handle_write(self, method):
+        p = urlparse(self.path).path
+        # CSRF 対策: 独自ヘッダー必須(他サイトのフォームからは送れない)
+        if self.headers.get("X-MFS") != "1":
+            return self.err("bad request", 403)
+        try:
+            if p == "/api/setup":
+                cfg = load_config()
+                if cfg["admin"] is not None:
+                    return self.err("already set up", 403)
+                pw = self.body_json().get("password", "")
+                if len(pw) < 8:
+                    return self.err("パスワードは8文字以上にしてください")
+                cfg["admin"] = core.hash_password(pw)
+                save_config(cfg)
+                return self.login_ok()
+            if p == "/api/login":
+                ip = self.client_ip()
+                if SESSIONS.blocked(ip):
+                    return self.err("しばらく待ってから再度お試しください", 429)
+                if core.check_password(self.body_json().get("password", ""), load_config()["admin"]):
+                    SESSIONS.ok(ip)
+                    return self.login_ok()
+                SESSIONS.fail(ip)
+                time.sleep(1)
+                return self.err("パスワードが違います", 401)
+            if p == "/api/logout":
+                SESSIONS.drop(self.session())
+                return self.send_json({"ok": True}, headers={
+                    "Set-Cookie": f"{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"})
+            if not self.authed():
+                return self.err("login required", 401)
+            return self.route_write(method, p)
+        except Exception as e:  # noqa: BLE001
+            return self.err(e, 500)
+
+    def login_ok(self):
+        tok = SESSIONS.create()
+        return self.send_json({"ok": True}, headers={
+            "Set-Cookie": f"{COOKIE}={tok}; Path=/; Max-Age={SESSIONS.TTL}; HttpOnly; SameSite=Strict"})
+
+    def route_write(self, method, p):
+        m = re.fullmatch(r"/api/module/(\w+)/(enable|disable|settings)", p)
+        if m:
+            mid, act = m.groups()
+            if mid not in modules.MODULE_IDS:
+                return self.err("unknown module", 404)
+            if act == "settings":
+                data = self.body_json()
+                cfg = load_config()
+                s = module_cfg(cfg, mid)["settings"]
+                for k, v in data.items():
+                    if k in SETTING_KEYS.get(mid, set()) and v != "********":
+                        s[k] = v
+                save_config(cfg)
+                return self.send_json({"ok": True})
+            fn = modules.enable if act == "enable" else modules.disable
+            job = start_job(f"{mid}:{act}", fn, mid)
+            return self.send_json({"job": job.id})
+        if p == "/api/lang":
+            cfg = load_config()
+            cfg["lang"] = self.body_json().get("lang", "auto")
+            save_config(cfg)
+            return self.send_json({"ok": True})
+        if p == "/api/password":
+            d = self.body_json()
+            cfg = load_config()
+            if not core.check_password(d.get("old", ""), cfg["admin"]):
+                return self.err("現在のパスワードが違います", 401)
+            if len(d.get("new", "")) < 8:
+                return self.err("パスワードは8文字以上にしてください")
+            cfg["admin"] = core.hash_password(d["new"])
+            save_config(cfg)
+            return self.send_json({"ok": True})
+        if p == "/api/data_root":
+            path = os.path.normpath(self.body_json().get("path", ""))
+            if not (path == core.DEFAULT_DATA_ROOT or path.startswith("/srv/") or path.startswith("/mnt/")
+                    or path.startswith("/media/")):
+                return self.err("/srv /mnt /media 配下のみ指定できます")
+            os.makedirs(path, exist_ok=True)
+            cfg = load_config()
+            cfg["data_root"] = path
+            save_config(cfg)
+            return self.send_json({"ok": True, "note": "有効中の機能は OFF→ON で新しい保存先を使います"})
+        if p == "/api/disks/mount":
+            d = self.body_json()
+            disk = next((x for x in core.list_disks() if x["path"] == d.get("path")), None)
+            if not disk or disk["system"] or disk["mount"]:
+                return self.err("このディスクはマウントできません")
+            job = start_job("mount", core.mount_disk, disk["path"], disk["uuid"], disk["fstype"], disk["label"])
+            return self.send_json({"job": job.id})
+        # ---- 地デジ
+        if p == "/api/tv/firmware":
+            blob = self.body_raw(4 * 1024 * 1024)
+            job = start_job("tv:firmware", modules.install_firmware_bytes, blob)
+            return self.send_json({"job": job.id})
+        if p == "/api/tv/firmware/fetch":
+            return self.send_json({"job": start_job("tv:firmware", modules.fetch_firmware).id})
+        if p == "/api/tv/scan":
+            return self.send_json({"job": start_job("tv:scan", modules.channel_scan).id})
+        if p == "/api/tv/files":
+            d = self.body_json()
+            base = os.path.join(modules.TV_STATE, "mirakurun", "config")
+            for n in ("tuners.yml", "channels.yml"):
+                if n in d:
+                    with open(os.path.join(base, n), "w", encoding="utf-8") as f:
+                        f.write(d[n])
+            subprocess.run(["docker", "restart", "mfs-mirakurun"], capture_output=True)
+            return self.send_json({"ok": True})
+        # ---- ラジオ
+        if p == "/api/radio/reservations":
+            d = self.body_json()
+            if method == "DELETE":
+                radio.remove_reservation(d.get("id", ""))
+                return self.send_json({"ok": True})
+            ok = radio.add_reservation(d)
+            return self.send_json({"ok": ok}) if ok else self.err("重複している、または終了済みの番組です")
+        if p == "/api/radio/keywords":
+            radio.set_keywords(self.body_json().get("keywords", []))
+            threading.Thread(target=radio.apply_keywords, daemon=True).start()
+            return self.send_json({"ok": True})
+        if p == "/api/radio/recordings" and method == "DELETE":
+            name = os.path.basename(self.body_json().get("name", ""))
+            f = os.path.join(radio.rec_dir(), name)
+            if name.endswith(".m4a") and os.path.isfile(f):
+                os.remove(f)
+            return self.send_json({"ok": True})
+        if p == "/api/radio/upload":
+            name = os.path.basename(self.body_json().get("name", ""))
+            f = os.path.join(radio.rec_dir(), name)
+
+            def up(job):
+                job.write("Google ドライブへ保存中: " + name)
+                gdrive.upload(f, folder=radio.settings().get("drive_folder") or "Radi Frost")
+                job.write("保存しました")
+            return self.send_json({"job": start_job("drive:upload", up).id})
+        # ---- Google ドライブ
+        if p == "/api/drive/link":
+            return self.send_json(gdrive.start_link())
+        if p == "/api/drive/disconnect":
+            gdrive.disconnect()
+            return self.send_json({"ok": True})
+        # ---- DDNS
+        if p == "/api/ddns/test":
+            return self.send_json(ddns.update_once())
+        # ---- Wi-Fi
+        if p == "/api/wifi":
+            d = self.body_json()
+            if "guard" in d:
+                wifi.set_guard(bool(d["guard"]))
+            if "chip_fix" in d:
+                wifi.set_chip_fix(bool(d["chip_fix"]))
+            return self.send_json(wifi.status())
+        # ---- 電源
+        if p in ("/api/system/reboot", "/api/system/shutdown"):
+            cmd = "reboot" if p.endswith("reboot") else "poweroff"
+            threading.Timer(2, lambda: subprocess.run(["systemctl", cmd])).start()
+            return self.send_json({"ok": True})
+        return self.err("not found", 404)
+
+
+SERVERS = {}
+
+
+def serve(port):
+    for _ in range(60):
+        try:
+            srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+            break
+        except OSError:
+            time.sleep(5)  # 他のプログラムが使用中なら空くまで待つ
+    else:
+        print(f"port {port} busy", flush=True)
+        return
+    srv.daemon_threads = True
+    SERVERS[port] = srv
+    print(f"Multi Frost Server Hub listening on :{port}", flush=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+
+def release_main():
+    srv = SERVERS.pop(MAIN_PORT, None)
+    if srv:
+        srv.shutdown()
+        srv.server_close()
+
+
+MAIN_PORT = int(os.environ.get("MFS_PORT", "80"))
+ALT_PORT = int(os.environ.get("MFS_ALT_PORT", "8090"))
+
+
+def main():
+    radio.start()
+    ddns.start()
+    modules.PORT80["release"] = release_main
+    modules.PORT80["reclaim"] = lambda: serve(MAIN_PORT)
+    serve(MAIN_PORT)
+    serve(ALT_PORT)   # 予備(OMV 導入中や 80 番が使えないとき用)
+    while True:
+        time.sleep(3600)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,10 @@
+# Cloudflare Tunnel(公開ホスト名の割り当ては Cloudflare のダッシュボードで行う)
+services:
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE}
+    container_name: mfs-cloudflared
+    network_mode: host        # サービスの宛先を http://localhost:<port> で指定できるように
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    restart: unless-stopped

@@ -1,0 +1,12 @@
+[Unit]
+Description=Multi Frost Server Wi-Fi guard
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+ExecStart=/opt/multi-frost-server/tools/mfs-wifi-guard
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

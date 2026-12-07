@@ -1,0 +1,1 @@
+- [bash, -c, "if [ ! -f /etc/modprobe.d/mfs-brcmfmac.conf ]; then echo 'options brcmfmac feature_disable=0x82000' > /etc/modprobe.d/mfs-brcmfmac.conf; modprobe -r brcmfmac_wcc brcmfmac 2>/dev/null; modprobe brcmfmac; fi"]

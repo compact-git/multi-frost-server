@@ -1,0 +1,7 @@
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.sh text eol=lf
+install.sh text eol=lf
+tools/mfs-wifi-guard text eol=lf
+modules/tv/mirakurun/startup text eol=lf
+sd-setup/*.txt text eol=lf

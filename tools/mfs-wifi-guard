@@ -1,0 +1,51 @@
+#!/bin/bash
+# Multi Frost Server — Wi-Fi 見張り
+#  - 省電力を切る
+#  - 既定の経路が Wi-Fi のとき、ゲートウェイへの ping が続けて失敗したら段階的に復旧
+#      1) 再接続 → 2) NetworkManager 再起動 → 3) Wi-Fi ドライバ(brcmfmac)の読み直し
+#  - 状態を /var/lib/multi-frost-server/wifi-guard.json に書く(管理画面に表示)
+CONF=/etc/multi-frost-server/wifi-guard.conf
+STATE=/var/lib/multi-frost-server/wifi-guard.json
+IFACE=wlan0
+ENABLED=1
+INTERVAL=30
+[ -f "$CONF" ] && . "$CONF"
+
+reconnects=0; nm_restarts=0; driver_reloads=0; fails=0; last_action=""; last_time=""
+save() {
+  mkdir -p "$(dirname "$STATE")"
+  printf '{"enabled":%s,"reconnects":%d,"nm_restarts":%d,"driver_reloads":%d,"fails":%d,"last_action":"%s","last_time":"%s","updated":"%s"}\n' \
+    "$([ "$ENABLED" = 1 ] && echo true || echo false)" "$reconnects" "$nm_restarts" "$driver_reloads" "$fails" \
+    "$last_action" "$last_time" "$(date '+%F %T')" > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"
+}
+act() { last_action="$1"; last_time="$(date '+%F %T')"; logger -t mfs-wifi-guard "$1"; }
+
+while true; do
+  [ -f "$CONF" ] && . "$CONF"
+  if [ "$ENABLED" = 1 ] && [ -d "/sys/class/net/$IFACE" ]; then
+    iw dev "$IFACE" set power_save off 2>/dev/null
+    gw=$(ip -4 route show default dev "$IFACE" 2>/dev/null | awk '{print $3; exit}')
+    wired=$(ip -4 route show default | grep -v "dev $IFACE" | head -n1)
+    if [ -n "$wired" ] && [ -z "$gw" ]; then
+      fails=0                       # 有線で通信中なら何もしない
+    elif [ -n "$gw" ] && ping -c 2 -W 3 -I "$IFACE" "$gw" >/dev/null 2>&1; then
+      fails=0
+    else
+      fails=$((fails + 1))
+      if [ "$fails" -eq 3 ]; then
+        act "reconnect"; reconnects=$((reconnects + 1))
+        nmcli device disconnect "$IFACE" >/dev/null 2>&1; sleep 2; nmcli device connect "$IFACE" >/dev/null 2>&1
+      elif [ "$fails" -eq 6 ]; then
+        act "restart NetworkManager"; nm_restarts=$((nm_restarts + 1))
+        systemctl restart NetworkManager
+      elif [ "$fails" -eq 9 ]; then
+        act "reload brcmfmac"; driver_reloads=$((driver_reloads + 1))
+        modprobe -r brcmfmac_wcc brcmfmac 2>/dev/null; sleep 2; modprobe brcmfmac
+      elif [ "$fails" -ge 12 ]; then
+        fails=2                     # 最初の段階からやり直す
+      fi
+    fi
+  fi
+  save
+  sleep "$INTERVAL"
+done

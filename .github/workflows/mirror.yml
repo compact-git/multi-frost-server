@@ -1,0 +1,81 @@
+# 外部から引用している部品を GitHub 内に保全する(上流が消えたときの取得先)。
+#  - Docker イメージ: versions.lock の *_IMAGE を GHCR へ複製(マルチアーキテクチャのまま)
+#  - ソース・配布物: tools/mirror-sources.txt を Releases「mirror-<日付>」と「mirror-latest」へ
+# 手動実行(Actions → mirror → Run workflow)と毎月 1 日に自動実行。
+name: mirror
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 1 * *"
+permissions:
+  contents: write
+  packages: write
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: copy images to GHCR
+        run: |
+          set -e
+          . ./versions.lock
+          : > image-digests.txt
+          for key in $(grep -E '^[A-Z_]+_IMAGE=' versions.lock | cut -d= -f1); do
+            img="${!key}"
+            name="${img%:*}"; tag="${img##*:}"
+            dst="${MIRROR_REGISTRY}/${name//\//-}:${tag}"
+            echo "== $img -> $dst"
+            docker buildx imagetools create -t "$dst" "$img"
+            digest=$(docker buildx imagetools inspect "$img" --format '{{json .Manifest.Digest}}' | tr -d '"')
+            echo "$img $digest" >> image-digests.txt
+          done
+          cat image-digests.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-digests
+          path: image-digests.txt
+
+  sources:
+    runs-on: ubuntu-latest
+    needs: images
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-digests
+      - name: collect
+        env:
+          MIRROR_SENSITIVE: ${{ vars.MIRROR_SENSITIVE }}
+        run: |
+          set -e
+          mkdir out
+          cp versions.lock image-digests.txt out/
+          grep -vE '^\s*(#|$)' tools/mirror-sources.txt | while read -r a b c d; do
+            if [ "$a" = "sensitive" ]; then
+              [ "$MIRROR_SENSITIVE" = "true" ] || { echo "skip sensitive: $c"; continue; }
+              kind="$b"; name="$c"; src="$d"
+            else
+              kind="$a"; name="$b"; src="$c"
+            fi
+            case "$kind" in
+              git) git clone --mirror "$src" "tmp-$name.git" && git -C "tmp-$name.git" bundle create "$PWD/out/$name.bundle" --all ;;
+              url) curl -fsSL "$src" -o "out/$name" ;;
+              npm) (cd out && npm pack "$src") ;;
+            esac
+          done
+          ls -la out
+      - name: publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="mirror-$(date +%Y%m%d)"
+          gh release create "$tag" out/* --title "$tag" --notes "外部部品の保全コピー(上流が消えたとき用)" --prerelease || \
+            gh release upload "$tag" out/* --clobber
+          gh release delete mirror-latest -y --cleanup-tag || true
+          gh release create mirror-latest out/* --title "mirror-latest" --notes "最新の保全コピー" --prerelease
