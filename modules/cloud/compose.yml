@@ -40,7 +40,7 @@ services:
     volumes:
       - ${MFS_STATE}/cloud/html:/var/www/html
       - ${MFS_DATA}/cloud/data:/var/www/html/data
-      - /srv:/srv            # 「外部ストレージ」アプリで NAS のフォルダを見せる用
+      - /srv:/srv:rslave     # 「外部ストレージ」アプリで NAS のフォルダや外部 WebDAV を見せる用
     restart: unless-stopped
 
   cron:
@@ -51,5 +51,5 @@ services:
     volumes:
       - ${MFS_STATE}/cloud/html:/var/www/html
       - ${MFS_DATA}/cloud/data:/var/www/html/data
-      - /srv:/srv
+      - /srv:/srv:rslave
     restart: unless-stopped

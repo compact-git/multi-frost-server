@@ -23,6 +23,7 @@ import gdrive  # noqa: E402
 import modules  # noqa: E402
 import console  # noqa: E402
 import radio  # noqa: E402
+import webdav  # noqa: E402
 import wifi  # noqa: E402
 from core import JOBS, SESSIONS, load_config, module_cfg, save_config, start_job  # noqa: E402
 
@@ -204,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(wifi.status())
         if p == "/api/dns":
             return self.send_json(wifi.dns_status())
+        if p == "/api/webdav":
+            return self.send_json(webdav.status())
         if p == "/api/system/latest":
             try:
                 latest = core.latest_tag()
@@ -344,6 +347,11 @@ class Handler(BaseHTTPRequestHandler):
             blob = self.body_raw(4 * 1024 * 1024)
             job = start_job("tv:firmware", modules.install_firmware_bytes, blob)
             return self.send_json({"job": job.id})
+        if p == "/api/webdav":
+            d = self.body_json()
+            if method == "DELETE":
+                return self.send_json({"job": start_job("webdav:remove", webdav.remove, d.get("name", "")).id})
+            return self.send_json({"job": start_job("webdav:add", webdav.add, d).id})
         if p == "/api/nas/fix":
             return self.send_json({"job": start_job("nas:port-fix", lambda job: modules.omv_set_port(job, 8080)).id})
         if p == "/api/tv/firmware/fetch":

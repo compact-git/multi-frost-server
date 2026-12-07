@@ -119,6 +119,23 @@ Docker は、Pi(arm64)向けに Docker 公式のリポジトリから入れま�
 - 再生できる場所は、保存先(録画・ラジオ・メディア)、NAS のディスク(`/srv`)、Nextcloud のファイルです。
 - Kodi を使いたい場合は、Kodi 側に「Jellyfin for Kodi」アドオンを入れると同じライブラリを再生できます。Kodi から WebDAV(Nextcloud)を直接開くこともできます。
 
+### 外部 WebDAV(InfiniCLOUD など)
+
+「保存先 → 外部 WebDAV」で、インターネット上の WebDAV サービスを Pi のフォルダとしてつなぎます(rclone を使用)。
+
+- つないだフォルダ:Pi では `/srv/mfs-webdav/<名前>`、Jellyfin では `/data/srv/mfs-webdav/<名前>`
+- Jellyfin の「メディアライブラリを追加」でこのフォルダを選ぶと、別の端末から写真や動画を再生できます。Nextcloud の「外部ストレージ」アプリ(ローカル)で `/srv/mfs-webdav/<名前>` を指定すると、Nextcloud からも見られます。
+- 既定では読み取り専用でつなぎます。一度読んだファイルは Pi に一時保存(キャッシュ。上限は画面で指定、既定 10GB、7日で消去)するので、再生やサムネイル作成のたびに取り直しません。
+- Pi の起動時に自動でつなぎます(`mfs-webdav@<名前>.service`)。
+- openmediavault の共有フォルダには使えません(OMV が管理していないマウントのため)。
+- Jellyfin は最初の読み込みでファイルの中身を確かめ、サムネイルを作ります。そのため写真や動画が多いと、最初だけ外部サービスから大量のダウンロードが発生します。
+
+**InfiniCLOUD の場合**
+
+- マイページで「外部アプリ接続」を ON にすると、接続先(`https://○○.teracloud.jp/dav/` など。人ごとに違う)とアプリパスワードが表示されます。
+- パスワードはアプリパスワードを使います(ログイン用のパスワードでは接続できません)。ID は大文字・小文字を区別します。
+- アプリパスワードを再発行した直後は、使えるようになるまで数分かかることがあります。
+
 ### オンラインストレージ(Nextcloud)
 
 - 管理者のユーザー名とパスワードを設定してから ON にします。この2つは初回の起動時だけ使われます。
@@ -185,13 +202,14 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.2.10 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.2.11 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
 - [ ] Windows の準備ツール(`MFS-SD-Setup.bat`)での user-data 追記と、初回起動での自動導入
 - [ ] Pi OS Lite trixie での `install.sh`(`docker.io` / `docker-compose` パッケージ)
 - [ ] Wi-Fi の見張り(切断 → 自動復旧)
+- [ ] 外部 WebDAV(InfiniCLOUD)のマウントと、Jellyfin からの再生
 - [ ] PX-S1UD の認識(smsusb ドライバ + `isdbt_rio.inp`)
 - [ ] Mirakurun 4.0.0-beta.18 + dvbv5-zap + dvbconf のチャンネル名と、チャンネルスキャンの結果
 - [ ] コンテナ内 pcscd + arib-b25-stream-test による B-CAS での解除
@@ -221,7 +239,7 @@ VPN Frost Server 側で決めてほしいこと:
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py gdrive.py ddns.py wifi.py brand.json static/
+  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py webdav.py console.py brand.json static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品

@@ -91,6 +91,23 @@
         <div class="row"><input id="root-path"><button id="root-save" data-i="save"></button></div>
       </div>
       <div class="panel">
+        <h3 data-i="dav_title"></h3>
+        <p class="muted" data-i="dav_desc"></p>
+        <div id="dav-list" class="list"></div>
+        <details id="dav-form" style="margin-top:10px"><summary data-i="dav_add"></summary>
+          <label><span data-i="dav_preset"></span>
+            <select id="dav-preset"><option value="infini">InfiniCLOUD</option><option value="other" data-i="dav_other"></option></select></label>
+          <p class="muted" id="dav-hint"></p>
+          <label><span data-i="dav_name"></span><input id="dav-name" placeholder="infinicloud" autocapitalize="off"></label>
+          <label><span data-i="dav_url"></span><input id="dav-url" placeholder="https://xxxx.teracloud.jp/dav/" autocapitalize="off"></label>
+          <label><span data-i="dav_user"></span><input id="dav-user" autocapitalize="off" autocomplete="off"></label>
+          <label><span data-i="dav_pw"></span><input id="dav-pw" type="password" autocomplete="new-password"></label>
+          <label><span data-i="dav_cache"></span><input id="dav-cache" type="number" min="1" max="500" value="10"></label>
+          <label class="row" style="margin:6px 0"><input type="checkbox" id="dav-ro" checked style="width:auto;flex:none;min-width:0"> <span data-i="dav_ro"></span></label>
+          <button id="dav-save" data-i="dav_connect"></button>
+        </details>
+      </div>
+      <div class="panel">
         <h3 data-i="st_disks"></h3>
         <p class="muted" data-i="st_disks_desc"></p>
         <div id="disks" class="list"></div>

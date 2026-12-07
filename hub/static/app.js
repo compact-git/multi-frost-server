@@ -59,7 +59,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
   if (b.dataset.tab === "radio") loadRadio(); else clearInterval(piTimer);
-  if (b.dataset.tab === "storage") loadStorage();
+  if (b.dataset.tab === "storage") { loadStorage(); loadWebdav(); davHint(); }
   if (b.dataset.tab === "settings") { loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initConsole(); } }
 });
 
@@ -343,6 +343,38 @@ async function loadDrive() {
 }
 function pollDrive() { let n = 0; const iv = setInterval(async () => {
   const d = await api("/api/drive"); if (!d.pending || ++n > 360) { clearInterval(iv); loadDrive(); } }, 5000); }
+
+// ------------------------------------------------------------ 外部 WebDAV
+async function loadWebdav() {
+  const d = await api("/api/webdav");
+  $("#dav-list").innerHTML = d.entries.length ? d.entries.map(e => `
+    <div class="item"><div class="t"><b>${esc(e.name)} <span class="chip ${e.mounted ? "ok" : "ng"}">${t(e.mounted ? "dav_mounted" : "dav_unmounted")}</span></b>
+      <span>${esc(e.url)} · ${esc(e.user)}${e.readonly ? " · RO" : ""}</span>
+      <span>${t("dav_jf")} <code>${esc(e.path)}</code></span></div>
+      <button data-edit="${esc(e.name)}">${t("dav_edit")}</button>
+      <button data-rm="${esc(e.name)}" class="danger">${t("dav_remove")}</button></div>`).join("")
+    : `<p class="muted">${t("dav_none")}</p>`;
+  $("#dav-list").querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+    if (!confirm(t("dav_confirm_rm"))) return;
+    const r = await api("/api/webdav", {method: "DELETE", body: {name: b.dataset.rm}}); showJob(r.job, loadWebdav);
+  });
+  $("#dav-list").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => {
+    const e = d.entries.find(x => x.name === b.dataset.edit);
+    $("#dav-name").value = e.name; $("#dav-url").value = e.url; $("#dav-user").value = e.user;
+    $("#dav-pw").value = ""; $("#dav-cache").value = e.cache_gb; $("#dav-ro").checked = e.readonly;
+    $("#dav-form").open = true;
+  });
+}
+function davHint() { $("#dav-hint").textContent = t($("#dav-preset").value === "infini" ? "dav_hint_infini" : "dav_hint_other"); }
+$("#dav-preset").onchange = davHint;
+$("#dav-save").onclick = async () => {
+  try {
+    const r = await post("/api/webdav", {name: $("#dav-name").value, url: $("#dav-url").value, user: $("#dav-user").value,
+      password: $("#dav-pw").value, cache_gb: +$("#dav-cache").value, readonly: $("#dav-ro").checked});
+    $("#dav-pw").value = "";
+    showJob(r.job, loadWebdav);
+  } catch (e) { toast(e.message); }
+};
 
 // ------------------------------------------------------------ 保存先
 async function loadStorage() {

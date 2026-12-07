@@ -11,5 +11,5 @@ services:
       - ${MFS_STATE}/media/config:/config
       - ${MFS_STATE}/media/cache:/cache
       - ${MFS_DATA}:/data/multi-frost-server:ro        # 録画・ラジオ・メディア置き場
-      - /srv:/data/srv:ro                     # NAS(openmediavault)のディスク
+      - /srv:/data/srv:ro,rslave              # NAS のディスクと外部 WebDAV(あとからのマウントも見える)
     restart: unless-stopped
