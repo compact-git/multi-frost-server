@@ -1,7 +1,8 @@
-"""Wi-Fi の状態表示と切断対策の設定。"""
+"""Wi-Fi の状態表示と切断対策の設定、DNS(名前解決)の確認と予備 DNS の設定。"""
 import glob
 import json
 import os
+import socket
 import subprocess
 
 from core import STATE_DIR, sh
@@ -85,3 +86,52 @@ def set_chip_fix(on):
         except OSError:
             pass
     subprocess.run(["update-initramfs", "-u"], capture_output=True)
+
+
+# ---------------------------------------------------------------- DNS
+FALLBACK_DNS = "1.1.1.1 8.8.8.8"
+TEST_HOSTS = ["registry-1.docker.io", "ghcr.io", "radiko.jp"]
+
+
+def _active_connections():
+    out = []
+    for line in sh(["nmcli", "-t", "-f", "NAME,TYPE,DEVICE", "connection", "show", "--active"]).splitlines():
+        parts = line.rsplit(":", 2)
+        if len(parts) == 3 and parts[1] in ("802-11-wireless", "802-3-ethernet"):
+            out.append({"name": parts[0].replace("\\:", ":"), "type": parts[1], "device": parts[2]})
+    return out
+
+
+def dns_status():
+    servers = []
+    try:
+        with open("/etc/resolv.conf", encoding="utf-8") as f:
+            servers = [l.split()[1] for l in f if l.startswith("nameserver") and len(l.split()) > 1]
+    except OSError:
+        pass
+    tests = {}
+    for h in TEST_HOSTS:
+        try:
+            socket.getaddrinfo(h, 443, proto=socket.IPPROTO_TCP)
+            tests[h] = True
+        except OSError:
+            tests[h] = False
+    conns = _active_connections()
+    fallback = any(FALLBACK_DNS.split()[0] in sh(["nmcli", "-g", "ipv4.dns", "connection", "show", c["name"]])
+                   for c in conns)
+    return {"servers": servers, "tests": tests, "fallback": fallback,
+            "connections": [c["name"] for c in conns]}
+
+
+def set_fallback_dns(on):
+    """使用中の接続に予備の DNS を足す(ルーターの DNS もそのまま使う)。設定は再起動後も残る。"""
+    conns = _active_connections()
+    if not conns:
+        raise RuntimeError("使用中のネットワーク接続がありません")
+    for c in conns:
+        subprocess.run(["nmcli", "connection", "modify", c["name"], "ipv4.dns", FALLBACK_DNS if on else ""],
+                       capture_output=True)
+        # 接続を切らずに反映。できなければ接続し直す
+        if subprocess.run(["nmcli", "device", "reapply", c["device"]], capture_output=True).returncode != 0:
+            subprocess.run(["nmcli", "connection", "up", c["name"]], capture_output=True)
+    return dns_status()

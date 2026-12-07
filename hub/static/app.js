@@ -60,7 +60,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
   if (b.dataset.tab === "radio") loadRadio(); else clearInterval(piTimer);
   if (b.dataset.tab === "storage") loadStorage();
-  if (b.dataset.tab === "settings") { loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initConsole(); } }
+  if (b.dataset.tab === "settings") { loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initConsole(); } }
 });
 
 // ------------------------------------------------------------ ジョブ
@@ -358,6 +358,22 @@ async function loadStorage() {
 $("#root-save").onclick = async () => {
   try { const r = await post("/api/data_root", {path: $("#root-path").value}); toast(r.note); refresh(); } catch (e) { toast(e.message); }
 };
+
+// ------------------------------------------------------------ DNS
+async function loadDns() {
+  const d = await api("/api/dns");
+  const ng = Object.values(d.tests).some(v => !v);
+  $("#dns").innerHTML = `
+    <table><tr><td>${t("dns_servers")}</td><td>${esc(d.servers.join(", ") || "—")}</td></tr>
+      ${Object.entries(d.tests).map(([h, ok]) => `<tr><td>${t("dns_test")}: ${esc(h)}</td><td><span class="chip ${ok ? "ok" : "ng"}">${ok ? "OK" : "NG"}</span></td></tr>`).join("")}</table>
+    ${ng ? `<p class="err">⚠ ${t("dns_ng")}</p>` : ""}
+    <div class="row"><label class="switch"><input type="checkbox" id="dns-fb" ${d.fallback ? "checked" : ""}><span></span></label> ${t("dns_fb")}</div>
+    <p class="muted">${t("dns_fb_d")}</p>`;
+  $("#dns-fb").onchange = async e => {
+    try { await post("/api/dns", {fallback: e.target.checked}); } catch (err) { toast(err.message); }
+    setTimeout(loadDns, 3000);
+  };
+}
 
 // ------------------------------------------------------------ Wi-Fi
 async function loadWifi() {

@@ -202,6 +202,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(ddns.LAST)
         if p == "/api/wifi":
             return self.send_json(wifi.status())
+        if p == "/api/dns":
+            return self.send_json(wifi.dns_status())
         if p == "/api/system/latest":
             try:
                 latest = core.latest_tag()
@@ -416,6 +418,8 @@ class Handler(BaseHTTPRequestHandler):
             if "chip_fix" in d:
                 wifi.set_chip_fix(bool(d["chip_fix"]))
             return self.send_json(wifi.status())
+        if p == "/api/dns":
+            return self.send_json(wifi.set_fallback_dns(bool(self.body_json().get("fallback"))))
         # ---- キットの更新
         if p == "/api/system/update":
             core.start_update(self.body_json().get("tag", ""))

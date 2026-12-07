@@ -50,12 +50,18 @@ def ensure_image(job, image):
     """上流から取得し、失敗したらミラーから取得して元の名前を付け直す。"""
     if subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode == 0:
         return
-    rc, _ = run(["docker", "pull", image], job, check=False)
+    rc, out = run(["docker", "pull", image], job, check=False)
     if rc == 0:
         return
+    dns_msg = ("名前解決(DNS)に失敗しました。ルーターの DNS が不調です。"
+               "「設定 → ネットワーク」で「予備の DNS を使う」を ON にしてから、もう一度 ON にしてください")
+    if "lookup " in out and ("misbehaving" in out or "no such host" in out or "i/o timeout" in out):
+        raise RuntimeError(dns_msg)
     alt = mirror_name(image)
     job.write(f"上流から取得できないため、ミラーを使います: {alt}")
-    run(["docker", "pull", alt], job)
+    rc, out = run(["docker", "pull", alt], job, check=False)
+    if rc != 0:
+        raise RuntimeError("ミラーからも取得できませんでした")
     run(["docker", "tag", alt, image], job)
 
 
