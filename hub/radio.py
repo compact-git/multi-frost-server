@@ -15,6 +15,8 @@ import secrets
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -142,9 +144,59 @@ def timefree_url(sid, ft, to):
     return f"https://radiko.jp/v2/api/ts/playlist.m3u8?station_id={sid}&l=15&ft={ft}&to={to}"
 
 
+_HLS_OPTS = None
+
+
+def hls_opts():
+    """新しい ffmpeg は再生リスト内のファイル名の形を厳しく確認するので、radiko 向けに緩める。"""
+    global _HLS_OPTS
+    if _HLS_OPTS is None:
+        try:
+            h = subprocess.run(["ffmpeg", "-hide_banner", "-h", "demuxer=hls"], capture_output=True,
+                               text=True, timeout=10).stdout
+        except Exception:  # noqa: BLE001
+            h = ""
+        opts = []
+        if "allowed_extensions" in h:
+            opts += ["-allowed_extensions", "ALL"]
+        if "extension_picky" in h:
+            opts += ["-extension_picky", "0"]
+        _HLS_OPTS = opts
+    return list(_HLS_OPTS)
+
+
 def ffmpeg_input(url):
     token, _ = auth()
-    return ["-headers", f"X-Radiko-AuthToken: {token}\r\n", "-user_agent", UA, "-i", url]
+    return [*hls_opts(), "-headers", f"X-Radiko-AuthToken: {token}\r\n", "-user_agent", UA, "-i", url]
+
+
+def diagnose(url):
+    """再生できなかったとき、radiko が実際に返した中身をログに残す(原因の切り分け用)。"""
+    try:
+        token, area = auth()
+        log(f"診断: 地域 {area}, ffmpeg の追加設定 {' '.join(hls_opts()) or 'なし'}")
+        target = url
+        for depth in range(3):
+            req = urllib.request.Request(target, headers={"User-Agent": UA, "X-Radiko-AuthToken": token})
+            try:
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    code, ctype, body = r.status, r.headers.get("Content-Type", ""), r.read(4000)
+            except urllib.error.HTTPError as e:
+                code, ctype, body = e.code, e.headers.get("Content-Type", ""), e.read(1000)
+            text = body.decode("utf-8", errors="replace")
+            short = text[:300].replace("\n", " | ")
+            log(f"診断{depth + 1}: HTTP {code} {ctype} {target.split('?')[0]} → {short}")
+            if code != 200 or "#EXTM3U" not in text:
+                return
+            nxt = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith("#")]
+            if not nxt:
+                return
+            target = urllib.parse.urljoin(target, nxt[0])
+            if not target.split("?")[0].endswith(".m3u8"):
+                log(f"診断: 最初の部品 {target.split('?')[0][-80:]}")
+                return
+    except Exception as e:  # noqa: BLE001
+        log(f"診断失敗: {e}")
 
 
 # ---------------------------------------------------------------- live(ブラウザ)
@@ -167,9 +219,11 @@ def open_live(sid, fmt="mp3"):
         out, ctype = ["-c:a", "copy", "-f", "adts"], "audio/aac"
     else:
         out, ctype = ["-c:a", "libmp3lame", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-f", "mp3"], "audio/mpeg"
-    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", *ffmpeg_input(live_url(sid)), "-vn", *out, "pipe:1"]
+    url = live_url(sid)
+    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", *ffmpeg_input(url), "-vn", *out, "pipe:1"]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     _drain_stderr(proc, f"ライブ {sid}")
+    proc.diag_url = url
     return proc, ctype
 
 
@@ -222,10 +276,12 @@ def local_play(kind, target, device=None, volume=80):
         raise RuntimeError("Pi に音声の出力先がありません(HDMI でテレビ・モニターにつなぐか、USB スピーカーを挿してください)")
     device = device if device in [d["id"] for d in devs] else devs[0]["id"]
     volume = max(0, min(150, int(volume)))
+    url = None
     if kind == "live":
         if not re.fullmatch(r"[A-Z0-9\-_]+", target):
             raise ValueError("bad station")
-        inp, label = ffmpeg_input(live_url(target)), target
+        url = live_url(target)
+        inp, label = ffmpeg_input(url), target
     else:
         path = os.path.join(rec_dir(), os.path.basename(target))
         if not os.path.isfile(path):
@@ -239,6 +295,8 @@ def local_play(kind, target, device=None, volume=80):
                  started=time.time())
     time.sleep(1.5)
     if proc.poll() is not None:
+        if url:
+            diagnose(url)
         raise RuntimeError("再生を始められませんでした。ラジオの「ログ」を確認してください")
     return local_status()
 
@@ -349,6 +407,7 @@ def _record(r):
     expected = (to - ft).total_seconds()
     ok = rc == 0 and os.path.exists(out) and os.path.getsize(out) > expected * 4000  # 48kbps 程度を下限
     if not ok:
+        diagnose(live_url(r["station"]))
         log(f"ライブ録音が不完全のため、タイムフリーで取り直します: {r['title']}")
         time.sleep(max(0, (to - dt.datetime.now()).total_seconds()) + 120)
         cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y",
