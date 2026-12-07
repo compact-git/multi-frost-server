@@ -55,7 +55,12 @@ def ensure_image(job, image):
         return
     dns_msg = ("名前解決(DNS)に失敗しました。ルーターの DNS が不調です。"
                "「設定 → ネットワーク」で「予備の DNS を使う」を ON にしてから、もう一度 ON にしてください")
-    if "lookup " in out and ("misbehaving" in out or "no such host" in out or "i/o timeout" in out):
+    dns_words = ("misbehaving", "no such host", "i/o timeout", "Temporary failure in name resolution",
+                 "Name or service not known", "connection refused")
+    if "lookup " in out and any(w in out for w in dns_words):
+        if "Temporary failure" in out:
+            raise RuntimeError("名前解決(DNS)ができません。ネットワークが切れているか、DNS の設定がありません。"
+                               "「設定 → ネットワーク」で状態を確認し、「予備の DNS を使う」を ON にしてから、もう一度 ON にしてください")
         raise RuntimeError(dns_msg)
     alt = mirror_name(image)
     job.write(f"上流から取得できないため、ミラーを使います: {alt}")
