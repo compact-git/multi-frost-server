@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import json
+import re
 import os
 import secrets
 import shutil
@@ -317,14 +318,14 @@ def latest_tag():
     req = urllib.request.Request(f"https://api.github.com/repos/{repo}/tags?per_page=100",
                                  headers={"User-Agent": "MultiFrostServer", "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(req, timeout=20) as r:
-        tags = [t["name"] for t in json.loads(r.read()) if t["name"].startswith("v")]
+        tags = [t["name"] for t in json.loads(r.read()) if re.fullmatch(r"v?\d+\.\d+\.\d+", t["name"])]
     return max(tags, key=_vkey) if tags else None
 
 
 def start_update(tag):
     """管理画面とは別のプロセスで更新する(更新の最後に管理画面が再起動するため)。"""
     import re as _re
-    if not _re.fullmatch(r"v\d+\.\d+\.\d+", tag or ""):
+    if not _re.fullmatch(r"v?\d+\.\d+\.\d+", tag or ""):
         raise ValueError("bad tag")
     repo = VERSIONS.get("KIT_REPO", "compact-git/multi-frost-server")
     script = (f"curl -fsSL https://raw.githubusercontent.com/{repo}/{tag}/install.sh -o /root/mfs-install.sh "

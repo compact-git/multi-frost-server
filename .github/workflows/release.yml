@@ -1,0 +1,36 @@
+# versions.lock の KIT_VERSION が変わったら、タグ v<版> とリリースを自動で作る。
+# SD カード準備ツールの zip をリリースに添付する。
+name: release
+on:
+  push:
+    branches: [main]
+    paths: [versions.lock]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: version check
+        run: |
+          set -e
+          ver=$(grep -E '^KIT_VERSION=' versions.lock | cut -d= -f2)
+          tag="v$ver"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          # 準備ツールが参照する版がそろっているか確認(ずれていたら止める)
+          grep -q "^\$Tag = '$tag'" <(tr -d '\r' < sd-setup/mfs-sd-setup.ps1) || { echo "mfs-sd-setup.ps1 の版が $tag ではありません"; exit 1; }
+          grep -q "^TAG=$tag\$" sd-setup/mfs-sd-setup.sh || { echo "mfs-sd-setup.sh の版が $tag ではありません"; exit 1; }
+      - name: tag and release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "$TAG は作成済みです"; exit 0
+          fi
+          (cd sd-setup && zip -q "../multi-frost-server-sd-setup-$TAG.zip" MFS-SD-Setup.bat mfs-sd-setup.ps1 mfs-sd-setup.sh snippet-*.txt)
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Multi Frost Server $TAG" \
+            --notes "SD カード準備ツールは添付の zip を使ってください。手順は README を参照。" \
+            "multi-frost-server-sd-setup-$TAG.zip"

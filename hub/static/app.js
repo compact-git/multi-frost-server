@@ -370,7 +370,7 @@ async function loadWifi() {
       <tr><td>${t("wf_signal")}</td><td>${esc(w.signal ?? "—")}</td></tr>
       <tr><td>${t("wf_ps")}</td><td>${esc(w.powersave || "—")}</td></tr>
       <tr><td>${t("wf_counts")}</td><td>${c.reconnects || 0} / ${c.nm_restarts || 0} / ${c.driver_reloads || 0} ${c.last_time ? "(" + esc(c.last_action) + " " + esc(c.last_time) + ")" : ""}</td></tr></table>
-    ${w.rej16 >= 3 && !w.chip_fix.length ? `<p class="err">⚠ ${t("wf_rej").replace("%n", w.rej16)}</p>` : ""}
+    ${w.rej16 >= 3 ? `<p class="err">⚠ ${t("wf_rej").replace("%n", w.rej16)}</p>` : ""}
     <div class="row"><label class="switch"><input type="checkbox" id="wf-guard" ${w.guard ? "checked" : ""}><span></span></label> ${t("wf_guard")}</div>
     <p class="muted">${t("wf_guard_d")}</p>
     <div class="row"><label class="switch"><input type="checkbox" id="wf-chip" ${w.chip_fix.length ? "checked" : ""}><span></span></label> ${t("wf_chip")}</div>

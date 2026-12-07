@@ -1,13 +1,14 @@
 #!/bin/sh
 # Multi Frost Server — SD カード(SSD)準備ツール(Mac / Linux)
-# 使い方: sh mfs-sd-setup.sh <bootfs のフォルダ> [--no-wifi-fix]
+# 使い方: sh mfs-sd-setup.sh <bootfs のフォルダ> [--wifi-fix]
+#   --wifi-fix … Wi-Fi 部品の認証タイムアウト対策を入れる(通常は不要。入れずにつながらない場合だけ)
 #   Mac の例:   sh mfs-sd-setup.sh /Volumes/bootfs
 #   Linux の例: sh mfs-sd-setup.sh /media/$USER/bootfs
 set -e
-TAG=v0.2.3
+TAG=v0.2.4
 HERE=$(cd "$(dirname "$0")" && pwd)
-BOOT="$1"; FIX=1
-[ "$2" = "--no-wifi-fix" ] && FIX=0
+BOOT="$1"; FIX=0
+[ "$2" = "--wifi-fix" ] && FIX=1
 UD="$BOOT/user-data"
 [ -f "$BOOT/cmdline.txt" ] || { echo "bootfs が見つかりません: $BOOT"; exit 1; }
 [ -f "$UD" ] || { echo "user-data がありません。Imager で「OS のカスタマイズ」を設定して書き込み直してください"; exit 1; }

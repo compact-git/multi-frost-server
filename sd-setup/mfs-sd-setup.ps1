@@ -4,7 +4,7 @@
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
-$Tag = 'v0.2.3'
+$Tag = 'v0.2.4'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 function Read-Snip([string]$name) {
@@ -65,13 +65,13 @@ $reload.Text = '再検索'; $reload.Location = New-Object Drawing.Point(426, 62)
 $form.Controls.Add($reload)
 
 $chk = New-Object Windows.Forms.CheckBox
-$chk.Text = 'Wi-Fi の切断対策を入れる(おすすめ)'
-$chk.Checked = $true
+$chk.Text = 'Wi-Fi 部品の認証タイムアウト対策を入れる(通常は不要)'
+$chk.Checked = $false
 $chk.Location = New-Object Drawing.Point(16, 108); $chk.Size = New-Object Drawing.Size(500, 26)
 $form.Controls.Add($chk)
 
 $note = New-Object Windows.Forms.Label
-$note.Text = "Pi の Wi-Fi 部品が認証で時間切れになり、つながらなくなる問題への対策です。`nWPA2(または WPA2/WPA3 混在)のルーター向けです。WPA3 だけのルーターでは外してください。`n省電力の無効化と、切断時の自動復旧は、この設定に関係なく入ります。"
+$note.Text = "Pi とルーターの組み合わせによっては、逆につながらなくなります。`n入れずにつながらなかった場合だけ試してください(WPA3 だけのルーターでは使えません)。`n省電力の無効化と、切断時の自動復旧は、この設定に関係なく入ります。"
 $note.ForeColor = [Drawing.Color]::DimGray
 $note.Location = New-Object Drawing.Point(34, 136); $note.Size = New-Object Drawing.Size(500, 70)
 $form.Controls.Add($note)
