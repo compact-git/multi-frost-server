@@ -4,7 +4,7 @@
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
-$Tag = 'v0.2.2'
+$Tag = 'v0.2.3'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 function Read-Snip([string]$name) {
@@ -107,9 +107,15 @@ $go.Add_Click({
       [Windows.Forms.MessageBox]::Show("この SD カードには設定済みです。`n設定を変える場合は、Imager で書き込み直してから実行してください。", 'Multi Frost Server', 'OK', 'Information') | Out-Null
       return
     }
-    $boot = @(Read-Snip 'snippet-bootcmd-powersave.txt')
-    if ($chk.Checked) { $boot += Read-Snip 'snippet-bootcmd-wififix.txt' }
-    $text = Add-Items $text 'bootcmd' $boot
+    $text = Add-Items $text 'bootcmd' @(Read-Snip 'snippet-bootcmd-powersave.txt')
+    # Wi-Fi 部品の対策は cmdline.txt に書く(最初の起動からドライバがこの設定で読み込まれる)
+    if ($chk.Checked) {
+      $cl = Join-Path $root 'cmdline.txt'
+      $c = ([IO.File]::ReadAllText($cl)).Trim()
+      if ($c -notmatch 'brcmfmac\.feature_disable=') {
+        [IO.File]::WriteAllText($cl, $c + ' brcmfmac.feature_disable=0x82000' + "`n", (New-Object System.Text.UTF8Encoding($false)))
+      }
+    }
     $text = Add-Items $text 'runcmd' @(Read-Snip 'snippet-runcmd.txt')
     [IO.File]::WriteAllText($ud, $text, (New-Object System.Text.UTF8Encoding($false)))
     [Windows.Forms.MessageBox]::Show("書き込みました。`nSD カードを安全に取り外して Pi に挿し、電源を入れてください。`n`n10〜20 分ほどで http://<Pi の名前>.local/ に管理画面が出ます。", 'Multi Frost Server', 'OK', 'Information') | Out-Null

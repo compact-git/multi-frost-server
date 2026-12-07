@@ -4,7 +4,7 @@
 #   Mac の例:   sh mfs-sd-setup.sh /Volumes/bootfs
 #   Linux の例: sh mfs-sd-setup.sh /media/$USER/bootfs
 set -e
-TAG=v0.2.2
+TAG=v0.2.3
 HERE=$(cd "$(dirname "$0")" && pwd)
 BOOT="$1"; FIX=1
 [ "$2" = "--no-wifi-fix" ] && FIX=0
@@ -40,8 +40,12 @@ add_items() {
 }
 T=$(mktemp)
 snip snippet-bootcmd-powersave.txt > "$T"
-[ "$FIX" = 1 ] && snip snippet-bootcmd-wififix.txt >> "$T"
 add_items bootcmd "$T"
+# Wi-Fi 部品の対策は cmdline.txt に書く(最初の起動からドライバがこの設定で読み込まれる)
+if [ "$FIX" = 1 ] && ! grep -q 'brcmfmac\.feature_disable=' "$BOOT/cmdline.txt"; then
+  c=$(tr -d '\r\n' < "$BOOT/cmdline.txt")
+  printf '%s brcmfmac.feature_disable=0x82000\n' "$c" > "$BOOT/cmdline.txt"
+fi
 snip snippet-runcmd.txt > "$T"
 add_items runcmd "$T"
 rm -f "$T"

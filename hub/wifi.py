@@ -9,6 +9,8 @@ from core import STATE_DIR, sh
 GUARD_CONF = "/etc/multi-frost-server/wifi-guard.conf"
 CHIP_CONF = "/etc/modprobe.d/mfs-brcmfmac.conf"
 CHIP_OPT = "options brcmfmac feature_disable=0x82000"
+CMDLINE = "/boot/firmware/cmdline.txt"
+CMDLINE_OPT = "brcmfmac.feature_disable=0x82000"
 
 
 def _guard_enabled():
@@ -21,6 +23,12 @@ def _guard_enabled():
 
 def chip_fix_files():
     out = []
+    try:
+        with open(CMDLINE, encoding="utf-8", errors="ignore") as fh:
+            if CMDLINE_OPT in fh.read():
+                out.append(CMDLINE)
+    except OSError:
+        pass
     for f in glob.glob("/etc/modprobe.d/*.conf"):
         try:
             with open(f, encoding="utf-8", errors="ignore") as fh:
@@ -64,6 +72,16 @@ def set_chip_fix(on):
         if not chip_fix_files():
             with open(CHIP_CONF, "w", encoding="utf-8") as f:
                 f.write(CHIP_OPT + "\n")
-    elif os.path.exists(CHIP_CONF):
-        os.remove(CHIP_CONF)   # 利用者が自分で入れた別ファイルには触れない
+    else:
+        if os.path.exists(CHIP_CONF):
+            os.remove(CHIP_CONF)   # 利用者が自分で入れた別ファイルには触れない
+        try:  # 準備ツールが cmdline.txt に入れた分を外す(1 行のまま)
+            with open(CMDLINE, encoding="utf-8") as fh:
+                line = fh.read().strip()
+            new = " ".join(w for w in line.split() if w != CMDLINE_OPT)
+            if new != line:
+                with open(CMDLINE, "w", encoding="utf-8") as fh:
+                    fh.write(new + "\n")
+        except OSError:
+            pass
     subprocess.run(["update-initramfs", "-u"], capture_output=True)
