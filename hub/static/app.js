@@ -60,7 +60,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
   if (b.dataset.tab === "radio") loadRadio();
   if (b.dataset.tab === "storage") loadStorage();
-  if (b.dataset.tab === "settings") loadWifi();
+  if (b.dataset.tab === "settings") { loadWifi(); loadUpdate(); }
 });
 
 // ------------------------------------------------------------ ジョブ
@@ -354,6 +354,22 @@ async function loadWifi() {
   $("#wf-chip").onchange = async e => {
     await post("/api/wifi", {chip_fix: e.target.checked});
     if (confirm(t("wf_reboot"))) post("/api/system/reboot"); else loadWifi();
+  };
+}
+
+// ------------------------------------------------------------ キットの更新
+async function loadUpdate() {
+  let u;
+  try { u = await api("/api/system/latest"); } catch (e) { $("#update").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const tag = u.newer ? u.latest : u.current;
+  $("#update").innerHTML = `
+    <table><tr><td>${t("upd_cur")}</td><td>${esc(u.current)}</td></tr><tr><td>${t("upd_latest")}</td><td>${esc(u.latest || "—")}</td></tr></table>
+    ${u.docker ? "" : `<p class="err">⚠ ${t("upd_nodocker")}</p>`}
+    ${u.newer ? "" : `<p class="muted">${t("upd_none")}</p>`}
+    <button id="upd-go">${u.newer ? t("upd_btn") : t("upd_redo")}</button>`;
+  $("#upd-go").onclick = async () => {
+    if (!confirm(t("upd_confirm"))) return;
+    try { await post("/api/system/update", {tag}); toast(t("upd_started")); } catch (e) { toast(e.message); }
   };
 }
 

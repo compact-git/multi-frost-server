@@ -3,7 +3,7 @@
 #  - Raspberry Pi OS Lite 64bit(Debian 13 trixie)を想定。Pi 5 推奨、Pi 4 対応。
 #  - 通常は cloud-init(初回起動時)から自動で実行される。利用者がターミナルを開く必要はない。
 #  - 使い方: bash install.sh            … このファイルと同じ場所にあるキットを導入
-#            bash install.sh --tag v0.2.0 … GitHub からキットを取得して導入
+#            bash install.sh --tag v0.2.1 … GitHub からキットを取得して導入
 set -euo pipefail
 
 REPO="compact-git/multi-frost-server"
@@ -47,9 +47,38 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
-  python3 ffmpeg docker.io docker-compose curl wget git unzip usbutils lsof \
+  python3 ffmpeg curl wget git unzip usbutils lsof gnupg \
   avahi-daemon ca-certificates ntfs-3g exfatprogs rsync
+
+# ---- Docker(arm64 は Docker 公式リポジトリの版を使う。取得できなければ Debian 版)
+install_docker() {
+  if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+    echo "Docker は導入済みです"; return 0
+  fi
+  install -m 0755 -d /etc/apt/keyrings
+  if curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc; then
+    chmod a+r /etc/apt/keyrings/docker.asc
+    cat > /etc/apt/sources.list.d/docker.sources <<DOCKER
+Types: deb
+URIs: https://download.docker.com/linux/debian
+Suites: ${VERSION_CODENAME}
+Components: stable
+Signed-By: /etc/apt/keyrings/docker.asc
+DOCKER
+    if apt-get update && apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin; then
+      return 0
+    fi
+    echo "Docker 公式版を入れられなかったため、Debian 版を使います"
+    rm -f /etc/apt/sources.list.d/docker.sources
+    apt-get update
+  fi
+  # Debian 版: docker コマンドは docker-cli に分かれている
+  apt-get install -y docker.io docker-cli docker-compose docker-buildx
+}
+install_docker
 systemctl enable --now docker
+docker --version
+docker compose version || docker-compose version
 
 # カードリーダーは Mirakurun コンテナ内の pcscd が使うため、ホスト側の pcscd は止める
 systemctl disable --now pcscd.socket pcscd.service 2>/dev/null || true
@@ -71,7 +100,8 @@ install -m 644 "$KIT/systemd/multi-frost-server-hub.service" /etc/systemd/system
 systemctl daemon-reload
 install -m 644 "$KIT/systemd/mfs-wifi-guard.service" /etc/systemd/system/mfs-wifi-guard.service
 systemctl daemon-reload
-systemctl enable --now multi-frost-server-hub.service mfs-wifi-guard.service
+systemctl enable multi-frost-server-hub.service mfs-wifi-guard.service
+systemctl restart multi-frost-server-hub.service mfs-wifi-guard.service
 
 # Docker のログ肥大を防ぐ
 if [ ! -f /etc/docker/daemon.json ]; then

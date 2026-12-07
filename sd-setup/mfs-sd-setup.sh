@@ -4,7 +4,7 @@
 #   Mac の例:   sh mfs-sd-setup.sh /Volumes/bootfs
 #   Linux の例: sh mfs-sd-setup.sh /media/$USER/bootfs
 set -e
-TAG=v0.2.0
+TAG=v0.2.1
 HERE=$(cd "$(dirname "$0")" && pwd)
 BOOT="$1"; FIX=1
 [ "$2" = "--no-wifi-fix" ] && FIX=0

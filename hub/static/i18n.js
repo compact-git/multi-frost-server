@@ -55,6 +55,10 @@ ja: {
   wf_chip_d:"WPA2(または WPA2/WPA3 混在)のルーター向けです。WPA3 だけのルーターではつながらなくなります。変更は再起動後に効きます。",
   wf_rej:"この起動で認証の時間切れ(status_code=16)が %n 回ありました。対策を入れることをおすすめします。",
   wf_reboot:"再起動すると反映されます。今すぐ再起動しますか?",
+  upd_title:"キットの更新", upd_cur:"今の版", upd_latest:"最新版", upd_btn:"最新版に更新",
+  upd_none:"最新版です。", upd_redo:"同じ版で入れ直す(修復)", upd_nodocker:"Docker が入っていません。更新すると入ります。",
+  upd_confirm:"更新します。数分〜十数分かかり、途中で管理画面が再起動します。よろしいですか?",
+  upd_started:"更新を始めました。しばらくしてからこの画面を再読み込みしてください。",
 },
 en: {
   tab_home:"Home", tab_radio:"Radio", tab_storage:"Storage", tab_settings:"Settings",
@@ -111,6 +115,10 @@ en: {
   wf_chip_d:"For WPA2 (or WPA2/WPA3 mixed) routers. A WPA3-only router will no longer connect. Takes effect after a restart.",
   wf_rej:"Authentication timed out (status_code=16) %n times since this start. The fix is recommended.",
   wf_reboot:"This takes effect after a restart. Restart now?",
+  upd_title:"Kit update", upd_cur:"Installed", upd_latest:"Latest", upd_btn:"Update to latest",
+  upd_none:"Up to date.", upd_redo:"Reinstall this version (repair)", upd_nodocker:"Docker is not installed. Updating installs it.",
+  upd_confirm:"Update now? It takes several minutes and the admin page restarts during it.",
+  upd_started:"Update started. Reload this page after a while.",
 }};
 let LANG = "ja";
 function pickLang(pref){

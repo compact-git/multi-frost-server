@@ -197,6 +197,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(ddns.LAST)
         if p == "/api/wifi":
             return self.send_json(wifi.status())
+        if p == "/api/system/latest":
+            try:
+                latest = core.latest_tag()
+            except Exception as e:  # noqa: BLE001
+                return self.err(f"確認できませんでした: {e}", 502)
+            cur = "v" + core.VERSIONS.get("KIT_VERSION", "0")
+            return self.send_json({"current": cur, "latest": latest,
+                                   "newer": bool(latest) and core._vkey(latest) > core._vkey(cur),
+                                   "docker": modules.docker_ready()})
         return self.err("not found", 404)
 
     def stream_live(self, sid):
@@ -378,6 +387,10 @@ class Handler(BaseHTTPRequestHandler):
             if "chip_fix" in d:
                 wifi.set_chip_fix(bool(d["chip_fix"]))
             return self.send_json(wifi.status())
+        # ---- キットの更新
+        if p == "/api/system/update":
+            core.start_update(self.body_json().get("tag", ""))
+            return self.send_json({"ok": True})
         # ---- 電源
         if p in ("/api/system/reboot", "/api/system/shutdown"):
             cmd = "reboot" if p.endswith("reboot") else "poweroff"

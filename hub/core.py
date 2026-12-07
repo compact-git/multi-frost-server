@@ -303,3 +303,31 @@ def mount_disk(job, path, uuid_, fstype, label):
     run("systemctl daemon-reload", job, check=False)
     run(["mount", mp], job)
     return mp
+
+
+# ---------------------------------------------------------------- キットの更新
+def _vkey(tag):
+    import re as _re
+    return tuple(int(x) for x in _re.findall(r"\d+", tag)[:3]) or (0,)
+
+
+def latest_tag():
+    import urllib.request
+    repo = VERSIONS.get("KIT_REPO", "compact-git/multi-frost-server")
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/tags?per_page=100",
+                                 headers={"User-Agent": "MultiFrostServer", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        tags = [t["name"] for t in json.loads(r.read()) if t["name"].startswith("v")]
+    return max(tags, key=_vkey) if tags else None
+
+
+def start_update(tag):
+    """管理画面とは別のプロセスで更新する(更新の最後に管理画面が再起動するため)。"""
+    import re as _re
+    if not _re.fullmatch(r"v\d+\.\d+\.\d+", tag or ""):
+        raise ValueError("bad tag")
+    repo = VERSIONS.get("KIT_REPO", "compact-git/multi-frost-server")
+    script = (f"curl -fsSL https://raw.githubusercontent.com/{repo}/{tag}/install.sh -o /root/mfs-install.sh "
+              f"&& bash /root/mfs-install.sh --tag {tag}")
+    subprocess.Popen(["systemd-run", "--unit", f"mfs-update-{int(time.time())}", "--collect",
+                      "bash", "-c", script + " >> /var/log/multi-frost-server-update.log 2>&1"])

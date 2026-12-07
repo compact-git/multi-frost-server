@@ -299,7 +299,18 @@ def vpn_status():
 
 
 # ================================================================ enable / disable
+def docker_ready():
+    return shutil.which("docker") is not None
+
+
 def enable(job, mid):
+    if mdef(mid)["kind"] == "compose":
+        if not docker_ready():
+            raise RuntimeError("Docker が見つかりません。「設定 → キットの更新」で最新版に更新すると入ります")
+        if subprocess.run(["docker", "info"], capture_output=True).returncode != 0:
+            run("systemctl start docker", job, check=False)
+            if subprocess.run(["docker", "info"], capture_output=True).returncode != 0:
+                raise RuntimeError("Docker が動いていません。Pi を再起動するか「設定 → キットの更新」で修復してください")
     cfg = load_config()
     m = module_cfg(cfg, mid)
     s = m["settings"]
