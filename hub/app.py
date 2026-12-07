@@ -221,7 +221,7 @@ class Handler(BaseHTTPRequestHandler):
         if not first:
             proc.kill()
             time.sleep(0.3)
-            radio.diagnose(getattr(proc, "diag_url", ""))
+            radio.diagnose_station(getattr(proc, "diag_sid", "") or sid)
             return self.err("受信できませんでした。ラジオの「ログ」を確認してください", 502)
         self.send_response(200)
         self.send_header("Content-Type", ctype)

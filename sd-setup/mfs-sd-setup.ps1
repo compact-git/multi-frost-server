@@ -4,7 +4,7 @@
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
-$Tag = 'v0.2.8'
+$Tag = 'v0.2.9'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 function Read-Snip([string]$name) {

@@ -21,6 +21,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 import gdrive
+import hlspull
 from core import STATE_DIR, data_root, load_config, module_cfg
 
 AUTHKEY = "bcd151073c03b352e1ef2fd66c32209da9ca0afa"  # radiko HTML5 プレーヤー公開鍵
@@ -220,6 +221,70 @@ def diagnose(url):
         log(f"診断失敗: {e}")
 
 
+# ---------------------------------------------------------------- 自前受信 → ffmpeg
+def _bases(sid):
+    def fetch():
+        raw, _ = _get(f"https://radiko.jp/v3/station/stream/pc_html5/{sid}.xml")
+        root = ET.fromstring(raw)
+        return [u.findtext("playlist_create_url") for u in root.iter("url")
+                if u.get("timefree") == "0" and u.get("areafree") == "0" and u.findtext("playlist_create_url")]
+    return lambda: _cached("bases:" + sid, 6 * 3600, fetch)
+
+
+def make_puller(sid, back=15, create=None):
+    return hlspull.Puller(sid, lambda force: auth(force), bases=None if create else _bases(sid),
+                          create=create, back=back, ua=UA, log=lambda m: log(f"{sid}: {m}"))
+
+
+class Feed:
+    """Puller の ADTS を ffmpeg の標準入力へ流し続ける(Popen と同じように扱える)。"""
+
+    def __init__(self, puller, out_args, label, stdout=subprocess.PIPE):
+        self.puller = puller
+        self.proc = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-f", "aac", "-i", "pipe:0", *out_args],
+                                     stdin=subprocess.PIPE, stdout=stdout, stderr=subprocess.PIPE)
+        _drain_stderr(self.proc, label)
+        self.stdout = self.proc.stdout
+        self.diag_sid = None
+        threading.Thread(target=self._feed, daemon=True).start()
+
+    def _feed(self):
+        try:
+            for chunk in self.puller:
+                self.proc.stdin.write(chunk)
+                self.proc.stdin.flush()
+        except (BrokenPipeError, ValueError, OSError):
+            pass
+        finally:
+            try:
+                self.proc.stdin.close()
+            except OSError:
+                pass
+
+    def poll(self):
+        return self.proc.poll()
+
+    def wait(self, timeout=None):
+        return self.proc.wait(timeout=timeout)
+
+    def finish(self, timeout=30):
+        """受信を止め、ffmpeg にファイルを閉じさせる(録音の終わり)。"""
+        self.puller.stop()
+        try:
+            return self.proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            return self.proc.wait()
+
+    def terminate(self):
+        self.puller.stop()
+        self.proc.terminate()
+
+    def kill(self):
+        self.puller.stop()
+        self.proc.kill()
+
+
 # ---------------------------------------------------------------- live(ブラウザ)
 def _drain_stderr(proc, label):
     def run():
@@ -240,12 +305,17 @@ def open_live(sid, fmt="mp3"):
         out, ctype = ["-c:a", "copy", "-f", "adts"], "audio/aac"
     else:
         out, ctype = ["-c:a", "libmp3lame", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-f", "mp3"], "audio/mpeg"
-    url = live_url(sid)
-    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", *ffmpeg_input(url), "-vn", *out, "pipe:1"]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    _drain_stderr(proc, f"ライブ {sid}")
-    proc.diag_url = url
-    return proc, ctype
+    feed = Feed(make_puller(sid), ["-vn", *out, "pipe:1"], f"ライブ {sid}")
+    feed.diag_sid = sid
+    return feed, ctype
+
+
+def diagnose_station(sid):
+    """局の再生リストから診断する(診断が必要なときだけ URL を作る)。"""
+    try:
+        diagnose(live_url(sid))
+    except Exception as e:  # noqa: BLE001
+        log(f"診断失敗: {e}")
 
 
 # ---------------------------------------------------------------- Pi 本体で再生
@@ -298,26 +368,26 @@ def local_play(kind, target, device=None, volume=80):
     device = device if device in [d["id"] for d in devs] else devs[0]["id"]
     volume = max(0, min(150, int(volume)))
     url = None
+    out = ["-vn", "-af", f"volume={volume / 100:.2f}", "-ac", "2", "-ar", "48000", "-f", "alsa", device]
     if kind == "live":
         if not re.fullmatch(r"[A-Z0-9\-_]+", target):
             raise ValueError("bad station")
-        url = live_url(target)
-        inp, label = ffmpeg_input(url), target
+        url = target
+        proc = Feed(make_puller(target), out, f"Pi 再生 {target}", stdout=subprocess.DEVNULL)
     else:
         path = os.path.join(rec_dir(), os.path.basename(target))
         if not os.path.isfile(path):
             raise RuntimeError("ファイルがありません")
-        inp, label = ["-i", path], os.path.basename(target)
-    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", *inp, "-vn", "-af", f"volume={volume / 100:.2f}",
-           "-ac", "2", "-ar", "48000", "-f", "alsa", device]
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    _drain_stderr(proc, f"Pi 再生 {label}")
-    LOCAL.update(proc=proc, what={"kind": kind, "target": target}, device=device, volume=volume,
+        proc = subprocess.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", path, *out],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        _drain_stderr(proc, f"Pi 再生 {os.path.basename(target)}")
+    label = target
+    LOCAL.update(proc=proc, what={"kind": kind, "target": label}, device=device, volume=volume,
                  started=time.time())
-    time.sleep(1.5)
+    time.sleep(4 if kind == "live" else 1.5)
     if proc.poll() is not None:
         if url:
-            diagnose(url)
+            diagnose_station(url)
         raise RuntimeError("再生を始められませんでした。ラジオの「ログ」を確認してください")
     return local_status()
 
@@ -418,24 +488,30 @@ def _record(r):
     tail = int(s.get("buffer_sec") or 30)
     ft, to = _ts(r["ft"]), _ts(r["to"])
     out = os.path.join(rec_dir(), f"{r['ft'][:8]}_{r['ft'][8:12]}_{r['station']}_{_safe(r['title'])}.m4a")
-    dur = max(10, int((to - dt.datetime.now()).total_seconds()) + tail)
     _update(r["id"], state="recording", file=os.path.basename(out))
     log(f"録音開始: {r['station']} {r['title']}")
-    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", *ffmpeg_input(live_url(r["station"])),
-           "-t", str(dur), "-vn", "-c:a", "copy", "-bsf:a", "aac_adtstoasc",
-           "-metadata", f"title={r['title']}", "-metadata", f"artist={r.get('pfm', '')}", out]
-    rc = subprocess.run(cmd, capture_output=True).returncode
+    # 開始が遅れても、radiko の窓(最大 300 秒)の範囲で番組の頭から取る
+    late = (dt.datetime.now() - ft).total_seconds()
+    feed = Feed(make_puller(r["station"], back=late + 5),
+                ["-vn", "-c:a", "copy", "-bsf:a", "aac_adtstoasc", "-metadata", f"title={r['title']}",
+                 "-metadata", f"artist={r.get('pfm', '')}", "-y", out], f"録音 {r['station']}",
+                stdout=subprocess.DEVNULL)
+    end_at = to + dt.timedelta(seconds=tail)
+    while dt.datetime.now() < end_at and feed.poll() is None:
+        time.sleep(1)
+    rc = feed.finish()
     expected = (to - ft).total_seconds()
     ok = rc == 0 and os.path.exists(out) and os.path.getsize(out) > expected * 4000  # 48kbps 程度を下限
     if not ok:
-        diagnose(live_url(r["station"]))
+        diagnose_station(r["station"])
         log(f"ライブ録音が不完全のため、タイムフリーで取り直します: {r['title']}")
         time.sleep(max(0, (to - dt.datetime.now()).total_seconds()) + 120)
-        cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y",
-               *ffmpeg_input(timefree_url(r["station"], r["ft"], r["to"])),
-               "-vn", "-c:a", "copy", "-bsf:a", "aac_adtstoasc",
-               "-metadata", f"title={r['title']}", out]
-        rc = subprocess.run(cmd, capture_output=True).returncode
+        feed = Feed(make_puller(r["station"], create=timefree_url(r["station"], r["ft"], r["to"])),
+                    ["-vn", "-c:a", "copy", "-bsf:a", "aac_adtstoasc", "-metadata", f"title={r['title']}",
+                     "-y", out], f"タイムフリー {r['station']}", stdout=subprocess.DEVNULL)
+        while feed.poll() is None and not feed.puller.ended:
+            time.sleep(1)
+        rc = feed.finish(timeout=120)
         ok = rc == 0 and os.path.exists(out) and os.path.getsize(out) > 0
     if not ok:
         _update(r["id"], state="failed")
