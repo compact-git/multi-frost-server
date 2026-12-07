@@ -165,9 +165,30 @@ def hls_opts():
     return list(_HLS_OPTS)
 
 
+def media_playlist(url):
+    """外側の再生リスト(master)を自分で読み、内側の再生リスト(medialist?session=…)のアドレスを返す。
+    radiko の内側のアドレスは .m3u8 で終わらないため、ffmpeg にたどらせると読み込みに失敗する。"""
+    token, _ = auth()
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "X-Radiko-AuthToken": token})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        text = r.read(20000).decode("utf-8", errors="replace")
+    if "#EXT-X-STREAM-INF" not in text:
+        return url  # すでに内側の再生リスト
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("#EXT-X-STREAM-INF"):
+            for nxt in lines[i + 1:]:
+                if nxt.strip() and not nxt.startswith("#"):
+                    return urllib.parse.urljoin(url, nxt.strip())
+    raise RuntimeError("再生リストの中身が読めませんでした")
+
+
 def ffmpeg_input(url):
     token, _ = auth()
-    return [*hls_opts(), "-headers", f"X-Radiko-AuthToken: {token}\r\n", "-user_agent", UA, "-i", url]
+    media = media_playlist(url)
+    # 内側の再生リストは拡張子がないので、HLS として読むよう明示する
+    return [*hls_opts(), "-headers", f"X-Radiko-AuthToken: {token}\r\n", "-user_agent", UA,
+            "-f", "hls", "-i", media]
 
 
 def diagnose(url):
@@ -192,7 +213,7 @@ def diagnose(url):
             if not nxt:
                 return
             target = urllib.parse.urljoin(target, nxt[0])
-            if not target.split("?")[0].endswith(".m3u8"):
+            if "#EXT-X-STREAM-INF" not in text:
                 log(f"診断: 最初の部品 {target.split('?')[0][-80:]}")
                 return
     except Exception as e:  # noqa: BLE001
