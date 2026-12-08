@@ -22,6 +22,7 @@ MODULES = [
     {"id": "media",  "kind": "compose",  "port": 8096},
     {"id": "cloud",  "kind": "compose",  "port": 8081},
     {"id": "radio",  "kind": "internal", "port": None},
+    {"id": "game",   "kind": "internal", "port": None},
     {"id": "tunnel", "kind": "compose",  "port": None},
     {"id": "ddns",   "kind": "internal", "port": None},
 ]
@@ -474,6 +475,15 @@ def enable(job, mid):
                 raise RuntimeError("VPN Frost Server の導入手順は準備中です(VPN Frost Server 側の公開待ち)")
             run(f"wget -qO /tmp/vpn-frost-install {st['install_url']} && bash /tmp/vpn-frost-install", job)
 
+    elif mid == "game":
+        import game
+        if not game.installed():
+            game.install(job)
+        else:
+            game.prepare_dirs(cfg)
+            game.write_unit()
+            run("systemctl daemon-reload", job, check=False)
+
     elif mid in ("radio", "ddns"):
         pass  # Hub 内で動く
 
@@ -491,6 +501,9 @@ def disable(job, mid):
     elif mid == "nas" and omv_installed():
         for svc in OMV_SERVICES:
             run(["systemctl", "disable", "--now", svc], job, check=False)
+    elif mid == "game":
+        import game
+        game.uninstall(job)
     elif mid == "vpn":
         job.write("VPN の停止は VPN Frost Server の画面で行ってください(ここでは表示を切り替えるだけです)")
     m["enabled"] = False
@@ -518,6 +531,13 @@ def status(mid, cfg):
     if mid in STORAGE_MODULES:
         st["data_root"] = data_root(cfg, mid)
         st["data_custom"] = bool(m["settings"].get("data_root"))
+    if mid == "game":
+        import game
+        st.update(game.status(cfg))
+        st["audio_devices"] = __import__("radio").audio_devices()
+    if mid == "cloud" and m["enabled"]:
+        import nccloud
+        st["mobile"] = nccloud.addresses(cfg)
     if mid == "adblock":
         st["path"] = d.get("path")
         if m["enabled"]:

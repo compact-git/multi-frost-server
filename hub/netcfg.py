@@ -132,6 +132,15 @@ def confirm(token):
         if not p or not secrets.compare_digest(p["token"], token or ""):
             raise RuntimeError("確定できる変更がありません(時間切れで元に戻った可能性があります)")
         PENDING.pop("cur")
+    # Nextcloud に新しいアドレスを登録する(少し待ってから)
+    def nc():
+        time.sleep(5)
+        try:
+            import nccloud
+            nccloud.sync_domains(force=True)
+        except Exception:  # noqa: BLE001
+            pass
+    threading.Thread(target=nc, daemon=True).start()
     # 初回起動用の仕組み(cloud-init)がネットワーク設定を書き換えないようにする
     try:
         os.makedirs(os.path.dirname(CLOUD_INIT_NET_OFF), exist_ok=True)

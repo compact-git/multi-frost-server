@@ -3,7 +3,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtBytes = n => { if (n == null) return "-"; const u = ["B","KB","MB","GB","TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + u[i]; };
 const host = location.hostname;
-const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", tunnel:"🌐", ddns:"🔁"};
+const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", tunnel:"🌐", ddns:"🔁"};
 let STATUS = null;
 
 async function api(path, opt = {}) {
@@ -58,7 +58,7 @@ async function boot() {
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
-  if (b.dataset.tab === "radio") loadRadio(); else clearInterval(piTimer);
+  if (b.dataset.tab === "radio") loadRadio(); else { clearInterval(piTimer); clearInterval(gameTimer); }
   if (b.dataset.tab === "storage") { loadStorageFeatures(); loadStorage(); loadCloud(); }
   if (b.dataset.tab === "settings") { loadIp(); loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initConsole(); } }
 });
@@ -147,7 +147,7 @@ function cardBody(m) {
         <button data-act="tvfiles">${t("save")}</button></details>`;
   }
   case "cloud":
-    return `<details><summary>${t("settings")}</summary>
+    return (m.enabled && m.mobile ? ncMobile(m) : "") + `<details><summary>${t("settings")}</summary>
       <label>${t("cloud_user")}<input data-k="admin_user" value="${esc(S.admin_user)}"></label>
       <label>${t("cloud_pw")}<input data-k="admin_password" type="password" value="${esc(S.admin_password)}"></label>
       <label>${t("cloud_host")}<input data-k="public_host" placeholder="cloud.example.com" value="${esc(S.public_host)}"></label>
@@ -183,6 +183,7 @@ function cardBody(m) {
   }
   case "media":
     return `<p class="muted">Kodi: 「Jellyfin for Kodi」 / WebDAV: Nextcloud</p>`;
+  case "game": return gameBody(m);
   case "radio":
     return `<p class="muted">${t("tab_radio")} → ${t("radio_live")} / ${t("radio_guide")} / ${t("radio_res")}</p>`;
   case "tunnel":
@@ -213,7 +214,7 @@ function bindCard(m) {
   const card = $("#card-" + m.id);
   card.querySelector(".switch input").onchange = async e => {
     const on = e.target.checked;
-    if (!on && !confirm(t(m.id === "adblock" ? "ab_confirm_off" : "confirm_off"))) { e.target.checked = true; return; }
+    if (!on && !confirm(t(m.id === "adblock" ? "ab_confirm_off" : m.id === "game" ? "gm_confirm_off" : "confirm_off"))) { e.target.checked = true; return; }
     try {
       const r = await post(`/api/module/${m.id}/${on ? "enable" : "disable"}`);
       // NAS の初回導入中は 80 番を OMV に明け渡すので、予備ポートへ移って経過を表示
@@ -239,6 +240,8 @@ function bindCard(m) {
     const body = {}; card.querySelectorAll("[data-k]").forEach(i => body[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value);
     await post(`/api/module/${m.id}/settings`, body); const r = await post("/api/adblock/apply"); showJob(r.job);
   });
+  if (m.id === "game") bindGame(card, m);
+  if (m.id === "cloud") bindNc(card, m);
   act("nas-fix", async () => { const r = await post("/api/nas/fix"); showJob(r.job); });
   act("fw-fetch", async () => { const r = await post("/api/tv/firmware/fetch"); showJob(r.job); });
   act("fw-file", () => card.querySelector("[data-fw]").click());
@@ -258,6 +261,108 @@ function bindCard(m) {
     const body = {}; adv.querySelectorAll("[data-f]").forEach(ta => body[ta.dataset.f] = ta.value);
     await post("/api/tv/files", body); toast(t("saved"));
   });
+}
+
+// ------------------------------------------------------------ レトロゲーム
+function gameBody(m) {
+  if (!m.enabled || !m.installed) return `<p class="muted">${t("gm_intro")}</p>`;
+  const S = m.settings || {};
+  const sys = m.systems || [];
+  const count = sys.reduce((a, s) => a + s.files.length, 0);
+  return `<div class="row"><b>${t("gm_power")}</b>
+      <label class="switch power"><input type="checkbox" data-gpower ${m.power ? "checked" : ""}><span></span></label>
+      <span class="chip ${m.power ? "ok" : ""}">${m.power ? t("gm_on") : t("gm_off")}</span>
+      <button data-act="gm-log">${t("gm_log")}</button></div>
+    <p class="muted">${t(m.power ? "gm_on_d" : "gm_off_d")}</p>
+    <pre data-glog class="hidden"></pre>
+    <details data-groms><summary>${t("gm_roms")} (${count})</summary>
+      <div class="row"><select data-gsys>${sys.map(s => `<option value="${s.id}">${esc(s.label)}${s.core ? "" : " — " + t("gm_nocore")}</option>`).join("")}
+        <option value="bios">BIOS</option></select>
+        <button data-act="gm-add">${t("gm_add")}</button><input type="file" multiple class="hidden" data-gfile></div>
+      <p class="muted" data-gexts></p><div data-glist></div><p data-gprog class="muted"></p>
+      <p class="muted">${t("gm_rom_note")}</p></details>
+    <details><summary>${t("settings")}</summary>
+      <label>${t("gm_audio")}<select data-k="audio_device"><option value="">${t("gm_audio_auto")}</option>
+        ${(m.audio_devices || []).map(d => `<option value="${esc(d.id)}" ${S.audio_device === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>
+      <button data-act="save">${t("save")}</button></details>
+    <p class="muted">${t("gm_help")}</p>`;
+}
+function bindGame(card, m) {
+  const pw = card.querySelector("[data-gpower]");
+  if (!pw) return;
+  pw.onchange = async () => {
+    pw.disabled = true;
+    try { await post("/api/game/power", {on: pw.checked}); }
+    catch (e) { toast(e.message); }
+    refresh();
+  };
+  card.querySelector('[data-act="gm-log"]').onclick = async () => {
+    const pre = card.querySelector("[data-glog]"); pre.classList.toggle("hidden");
+    pre.textContent = (await api("/api/game/log")).join("\n") || "—";
+  };
+  const sel = card.querySelector("[data-gsys]"), list = card.querySelector("[data-glist]");
+  const draw = () => {
+    const id = sel.value;
+    const files = id === "bios" ? (m.bios || []).map(n => ({name: n})) : (m.systems.find(s => s.id === id) || {files: []}).files;
+    const s = m.systems.find(x => x.id === id);
+    card.querySelector("[data-gexts]").textContent = s ? `${t("gm_exts")}: ${s.exts}` : t("gm_bios_d");
+    list.innerHTML = files.length ? `<table>${files.map(f => `<tr><td>${esc(f.name)}</td><td>${f.size != null ? fmtBytes(f.size) : ""}</td>
+      <td><button data-gdel="${esc(f.name)}">${t("gm_del")}</button></td></tr>`).join("")}</table>` : `<p class="muted">${t("gm_empty")}</p>`;
+    list.querySelectorAll("[data-gdel]").forEach(b => b.onclick = async () => {
+      if (!confirm(t("gm_del_q").replace("%s", b.dataset.gdel))) return;
+      await api(`/api/game/rom?sys=${encodeURIComponent(id)}&name=${encodeURIComponent(b.dataset.gdel)}`, {method: "DELETE"});
+      sessionStorage.setItem("mfs_gsys", id); refresh();
+    });
+  };
+  sel.value = sessionStorage.getItem("mfs_gsys") || sel.value;
+  if (sessionStorage.getItem("mfs_gsys")) card.querySelector("[data-groms]").open = true;
+  sel.onchange = draw; draw();
+  const fi = card.querySelector("[data-gfile]");
+  card.querySelector('[data-act="gm-add"]').onclick = () => fi.click();
+  fi.onchange = async () => {
+    const prog = card.querySelector("[data-gprog]"), id = sel.value, files = [...fi.files];
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      prog.textContent = `${t("gm_uploading")} ${i + 1}/${files.length}: ${f.name} (${fmtBytes(f.size)})`;
+      try { await api(`/api/game/rom?sys=${encodeURIComponent(id)}&name=${encodeURIComponent(f.name)}`, {method: "POST", raw: true, body: f}); }
+      catch (e) { toast(`${f.name}: ${e.message}`); }
+    }
+    prog.textContent = ""; fi.value = ""; sessionStorage.setItem("mfs_gsys", id); refresh();
+  };
+}
+
+// ------------------------------------------------------------ Nextcloud のスマホアプリ
+function qrSvg(text) { const q = qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({cellSize: 4, margin: 4, scalable: true}); }
+function ncMobile(m) {
+  const urls = m.mobile.urls || [];
+  return `<details data-ncm><summary>${t("nc_mobile")}</summary>
+    <p class="muted">${t("nc_mobile_d")}</p>
+    <table>${urls.map((u, i) => `<tr><td><code>${esc(u)}</code></td><td><button data-ncqr="${i}">QR</button></td></tr>`).join("")}</table>
+    <div data-ncqrbox class="qr hidden"></div>
+    <h4>${t("nc_login")}</h4><p class="muted">${t("nc_login_d")}</p>
+    <label>${t("nc_server")}<select data-ncs>${urls.map(u => `<option>${esc(u)}</option>`).join("")}</select></label>
+    <label>${t("nc_user")}<input data-ncu value="${esc(m.mobile.user || "")}"></label>
+    <label>${t("nc_user_pw")}<input data-ncp type="password" placeholder="${esc(t("nc_user_pw_ph"))}"></label>
+    <button data-act="nc-login">${t("nc_make")}</button>
+    <div data-nclogin class="hidden"></div></details>`;
+}
+function bindNc(card, m) {
+  const box = card.querySelector("[data-ncqrbox]");
+  if (!box) return;
+  card.querySelectorAll("[data-ncqr]").forEach(b => b.onclick = () => {
+    const u = m.mobile.urls[+b.dataset.ncqr];
+    box.innerHTML = qrSvg(u) + `<p><code>${esc(u)}</code></p>`; box.classList.remove("hidden");
+  });
+  card.querySelector('[data-act="nc-login"]').onclick = async () => {
+    const out = card.querySelector("[data-nclogin]");
+    try {
+      const r = await post("/api/cloud/applogin", {server: card.querySelector("[data-ncs]").value,
+        user: card.querySelector("[data-ncu]").value, password: card.querySelector("[data-ncp]").value});
+      out.innerHTML = `<div class="qr">${qrSvg(r.login)}</div><p class="err">${t("nc_login_warn")}</p>
+        <p class="muted">${t("nc_manual")}: ${esc(r.server)} / ${esc(r.user)} / <code>${esc(r.token)}</code></p>`;
+      out.classList.remove("hidden");
+    } catch (e) { toast(e.message); }
+  };
 }
 
 // ------------------------------------------------------------ ラジオ
@@ -314,6 +419,7 @@ async function loadRadio() {
     $("#r-buffer").onchange = () => post("/api/module/radio/settings", {buffer_sec: $("#r-buffer").value});
   }
   applyOut();
+  checkGame(); clearInterval(gameTimer); gameTimer = setInterval(checkGame, 5000);
   $("#r-buffer").value = String((mod.settings || {}).buffer_sec || 30);
   $("#kw").value = (await api("/api/radio/keywords")).join("\n");
   loadPrograms(); loadRes(); loadRecs(); loadDrive();
@@ -581,6 +687,18 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
 };
+
+// ------------------------------------------------------------ レトロゲーム使用中はブラウザで再生
+let gameTimer = null;
+async function checkGame() {
+  let on = false;
+  try { on = (await api("/api/game/power")).on; } catch (e) { /* 未導入など */ }
+  const sel = $("#out");
+  sel.querySelector('option[value="pi"]').disabled = on;
+  $("#radio-game").classList.toggle("hidden", !on);
+  const v = on ? "browser" : store.get("mfs_out", "browser");   // 電源 OFF で元の再生先に戻す
+  if (sel.value !== v) { sel.value = v; applyOut(); }
+}
 
 // ------------------------------------------------------------ ラジオの再生先
 let piState = null, piTimer = null;

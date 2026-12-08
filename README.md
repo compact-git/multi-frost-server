@@ -1,4 +1,4 @@
-# Multi Frost Serverv0.1.0
+# Multi Frost Server v0.7.0
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -12,6 +12,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 | メディアサーバー | Jellyfin | `http://<Pi>:8096` |
 | オンラインストレージ | Nextcloud(WebDAV 対応) | `http://<Pi>:8081` |
 | ラジオ | Radi Frost の Pi サーバー版(radiko 聴取・予約録音・Google ドライブ保存) | 管理画面の「ラジオ」 |
+| レトロゲーム | RetroArch(Pi の HDMI につないだ TV で遊ぶ) | TV の画面 |
 | Cloudflare Tunnel | cloudflared | — |
 | DDNS | MyDNS ほか | — |
 
@@ -20,7 +21,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 各機能のカードの右上には、動かし方の印が出ます。
 
 - **Docker**:Docker のコンテナで動く機能(広告ブロック・地デジ・メディアサーバー・オンラインストレージ・Cloudflare Tunnel)。OFF にするとコンテナを止めます。データは残ります。
-- **System**:Pi に直接入る機能(VPN・NAS・ラジオ・DDNS)。OS や管理画面の一部として動きます。
+- **System**:Pi に直接入る機能(VPN・NAS・ラジオ・レトロゲーム・DDNS)。OS や管理画面の一部として動きます。
 
 ---
 
@@ -196,6 +197,25 @@ v0.2.11 の「外部 WebDAV」で登録したものは、自動でこの一覧�
 
 - 管理者のユーザー名とパスワードを設定してから ON にします。この2つは初回の起動時だけ使われます。
 - NAS のフォルダは、Nextcloud の「外部ストレージ」アプリで `/srv/...` を指定すると見えるようになります。
+- **スマホアプリで使う**:カードの「スマホアプリで使う」に、Nextcloud アプリ(iPhone / Android)に入れるアドレスが出ます。「QR」でアドレスの QR コードを表示します。家の外から使う場合は、Cloudflare Tunnel の https のアドレスを使います。
+- **ログイン用 QR**:ユーザー名とそのユーザーのパスワード(管理者なら空でよい)を入れて「QR を作る」を押すと、アプリ用パスワード入りの QR が出ます。アプリのログイン画面の QR 読み取りで読むと、アドレスとパスワードが入ります。この QR は人に見せないでください。不要になったアプリ用パスワードは、Nextcloud の「個人設定 → セキュリティ」から削除できます。
+- **写真・動画の自動バックアップ**:ログイン後、アプリの設定で「自動アップロード」を ON にします。
+- **IP アドレスが変わったとき**:Nextcloud は、登録されていないアドレスで開くと「信頼できないドメイン」と表示されます。管理画面が2分ごとに Pi のアドレスを確認し、新しいアドレス・`<ホスト名>.local`・Cloudflare Tunnel のアドレスを Nextcloud に自動で登録します(古いアドレスは消しません)。
+
+### レトロゲーム(RetroArch)
+
+Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機です。Recalbox などは OS ごと入れ替える必要があり、サーバー機能と同時に使えないため、今の OS に入れられる RetroArch(Debian のパッケージ)を使います。
+
+- **機能の ON / OFF**:ON にすると、RetroArch と各機種のエミュレーター(Debian にあるもの)を入れます。OFF にすると外します。ROM・BIOS・セーブデータは残ります。
+- **電源の ON / OFF**:入れた後は、カードの「電源」で TV への表示を切り替えます。ゲームのメニューから終了した場合も、電源 OFF になります。
+- **ラジオとの関係**:電源 ON の間は HDMI の音をゲームが使うため、ラジオの「Pi 本体で再生」は止まり、ブラウザで再生します。ラジオの画面にもその旨が出ます。電源を OFF にすると、元の再生先に戻ります。録音は影響を受けません。
+- **ROM の追加**:カードの「ROM」で機種を選び、「ファイルを追加」で送ります。保存先は「データの保存先/game/roms/<機種>」です。「保存先」で機能ごとに NAS のディスクを選ぶこともできます。追加した ROM は、次に電源を ON にしたとき、機種ごとの一覧に並びます。
+- **BIOS**:プレイステーションなど BIOS が必要な機種は、「ROM」の機種で「BIOS」を選んで送ります。
+- **操作**:START と SELECT を同時に押すとメニューが開きます。
+- **対応機種**:ファミコン・スーパーファミコン・ゲームボーイ(カラー / アドバンス)・NINTENDO64・ニンテンドーDS・メガドライブ・マークIII / マスターシステム・ゲームギア・PC エンジン・プレイステーション・ワンダースワン。エミュレーターが Debian に無い機種は「エミュレーターなし」と表示されます。
+- ROM・BIOS は、ご自身が持っているソフト・本体から吸い出したものを使ってください。キットには含まれていません。
+- 地デジの変換(Pi 5 ではソフトウェア処理)と同時に使うと、どちらも重くなることがあります。
+- 映像は KMS(OpenGL)→ Vulkan → SDL2 の順に試し、うまくいった方法を覚えます。起動しないときは、カードの「ログ」を確認してください。
 
 ### ラジオ(Radi Frost の Pi サーバー版)
 
@@ -260,7 +280,7 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.6.0 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.7.0 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -279,6 +299,8 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] radiko のライブ(ブラウザ / Pi 本体)・予約録音・タイムフリーでの取り直し
 - [ ] Google ドライブのデバイスコード接続(クライアント ID の設定後)
 - [ ] IP アドレスの固定 / DHCP の切り替えと、2分で元に戻る動作(有線・Wi-Fi)
+- [ ] レトロゲーム:trixie の RetroArch・コアの導入、HDMI への表示(KMS / Vulkan / SDL2)、ゲームパッド、HDMI の音、電源 OFF 後のコンソール画面の復帰
+- [ ] Nextcloud:ログイン用 QR(`occ user:auth-tokens:add`)でのアプリのログインと、IP 変更時の trusted_domains の自動追加
 
 ## 8. 名前・場所の一覧
 
@@ -289,6 +311,7 @@ VPN Frost Server 側で決めてほしいこと:
 | 設定・状態 | /var/lib/multi-frost-server |
 | データ保存先(初期値) | /srv/multi-frost-server |
 | 自動起動 | multi-frost-server-hub.service / mfs-wifi-guard.service |
+| レトロゲーム | mfs-game.service(電源 ON の間だけ動く)/ ユーザー mfsgame / 設定 /var/lib/mfs-game |
 | コンテナ名 | mfs-〇〇(例: mfs-mirakurun) |
 | イメージのミラー | ghcr.io/compact-git/multi-frost-server-mirror |
 | 導入ログ | /var/log/multi-frost-server-install.log |
@@ -299,11 +322,12 @@ VPN Frost Server 側で決めてほしいこと:
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py console.py brand.json static/
+  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py game.py nccloud.py console.py brand.json static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品
 tools/mfs-wifi-guard    Wi-Fi の見張り
+tools/mfs-game-run      レトロゲームの起動(映像の出し方を順に試す)
 tools/mirror-sources.txt, .github/workflows/mirror.yml   ミラー
 LICENSE(MIT, Copyright (c) compact)  THIRD_PARTY.md
 ```

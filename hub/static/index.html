@@ -49,6 +49,7 @@
             <select id="pi-dev" class="out-p"></select>
             <label class="out-p row" style="flex:1;margin:0"><span data-i="vol"></span><input id="pi-vol" type="range" min="0" max="150" value="80"></label>
           </div>
+          <p id="radio-game" class="game-note hidden" data-i="radio_game"></p>
           <div id="stations" class="stations"></div>
           <audio id="player" class="out-b" controls preload="none"></audio>
           <div class="row out-p"><span id="pi-now" class="muted"></span><button id="pi-stop" data-i="con_stop"></button></div>
@@ -174,6 +175,7 @@
     </div>
   </div>
 </div>
+<script src="/static/qrcode.js"></script>
 <script src="/static/i18n.js"></script>
 <script src="/static/app.js"></script>
 </body>

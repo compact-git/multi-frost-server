@@ -92,3 +92,8 @@ pre.console{min-height:120px;max-height:60vh;background:#050b10;color:#cfe9d8;fo
 .ipgrid{display:grid;grid-template-columns:2fr 1fr;gap:0 12px}
 .ipgrid input{width:100%}
 @media (max-width:600px){.ipgrid{grid-template-columns:1fr}}
+
+.game-note{background:rgba(255,190,60,.12);border:1px solid rgba(255,190,60,.45);border-radius:10px;padding:8px 12px;margin:8px 0}
+.qr{background:#fff;padding:10px;border-radius:10px;width:220px;margin:8px 0}
+.qr svg{width:200px;height:200px;display:block}
+.qr p{color:#111;font-size:12px;margin:6px 0 0;word-break:break-all}

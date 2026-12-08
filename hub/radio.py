@@ -345,7 +345,16 @@ def local_status():
     p = LOCAL["proc"]
     playing = bool(p and p.poll() is None)
     return {"playing": playing, "what": LOCAL["what"] if playing else None, "device": LOCAL["device"],
-            "volume": LOCAL["volume"], "devices": audio_devices()}
+            "volume": LOCAL["volume"], "devices": audio_devices(), "game_on": game_on()}
+
+
+def game_on():
+    """レトロゲームの電源が ON の間は、HDMI の音をゲームが使う(ラジオはブラウザで再生する)。"""
+    try:
+        import game
+        return game.installed() and game.is_on()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def local_stop():
@@ -361,6 +370,8 @@ def local_stop():
 
 def local_play(kind, target, device=None, volume=80):
     """kind: live(target=局ID)/ file(target=録音ファイル名)"""
+    if game_on():
+        raise RuntimeError("レトロゲームを使用中のため、Pi 本体では再生できません。ブラウザで再生してください")
     local_stop()
     devs = audio_devices()
     if not devs:

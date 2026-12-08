@@ -1,0 +1,23 @@
+#!/bin/bash
+# Multi Frost Server: レトロゲーム機の起動(mfs-game.service から実行)
+# 映像の出し方を順に試し、すぐに落ちたら次の方法にする。うまくいった方法は覚えておく。
+CFG="$HOME/.config/retroarch"
+REMEMBER="$CFG/mfs-driver"
+try_driver() {
+  local name="$1"; shift
+  printf '%s\n' "$@" > "$CFG/mfs-video.cfg"
+  local t0=$(date +%s)
+  retroarch --config "$CFG/retroarch.cfg" --appendconfig "$CFG/mfs.cfg|$CFG/mfs-video.cfg" --menu
+  local rc=$? el=$(( $(date +%s) - t0 ))
+  if [ $rc -eq 0 ] || [ $el -ge 8 ]; then echo "$name" > "$REMEMBER"; return 0; fi
+  echo "[multi-frost-server] $name では起動できませんでした(終了コード $rc)"
+  return 1
+}
+gl()  { try_driver gl  'video_driver = "gl"' 'video_context_driver = "kms"'; }
+vk()  { try_driver vk  'video_driver = "vulkan"' 'video_context_driver = "khr_display"'; }
+sdl() { try_driver sdl 'video_driver = "sdl2"' 'video_context_driver = ""'; }
+case "$(cat "$REMEMBER" 2>/dev/null)" in
+  vk)  vk  || gl || sdl ;;
+  sdl) sdl || gl || vk ;;
+  *)   gl  || vk || sdl ;;
+esac

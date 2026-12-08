@@ -65,6 +65,10 @@ def change(job, mid, path, move):
     enabled = m["enabled"]
     kind = modules.mdef(mid)["kind"]
     if move and os.path.isdir(src):
+        if mid == "game":
+            import game
+            if game.is_on():
+                raise RuntimeError("レトロゲームの電源が ON のため移せません。電源を OFF にしてからやり直してください")
         if mid == "radio":
             import radio
             if any(r["state"] == "recording" for r in radio.reservations()):

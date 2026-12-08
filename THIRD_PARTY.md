@@ -1,7 +1,7 @@
 # 外部ソフトウェア
 
 このキット(MIT、Copyright (c) compact)は、次のソフトウェアを**導入時に各配布元から取得**して使います。
-キット自体には同梱していません。各ソフトウェアのライセンスはそれぞれの配布元に従います。
+キット自体には同梱していません(管理画面の QR コード表示に使う qrcode-generator だけは `hub/static/qrcode.js` に同梱しています。MIT、Copyright (c) 2009 Kazuhiko Arase)。各ソフトウェアのライセンスはそれぞれの配布元に従います。
 
 | 機能 | ソフトウェア | ライセンス | 取得元 |
 |---|---|---|---|
@@ -15,6 +15,7 @@
 | クラウド | Nextcloud / MariaDB / Redis | AGPL-3.0 / GPL-2.0 / BSD・RSAL ほか | Docker Hub 公式イメージ |
 | メディア | Jellyfin | GPL-2.0 | Docker Hub jellyfin/jellyfin |
 | 外部公開 | cloudflared | Apache-2.0 | Docker Hub cloudflare/cloudflared |
+| レトロゲーム | RetroArch / libretro の各コア | GPL-3.0 ほか(コアごとに異なる) | Debian |
 | 基盤 | Docker / Python / Raspberry Pi OS | 各ライセンス | Debian / Raspberry Pi |
 
 - radiko は株式会社radikoのサービスです。本キットは個人の私的な聴取・録音のために使ってください。

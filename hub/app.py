@@ -22,6 +22,8 @@ import ddns  # noqa: E402
 import gdrive  # noqa: E402
 import modules  # noqa: E402
 import netcfg  # noqa: E402
+import game  # noqa: E402
+import nccloud  # noqa: E402
 import console  # noqa: E402
 import radio  # noqa: E402
 import storage  # noqa: E402
@@ -39,6 +41,7 @@ SETTING_KEYS = {
     "radio": {"buffer_sec", "drive_upload", "drive_folder", "drive_delete_local"},
     "ddns": {"mydns_id", "mydns_password", "mydns_ipv6", "custom_urls", "interval_min"},
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
+    "game": {"audio_device"},
 }
 
 
@@ -213,6 +216,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(wifi.dns_status())
         if p == "/api/net":
             return self.send_json(netcfg.connections())
+        if p == "/api/game/log":
+            return self.send_json(game.log())
+        if p == "/api/game/power":
+            return self.send_json(game.status_power())
         if p == "/api/cloud":
             return self.send_json(cloud.status())
         if p == "/api/system/latest":
@@ -460,6 +467,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(wifi.status())
         if p == "/api/dns":
             return self.send_json(wifi.set_fallback_dns(bool(self.body_json().get("fallback"))))
+        if p == "/api/game/power":
+            return self.send_json(game.power(bool(self.body_json().get("on"))))
+        if p == "/api/game/rom":
+            q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+            if method == "DELETE":
+                return self.send_json(game.delete_rom(q.get("sys", ""), q.get("name", "")))
+            n = int(self.headers.get("Content-Length") or 0)
+            return self.send_json(game.save_rom(q.get("sys", ""), q.get("name", ""), self.rfile, n))
+        if p == "/api/cloud/applogin":
+            d = self.body_json()
+            return self.send_json(nccloud.app_login(d.get("user", ""), d.get("password", ""), d.get("server", "")))
         if p == "/api/net/apply":
             d = self.body_json()
             return self.send_json(netcfg.apply(d.get("name", ""), d.get("mode", "auto"), d.get("address", ""),
@@ -521,6 +539,7 @@ def main():
     threading.Thread(target=cloud.migrate, daemon=True).start()   # v0.2.11 の外部 WebDAV から移行
     radio.start()
     ddns.start()
+    nccloud.start()
     modules.PORT80["release"] = release_main
     modules.PORT80["reclaim"] = lambda: serve(MAIN_PORT)
     serve(MAIN_PORT)
