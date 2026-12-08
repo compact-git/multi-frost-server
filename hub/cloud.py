@@ -15,6 +15,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -52,7 +53,7 @@ PROVIDERS = {
     "infinicloud": {"label": "InfiniCLOUD", "type": "webdav", "auth": "password", "opts": {"vendor": "other"},
                     "fields": ["url", "user", "password"], "map": {"url": "url", "user": "user", "password": "pass"}},
     "smb":         {"label": "SMB(家の NAS・Windows の共有フォルダ)", "type": "smb", "auth": "password",
-                    "fields": ["host", "share", "user", "password", "domain"],
+                    "fields": ["host", "share", "user", "password", "domain", "smb1"],
                     "map": {"host": "host", "user": "user", "password": "pass", "domain": "domain"}},
     "webdav":      {"label": "その他の WebDAV", "type": "webdav", "auth": "password", "opts": {"vendor": "other"},
                     "fields": ["url", "user", "password"], "map": {"url": "url", "user": "user", "password": "pass"}},
@@ -177,7 +178,7 @@ def status():
         out.append({"name": e["name"], "provider": e["provider"], "label": p.get("label", e["provider"]),
                     "auth": p.get("auth"), "readonly": e.get("readonly", False), "cache_gb": e.get("cache_gb", 10),
                     "mounted": mounted(e), "path": mount_path(e), "jellyfin": jellyfin_path(e),
-                    "state": sh(["systemctl", "is-active", f"mfs-cloud@{e['name']}"]),
+                    "state": sh(["systemctl", "is-active", unit_name(e)]), "smb1": bool(e.get("smb1")),
                     "summary": e.get("summary", "")})
     providers = [{"id": k, "label": v["label"], "auth": v["auth"], "fields": v.get("fields", [])}
                  for k, v in PROVIDERS.items()]
@@ -369,6 +370,88 @@ def _ensure_unit():
     return True
 
 
+# ------------------------------------------------------------------ 古い NAS(SMB1)
+# rclone は SMB2/3 だけなので、SMB1 しか話せない NAS は OS の CIFS でつなぐ(家の中だけで使う前提)
+CIFS_UNIT_TEXT = """[Unit]
+Description=Multi Frost Server SMB1 mount (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/multi-frost-server/cifs-%i.env
+ExecStartPre=/bin/mkdir -p ${MFS_MOUNT}
+ExecStart=/bin/mount -t cifs ${MFS_SRC} ${MFS_MOUNT} -o ${MFS_OPTS}
+ExecStop=/bin/umount -l ${MFS_MOUNT}
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def unit_name(e):
+    return f"mfs-cifs@{e['name']}" if e.get("smb1") else f"mfs-cloud@{e['name']}"
+
+
+def _cifs_cred_path(name):
+    return os.path.join(CONF_DIR, f"cifs-{name}.cred")
+
+
+def _cifs_read_cred(name):
+    d = {}
+    try:
+        with open(_cifs_cred_path(name), encoding="utf-8") as f:
+            for line in f:
+                k, _, v = line.rstrip("\n").partition("=")
+                d[k] = v
+    except FileNotFoundError:
+        pass
+    return d
+
+
+def _cifs_setup(job, e, user, password, domain):
+    if not shutil.which("mount.cifs"):
+        job.write("SMB1 でつなぐための部品(cifs-utils)を入れています")
+        run(["bash", "-c", "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cifs-utils"], job)
+    os.makedirs(CONF_DIR, exist_ok=True)
+    cred = _cifs_cred_path(e["name"])
+    fd = os.open(cred, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(f"username={user}\npassword={password}\n" + (f"domain={domain}\n" if domain else ""))
+    opts = ["vers=1.0", f"credentials={cred}", "uid=0", "gid=33", "file_mode=0664", "dir_mode=0775",
+            "iocharset=utf8", "noserverino", "nounix", "ro" if e.get("readonly") else "rw"]
+    with open(os.path.join(CONF_DIR, f"cifs-{e['name']}.env"), "w", encoding="utf-8") as f:
+        f.write(f"MFS_SRC=//{e['host']}/{e['path']}\n")
+        f.write(f"MFS_MOUNT={mount_path(e)}\n")
+        f.write(f"MFS_OPTS={','.join(opts)}\n")
+    path = "/etc/systemd/system/mfs-cifs@.service"
+    try:
+        with open(path, encoding="utf-8") as f:
+            same = f.read() == CIFS_UNIT_TEXT
+    except FileNotFoundError:
+        same = False
+    if not same:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(CIFS_UNIT_TEXT)
+        subprocess.run(["systemctl", "daemon-reload"], capture_output=True)
+
+
+def _cifs_error(text):
+    low = text.lower()
+    if "error(13)" in low or "permission denied" in low:
+        return "NAS へのログインに失敗しました。ユーザー名・パスワードを確認してください"
+    if "error(2)" in low or "no such file" in low:
+        return "共有フォルダが見つかりません。共有フォルダ名を確認してください"
+    if "error(112)" in low or "host is down" in low or "error(113)" in low or "error(110)" in low:
+        return "NAS につながりません。IP アドレスと、NAS の電源・ファイル共有の設定を確認してください"
+    if "error(95)" in low or "not supported" in low or "error(22)" in low:
+        return "この Pi の OS では SMB1 が使えないようです(カーネルで SMB1 が無効になっています)"
+    return "つなげませんでした。上の記録を確認してください"
+
+
 def _write_env(e):
     os.makedirs(CONF_DIR, exist_ok=True)
     with open(os.path.join(CONF_DIR, f"cloud-{e['name']}.env"), "w", encoding="utf-8") as f:
@@ -406,9 +489,17 @@ def _recreate_viewers(job):
 
 
 def _start(job, e):
+    os.makedirs(mount_path(e), exist_ok=True)
+    if e.get("smb1"):
+        unit = unit_name(e)
+        run(["systemctl", "enable", unit], job, check=False)
+        rc, out = run(["systemctl", "restart", unit], job, check=False)
+        if not mounted(e):
+            _, log = run(["journalctl", "-u", unit, "-n", "15", "--no-pager"], job, check=False)
+            raise RuntimeError(_cifs_error(out + "\n" + log))
+        return
     _ensure_unit()
     _write_env(e)
-    os.makedirs(mount_path(e), exist_ok=True)
     os.makedirs(os.path.join(CACHE_DIR, e["name"]), exist_ok=True)
     unit = f"mfs-cloud@{e['name']}"
     run(["systemctl", "enable", unit], job, check=False)
@@ -509,6 +600,8 @@ def add(job, data):
                     v += "/"
             if key in SECRET_KEYS:
                 v = obscure(v) if v else prev.get(key)
+            if not v and key == "pass" and provider == "smb" and data.get("smb1") in (True, "true", "on", "1"):
+                continue   # 古い NAS 用は、空ならこれまでのパスワードを使う(_add_smb1 で確かめる)
             if not v and key in ("url", "host", "user", "pass"):
                 raise RuntimeError("接続先・ユーザー・パスワードを入れてください")
             if v:
@@ -523,10 +616,17 @@ def add(job, data):
         e["mount"] = old["mount"]
     if provider == "smb":
         share = (data.get("share") or "").replace("\\", "/").strip().strip("/")
+        if not share:   # \\192.168.1.20\video のように、アドレス欄に共有フォルダ名まで貼られた場合
+            parts = re.sub(r"^(smb:|//)+", "", (data.get("host") or "").replace("\\", "/")).strip("/").split("/", 1)
+            share = parts[1].strip("/") if len(parts) > 1 else ""
         if share and not re.fullmatch(r"[^\x00-\x1f:*?\"<>|]+", share):
             raise RuntimeError("共有フォルダ名に使えない文字があります")
         e["path"] = share
         e["summary"] = values.get("host", "") + ("/" + share if share else "")
+        if data.get("smb1") in (True, "true", "on", "1"):
+            return _add_smb1(job, cfg, lst, old, e, values, data)
+    if old and old.get("smb1"):   # 古い NAS 用のつなぎ方から切り替えた
+        _drop_cifs(job, old)
     set_section(name, values)
     job.write(f"接続テスト: {p['label']}")
     try:
@@ -546,6 +646,42 @@ def add(job, data):
     _nc_sync()
 
 
+def _add_smb1(job, cfg, lst, old, e, values, data):
+    if not e["path"]:
+        raise RuntimeError("古い NAS(SMB1)でつなぐときは、共有フォルダ名を入れてください")
+    prev = _cifs_read_cred(e["name"]) if old and old.get("smb1") else {}
+    password = data.get("password") or prev.get("password", "")
+    if not password:
+        raise RuntimeError("パスワードを入れてください")
+    if old and not old.get("smb1"):   # rclone でつないでいたものから切り替えた
+        run(["systemctl", "disable", "--now", f"mfs-cloud@{e['name']}"], job, check=False)
+        drop_section(e["name"])
+    e["smb1"], e["host"] = True, values["host"]
+    job.write("SMB1(古い NAS 用)でつなぎます。家の中の NAS だけに使ってください")
+    _cifs_setup(job, e, values.get("user", ""), password, values.get("domain", ""))
+    try:
+        _start(job, e)
+    except RuntimeError:
+        if not (old and old.get("smb1")):
+            _drop_cifs(job, e)
+        raise
+    lst[:] = [x for x in lst if x["name"] != e["name"]] + [e]
+    save_config(cfg)
+    job.write(f"つなぎました: {mount_path(e)}({'読み取り専用' if e['readonly'] else '読み書き可能'})")
+    _recreate_viewers(job)
+    job.write(f"Jellyfin では {jellyfin_path(e)} を指定します(Nextcloud には「{e['name']}」というフォルダで自動で表示されます)")
+    _nc_sync()
+
+
+def _drop_cifs(job, e):
+    run(["systemctl", "disable", "--now", f"mfs-cifs@{e['name']}"], job, check=False)
+    for f in (_cifs_cred_path(e["name"]), os.path.join(CONF_DIR, f"cifs-{e['name']}.env")):
+        try:
+            os.remove(f)
+        except FileNotFoundError:
+            pass
+
+
 def set_mode(job, name, readonly):
     cfg = load_config()
     e = next((x for x in entries(cfg) if x["name"] == name), None)
@@ -553,7 +689,11 @@ def set_mode(job, name, readonly):
         raise RuntimeError("見つかりません")
     e["readonly"] = bool(readonly)
     save_config(cfg)
-    job.write("書き込み待ちのファイルを送ってから切り替えます")
+    if e.get("smb1"):
+        c = _cifs_read_cred(name)
+        _cifs_setup(job, e, c.get("username", ""), c.get("password", ""), c.get("domain", ""))
+    else:
+        job.write("書き込み待ちのファイルを送ってから切り替えます")
     _start(job, e)
     job.write("読み取り専用にしました" if readonly else "読み書き可能にしました")
     _nc_sync()
@@ -563,8 +703,10 @@ def remove(job, name):
     cfg = load_config()
     lst = entries(cfg)
     e = next((x for x in lst if x["name"] == name), None)
-    unit = f"mfs-cloud@{name}"
-    run(["systemctl", "disable", "--now", unit], job, check=False)
+    if e and e.get("smb1"):
+        _drop_cifs(job, e)
+    else:
+        run(["systemctl", "disable", "--now", f"mfs-cloud@{name}"], job, check=False)
     drop_section(name)
     lst[:] = [x for x in lst if x["name"] != name]
     save_config(cfg)
@@ -599,7 +741,8 @@ def migrate():
     # つなぎ方(マウントの設定)が新しくなっていたら、つないでいるものを入れ直す
     if entries() and _ensure_unit():
         for e in entries():
-            subprocess.run(["systemctl", "try-restart", f"mfs-cloud@{e['name']}"], capture_output=True)
+            if not e.get("smb1"):
+                subprocess.run(["systemctl", "try-restart", f"mfs-cloud@{e['name']}"], capture_output=True)
     cfg = load_config()
     old = cfg.get("webdav")
     if not old:

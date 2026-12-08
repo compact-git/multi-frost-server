@@ -874,6 +874,7 @@ let CL = null;
 const CL_FIELD = {
   host: () => `<label><span>${t("cl_host")}</span><input data-f="host" autocapitalize="off" autocomplete="off" placeholder="192.168.1.20"></label>`,
   share: () => `<label><span>${t("cl_share")}</span><input data-f="share" autocapitalize="off" autocomplete="off" placeholder="${t("cl_share_ph")}"></label>`,
+  smb1: () => `<label class="row" style="margin:6px 0"><input type="checkbox" data-f="smb1" style="width:auto;flex:none;min-width:0"> ${t("cl_smb1")}</label><p class="muted">${t("cl_smb1_d")}</p>`,
   domain: () => `<details><summary class="muted">${t("cl_domain")}</summary><input data-f="domain" autocapitalize="off" autocomplete="off" placeholder="WORKGROUP"></details>`,
   url: () => `<label><span>${t("cl_url")}</span><input data-f="url" autocapitalize="off" placeholder="https://"></label>`,
   user: (p) => `<label><span>${t(["mega", "filen"].includes(p) ? "cl_email" : "cl_user")}</span><input data-f="user" autocapitalize="off" autocomplete="off"></label>`,
@@ -915,6 +916,7 @@ async function loadCloud() {
     const e = CL.entries.find(x => x.name === b.dataset.edit);
     $("#cl-provider").value = e.provider; clFields();
     $("#cl-name").value = e.name; $("#cl-cache").value = e.cache_gb; $("#cl-ro").checked = e.readonly;
+    const s1 = $("#cl-fields").querySelector('[data-f="smb1"]'); if (s1) s1.checked = !!e.smb1;
     $("#cl-form").open = true; $("#cl-hint").textContent += " " + t("cl_keep_pw");
   });
 }
@@ -963,7 +965,7 @@ $("#cl-save").onclick = async () => {
   }
   const body = {provider: $("#cl-provider").value, name: $("#cl-name").value, cache_gb: +$("#cl-cache").value,
                 readonly: $("#cl-ro").checked, oauth_url: $("#cl-oauth-url").value};
-  $("#cl-fields").querySelectorAll("[data-f]").forEach(i => body[i.dataset.f] = i.value);
+  $("#cl-fields").querySelectorAll("[data-f]").forEach(i => body[i.dataset.f] = i.type === "checkbox" ? i.checked : i.value);
   try {
     const r = await post("/api/cloud", body);
     $("#cl-fields").querySelectorAll("input[type=password]").forEach(i => i.value = "");
