@@ -500,11 +500,13 @@ function bindGame(card, m) {
     list.querySelectorAll("[data-gdel]").forEach(b => b.onclick = async () => {
       if (!confirm(t("gm_del_q").replace("%s", b.dataset.gdel))) return;
       await api(`/api/game/rom?sys=${encodeURIComponent(id)}&name=${encodeURIComponent(b.dataset.gdel)}`, {method: "DELETE"});
-      sessionStorage.setItem("mfs_gsys", id); refresh();
+      sessionStorage.setItem("mfs_gsys", id); sessionStorage.setItem("mfs_gopen", "1"); refresh();
     });
   };
   sel.value = sessionStorage.getItem("mfs_gsys") || sel.value;
-  if (sessionStorage.getItem("mfs_gsys")) card.querySelector("[data-groms]").open = true;
+  // 開いたままにするのは、追加・削除の直後に描き直すときだけ(閉じたら閉じたまま)
+  const roms = card.querySelector("[data-groms]");
+  if (sessionStorage.getItem("mfs_gopen")) { roms.open = true; sessionStorage.removeItem("mfs_gopen"); }
   sel.onchange = draw; draw();
   const fi = card.querySelector("[data-gfile]");
   card.querySelector('[data-act="gm-add"]').onclick = () => fi.click();
@@ -516,7 +518,7 @@ function bindGame(card, m) {
       try { await api(`/api/game/rom?sys=${encodeURIComponent(id)}&name=${encodeURIComponent(f.name)}`, {method: "POST", raw: true, body: f}); }
       catch (e) { toast(`${f.name}: ${e.message}`); }
     }
-    prog.textContent = ""; fi.value = ""; sessionStorage.setItem("mfs_gsys", id); refresh();
+    prog.textContent = ""; fi.value = ""; sessionStorage.setItem("mfs_gsys", id); sessionStorage.setItem("mfs_gopen", "1"); refresh();
   };
 }
 
