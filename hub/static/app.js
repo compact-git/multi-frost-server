@@ -1014,9 +1014,9 @@ async function loadIp() {
       <label>${t("ip_mode")}<select data-ip="mode" data-i2="${i}"><option value="auto" ${c.method === "auto" ? "selected" : ""}>${t("ip_auto")}</option>
         <option value="manual" ${c.method === "manual" ? "selected" : ""}>${t("ip_manual")}</option></select></label>
       <div data-ipman="${i}" class="${c.method === "manual" ? "" : "hidden"}">
-        <div class="ipgrid"><label>${t("ip_addr")}<input data-ip="address" value="${esc(c.address)}" inputmode="decimal"></label>
+        <div class="ipgrid"><label>${t("ip_addr")}<input data-ip="address" value="${esc(c.address)}" inputmode="decimal" autocomplete="off"></label>
           <label>${t("ip_prefix")}<input data-ip="prefix" value="${c.prefix}" inputmode="numeric"></label>
-          <label>${t("ip_gw")}<input data-ip="gateway" value="${esc(c.gateway)}" inputmode="decimal"></label>
+          <label>${t("ip_gw")}<input data-ip="gateway" value="${esc(c.gateway)}" inputmode="decimal" autocomplete="off"></label>
           <label>${t("ip_dns")}<input data-ip="dns" value="${esc(c.dns.filter(x => !["1.1.1.1", "8.8.8.8"].includes(x)).join(" "))}"></label></div>
       </div>
       <div class="row"><button data-ipgo="${i}">${t("ip_apply")}</button></div></div>`).join("") +
@@ -1205,9 +1205,17 @@ async function termConnect() {
   ws.binaryType = "arraybuffer"; TWS = ws;
   ws.onopen = () => { termState(true); TERM.focus(); };
   ws.onmessage = e => {
-    if (typeof e.data === "string") { try { if (JSON.parse(e.data).t === "exit") ws.close(); } catch (x) { /* 無視 */ } return; }
+    if (typeof e.data === "string") {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.t === "error") { TERM.write("\r\n\x1b[31m" + msg.msg + "\x1b[0m\r\n"); toast(msg.msg); }
+        if (msg.t === "exit" || msg.t === "error") ws.close();
+      } catch (x) { /* 無視 */ }
+      return;
+    }
     TERM.write(new Uint8Array(e.data));
   };
+  ws.onerror = () => { if (TWS === ws) TERM.write("\r\n\x1b[31m" + t("term_ws_ng") + "\x1b[0m\r\n"); };
   ws.onclose = () => { if (TWS === ws) { TWS = null; termState(false, t("term_closed")); TERM.write("\r\n\x1b[33m[" + t("term_closed") + "]\x1b[0m\r\n"); } };
 }
 async function initTerm() {

@@ -134,14 +134,15 @@ class Handler(BaseHTTPRequestHandler):
     # ------------------------------------------------------------ ターミナル(WebSocket)
     def term_ws(self, q):
         # 合言葉(管理パスワード確認後に発行、1回限り・30秒)と、同じサイトからの接続かを確かめる
-        origin = urlparse(self.headers.get("Origin", "")).netloc
-        if not origin or origin != self.headers.get("Host", ""):
-            return self.err("bad origin", 403)
         if self.headers.get("Upgrade", "").lower() != "websocket" or not self.headers.get("Sec-WebSocket-Key"):
             return self.err("websocket only", 400)
-        user = term.take(q.get("token"))
-        if not user:
-            return self.err("もう一度、管理パスワードを入れて接続してください", 403)
+        origin = urlparse(self.headers.get("Origin", "")).netloc
+        problem = None
+        if not origin or origin != self.headers.get("Host", ""):
+            problem = f"別のサイトからの接続は受け付けません(Origin: {origin or 'なし'} / Host: {self.headers.get('Host', '')})"
+        user = None if problem else term.take(q.get("token"))
+        if not problem and not user:
+            problem = "接続の合言葉が使えませんでした(30秒を過ぎたか、使用済み)。もう一度、管理パスワードを入れて接続してください"
         self.send_response(101)
         self.send_header("Upgrade", "websocket")
         self.send_header("Connection", "Upgrade")
@@ -149,10 +150,18 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.flush()
         self.close_connection = True
+        ws = term.WS(self.rfile, self.wfile)
+        if problem:    # 理由を画面に出してから閉じる(HTTP のエラーのままだとブラウザが理由を見せないため)
+            sys.stderr.write(f"terminal: refused: {problem}\n")
+            ws.send(json.dumps({"t": "error", "msg": problem}, ensure_ascii=False), 1)
+            ws.close()
+            return
         try:
-            term.serve(term.WS(self.rfile, self.wfile), user, q.get("cols", 100), q.get("rows", 30))
-        except Exception:  # noqa: BLE001
-            pass
+            term.serve(ws, user, q.get("cols", 100), q.get("rows", 30))
+        except Exception as e:  # noqa: BLE001
+            sys.stderr.write(f"terminal: error: {e!r}\n")
+            ws.send(json.dumps({"t": "error", "msg": f"端末を開けませんでした: {e}"}, ensure_ascii=False), 1)
+            ws.close()
 
     # ------------------------------------------------------------ GET
     def do_GET(self):
