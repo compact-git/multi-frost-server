@@ -111,3 +111,11 @@ pre.console{min-height:120px;max-height:60vh;background:#050b10;color:#cfe9d8;fo
 #term{height:440px;border:1px solid var(--line);border-radius:8px;padding:4px;background:#0b1620;overflow:hidden}
 .term-keys button{padding:4px 10px;font-size:13px}
 @media (max-width:600px){#term{height:60vh}}
+
+.affects{background:rgba(127,211,255,.08);border-left:3px solid var(--accent);padding:6px 10px;border-radius:6px}
+.nettable td,.nettable th{font-size:13px;vertical-align:top}
+.mc-recruit{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0}
+.mc-recruit.on{border-color:var(--warn);background:rgba(255,207,110,.08)}
+#card-minecraft td button,#card-minecraft .row button{white-space:nowrap}
+#card-minecraft td code{word-break:break-all}
+#card-minecraft td:first-child{font-size:13px}

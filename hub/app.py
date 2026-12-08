@@ -24,6 +24,7 @@ import modules  # noqa: E402
 import netcfg  # noqa: E402
 import game  # noqa: E402
 import nccloud  # noqa: E402
+import minecraft  # noqa: E402
 import term  # noqa: E402
 import radio  # noqa: E402
 import storage  # noqa: E402
@@ -42,6 +43,9 @@ SETTING_KEYS = {
     "ddns": {"mydns_id", "mydns_password", "mydns_ipv6", "custom_urls", "interval_min"},
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
     "game": {"audio_device"},
+    "minecraft": {"eula", "version", "memory", "motd", "difficulty", "gamemode", "view_distance", "sim_distance",
+                  "max_players", "bedrock", "publish", "playit_key", "addr_java", "addr_bedrock", "public_name",
+                  "backup_daily", "backup_keep"},
 }
 
 
@@ -241,6 +245,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(wifi.dns_status())
         if p == "/api/net":
             return self.send_json(netcfg.connections())
+        if p == "/api/mc/logs":
+            return self.send_json(minecraft.logs())
+        if p == "/api/mc/plugins":
+            return self.send_json({"plugins": minecraft.plugins(), "version": minecraft.server_version(),
+                                   "recommended": minecraft.RECOMMENDED})
+        if p == "/api/mc/backups":
+            return self.send_json(minecraft.backups())
+        if p == "/api/mc/modrinth":
+            return self.send_json(minecraft.modrinth_search(q.get("q", "")))
         if p == "/api/game/log":
             return self.send_json(game.log())
         if p == "/api/game/power":
@@ -490,6 +503,33 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(wifi.set_fallback_dns(bool(self.body_json().get("fallback"))))
         if p == "/api/game/power":
             return self.send_json(game.power(bool(self.body_json().get("on"))))
+        # ---- マイクラ
+        if p == "/api/mc/cmd":
+            c = (self.body_json().get("command") or "").strip().lstrip("/")
+            if not c or "\n" in c:
+                return self.err("コマンドを入れてください")
+            return self.send_json({"result": minecraft.rcon(c)[0]})
+        if p == "/api/mc/whitelist":
+            d = self.body_json()
+            if d.get("action") == "remove":
+                return self.send_json(minecraft.wl_remove(d.get("name", "")))
+            return self.send_json(minecraft.wl_add(d.get("name", ""), bool(d.get("bedrock"))))
+        if p == "/api/mc/recruit":
+            d = self.body_json()
+            if d.get("open"):
+                return self.send_json(minecraft.recruit_open(d.get("minutes", 60), d.get("autoadd", True)))
+            return self.send_json(minecraft.recruit_close())
+        if p == "/api/mc/plugin":
+            q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+            if method == "DELETE":
+                return self.send_json(minecraft.delete_plugin(q.get("name", "")))
+            return self.send_json(minecraft.save_plugin(q.get("name", ""), self.rfile, int(self.headers.get("Content-Length") or 0)))
+        if p == "/api/mc/modrinth":
+            return self.send_json(minecraft.modrinth_install(self.body_json().get("slug", "")))
+        if p == "/api/mc/backup":
+            return self.send_json({"job": start_job("minecraft:backup", minecraft.backup).id})
+        if p == "/api/mc/restart":
+            return self.send_json({"job": start_job("minecraft:restart", minecraft.restart).id})
         if p == "/api/game/rom":
             q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
             if method == "DELETE":
@@ -561,6 +601,7 @@ def main():
     radio.start()
     ddns.start()
     nccloud.start()
+    minecraft.start()
     modules.PORT80["release"] = release_main
     modules.PORT80["reclaim"] = lambda: serve(MAIN_PORT)
     serve(MAIN_PORT)

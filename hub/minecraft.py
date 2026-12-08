@@ -1,0 +1,514 @@
+"""マイクラサーバー(Paper + Geyser/Floodgate、itzg/minecraft-server)。
+
+- 公開のしかた: playit.gg 中継(自宅の IP を隠す・既定)/ ポート開放 + DDNS / 家の中だけ
+- ホワイトリストを基本にし、配信中の「参加募集」で一時的に外せる(時間で自動で戻す・入った人を自動登録)
+- プラグイン: .jar の追加、Modrinth からの検索・追加(サーバーの版に合うものだけ)
+- 操作は RCON(コンテナの 25575 番を Pi の中だけに公開)
+"""
+import glob
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import struct
+import subprocess
+import tarfile
+import threading
+import time
+import urllib.parse
+import urllib.request
+
+from core import KIT_DIR, STATE_DIR, VERSIONS, data_root, load_config, module_cfg, save_config, sh
+
+CONTAINER = "mfs-minecraft"
+RCON_PORT = 25575
+MC_UID = 1000                     # コンテナの中でサーバーが動くユーザー
+STATE = os.path.join(STATE_DIR, "minecraft")
+RECRUIT_FILE = os.path.join(STATE, "recruit.json")
+GEYSER_URLS = [
+    "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot",
+    "https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot",
+]
+RECOMMENDED = [("luckperms", "LuckPerms", "権限の管理"), ("coreprotect", "CoreProtect", "荒らしの記録・巻き戻し"),
+               ("chunky", "Chunky", "ワールドの事前生成(軽くなる)")]
+DEFAULTS = {"version": "LATEST", "difficulty": "normal", "gamemode": "survival", "view_distance": 8,
+            "sim_distance": 6, "max_players": 10, "bedrock": True, "publish": "playit",
+            "motd": "Multi Frost Server", "backup_daily": True, "backup_keep": 7}
+_lock = threading.Lock()
+
+
+def settings(cfg=None):
+    cfg = cfg or load_config()
+    s = module_cfg(cfg, "minecraft")["settings"]
+    return {**DEFAULTS, **{k: v for k, v in s.items() if v not in (None, "")}}
+
+
+def data_dir(cfg=None):
+    return os.path.join(data_root(cfg, "minecraft"), "minecraft")
+
+
+def backup_dir(cfg=None):
+    return os.path.join(data_root(cfg, "minecraft"), "minecraft-backups")
+
+
+def default_memory():
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            kb = int(re.search(r"MemTotal:\s+(\d+)", f.read()).group(1))
+    except (OSError, AttributeError):
+        return "2G"
+    return "4G" if kb > 6 * 1024 * 1024 else ("2G" if kb > 3 * 1024 * 1024 else "1G")
+
+
+def _q(v):
+    """env ファイル用(シングルクォートで囲む)。"""
+    return "'" + str(v).replace("'", "").replace("\n", " ") + "'"
+
+
+def env_values(cfg):
+    s = settings(cfg)
+    m = module_cfg(cfg, "minecraft")["settings"]
+    if not m.get("rcon_password"):
+        m["rcon_password"] = secrets.token_urlsafe(18)
+        save_config(cfg)
+    plugins = GEYSER_URLS if s.get("bedrock") else []
+    return {
+        "MC_IMAGE": VERSIONS.get("MINECRAFT_IMAGE", "itzg/minecraft-server:latest"),
+        "PLAYIT_IMAGE": VERSIONS.get("PLAYIT_IMAGE", "ghcr.io/playit-cloud/playit-agent:latest"),
+        "MC_VERSION": _q(s["version"]), "MC_MEMORY": _q(s.get("memory") or default_memory()),
+        "MC_MOTD": _q(s["motd"]), "MC_DIFFICULTY": _q(s["difficulty"]), "MC_MODE": _q(s["gamemode"]),
+        "MC_VIEW": int(s["view_distance"]), "MC_SIM": int(s["sim_distance"]), "MC_MAX": int(s["max_players"]),
+        "MC_PLUGINS": _q(",".join(plugins)), "MC_RCON_PASSWORD": _q(m["rcon_password"]),
+        "PLAYIT_SECRET": _q((s.get("playit_key") or "").strip()),
+    }
+
+
+def compose_files(for_up, cfg=None):
+    """playit.gg を使うときだけ、中継プログラムの定義を足す(止めるときは常に足して一緒に止める)。"""
+    base = os.path.join(KIT_DIR, "modules", "minecraft")
+    files = [os.path.join(base, "compose.yml")]
+    if not for_up or settings(cfg).get("publish") == "playit":
+        files.append(os.path.join(base, "playit.yml"))
+    return files
+
+
+def prepare(cfg):
+    s = settings(cfg)
+    if not module_cfg(cfg, "minecraft")["settings"].get("eula"):
+        raise RuntimeError("先に「設定」で Minecraft の利用規約(EULA)に同意してください")
+    if s.get("publish") == "playit" and not (s.get("playit_key") or "").strip():
+        raise RuntimeError("公開のしかたが playit.gg です。先に「設定」に playit.gg の SECRET_KEY を貼り付けてください"
+                           "(家の中だけで遊ぶ場合は、公開のしかたを「家の中だけ」にします)")
+    d = data_dir(cfg)
+    os.makedirs(os.path.join(d, "plugins"), exist_ok=True)
+    os.makedirs(backup_dir(cfg), exist_ok=True)
+    os.makedirs(STATE, exist_ok=True)
+    _chown_tree(d)
+
+
+def _chown_tree(path):
+    for dp, dn, fn in os.walk(path):
+        for n in [dp] + [os.path.join(dp, x) for x in fn]:
+            try:
+                if os.stat(n).st_uid != MC_UID:
+                    os.chown(n, MC_UID, MC_UID)
+            except OSError:
+                pass
+
+
+# ---------------------------------------------------------------- RCON
+class Rcon:
+    def __init__(self, password, port=RCON_PORT, timeout=5):
+        self.s = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+        self._id = 0
+        if self._send(3, password)[0] == -1:
+            self.s.close()
+            raise RuntimeError("RCON のパスワードが違います")
+
+    def _recv(self):
+        raw = b""
+        while len(raw) < 4:
+            c = self.s.recv(4 - len(raw))
+            if not c:
+                raise ConnectionError("closed")
+            raw += c
+        n = struct.unpack("<i", raw)[0]
+        body = b""
+        while len(body) < n:
+            c = self.s.recv(n - len(body))
+            if not c:
+                raise ConnectionError("closed")
+            body += c
+        rid, typ = struct.unpack("<ii", body[:8])
+        return rid, typ, body[8:-2].decode("utf-8", "replace")
+
+    def _send(self, typ, text):
+        self._id += 1
+        data = struct.pack("<ii", self._id, typ) + text.encode("utf-8") + b"\x00\x00"
+        self.s.sendall(struct.pack("<i", len(data)) + data)
+        rid, _t, body = self._recv()
+        if typ == 3 and _t == 0:          # 一部のサーバーは空の応答を先に返す
+            rid, _t, body = self._recv()
+        return rid, body
+
+    def cmd(self, text):
+        return self._send(2, text)[1]
+
+    def close(self):
+        try:
+            self.s.close()
+        except OSError:
+            pass
+
+
+def rcon(*commands):
+    pw = module_cfg(load_config(), "minecraft")["settings"].get("rcon_password")
+    if not pw:
+        raise RuntimeError("サーバーがまだ作られていません")
+    try:
+        r = Rcon(pw)
+    except OSError:
+        raise RuntimeError("サーバーが動いていないか、起動中です(初回は数分かかります)")
+    try:
+        return [re.sub(r"§.", "", r.cmd(c)) for c in commands]
+    finally:
+        r.close()
+
+
+def online():
+    try:
+        out = rcon("list")[0]
+    except RuntimeError:
+        return None
+    m = re.search(r"(\d+)\D+(\d+)[^:]*:(.*)", out)
+    if not m:
+        return {"count": 0, "max": 0, "players": []}
+    names = [n.strip() for n in m.group(3).split(",") if n.strip()]
+    return {"count": int(m.group(1)), "max": int(m.group(2)), "players": names}
+
+
+def server_version(cfg=None):
+    """/data にある paper-<版>-<ビルド>.jar から、実際の版を読む。"""
+    jars = sorted(glob.glob(os.path.join(data_dir(cfg), "paper-*.jar")), key=os.path.getmtime)
+    if jars:
+        m = re.match(r"paper-(.+)-\d+\.jar$", os.path.basename(jars[-1]))
+        if m:
+            return m.group(1)
+    v = settings(cfg).get("version")
+    return v if v and v.upper() != "LATEST" else None
+
+
+# ---------------------------------------------------------------- ホワイトリスト
+def whitelist():
+    try:
+        with open(os.path.join(data_dir(), "whitelist.json"), encoding="utf-8") as f:
+            return sorted((e.get("name", "") for e in json.load(f)), key=str.lower)
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def wl_add(name, bedrock=False):
+    name = name.strip().lstrip(".")
+    if not re.fullmatch(r"[A-Za-z0-9_ ]{2,32}", name):
+        raise RuntimeError("名前が正しくありません")
+    if bedrock:
+        if not settings().get("bedrock"):
+            raise RuntimeError("統合版の受け入れが OFF です")
+        out = rcon(f"fwhitelist add {name}")[0]
+    else:
+        out = rcon(f"whitelist add {name}")[0]
+    return {"result": out}
+
+
+def wl_remove(name):
+    if name.startswith("."):
+        out = rcon(f"fwhitelist remove {name[1:]}")[0]
+    else:
+        out = rcon(f"whitelist remove {name}")[0]
+    return {"result": out}
+
+
+# ---------------------------------------------------------------- 参加募集(ホワイトリストを一時的に外す)
+def _rload():
+    try:
+        with open(RECRUIT_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _rsave(d):
+    os.makedirs(STATE, exist_ok=True)
+    with open(RECRUIT_FILE, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+
+
+def recruit_status():
+    d = _rload()
+    if not d.get("open"):
+        return {"open": False}
+    return {"open": True, "until": d.get("until", 0), "left": max(0, int(d["until"] - time.time())) if d.get("until") else None,
+            "autoadd": d.get("autoadd", True), "joined": d.get("joined", [])}
+
+
+def recruit_open(minutes=60, autoadd=True):
+    with _lock:
+        rcon("whitelist off", "say 参加募集を始めました(ホワイトリストを一時的に外しています)")
+        minutes = int(minutes or 0)
+        _rsave({"open": True, "until": time.time() + minutes * 60 if minutes > 0 else 0,
+                "autoadd": bool(autoadd), "joined": [], "started": time.time()})
+    return recruit_status()
+
+
+def recruit_close():
+    with _lock:
+        d = _rload()
+        if not d.get("open"):
+            return {"open": False, "added": []}
+        _track(d)
+        added = []
+        try:
+            cmds = ["whitelist on"]
+            if d.get("autoadd"):
+                listed = set(n.lower() for n in whitelist())
+                for n in d.get("joined", []):
+                    if n.lower() in listed:
+                        continue
+                    cmds.append(f"fwhitelist add {n[1:]}" if n.startswith(".") else f"whitelist add {n}")
+                    added.append(n)
+            cmds += ["whitelist reload", "say 参加募集を終えました"]
+            rcon(*cmds)
+        except RuntimeError:
+            pass   # サーバーが止まっていても、次の起動でホワイトリストは ON に戻る
+        _rsave({"open": False, "last_added": added})
+    return {"open": False, "added": added}
+
+
+def _track(d):
+    o = online()
+    if o:
+        for n in o["players"]:
+            if n not in d.setdefault("joined", []):
+                d["joined"].append(n)
+
+
+# ---------------------------------------------------------------- プラグイン
+def plugins_dir():
+    return os.path.join(data_dir(), "plugins")
+
+
+def plugins():
+    d = plugins_dir()
+    res = []
+    for p in sorted(glob.glob(os.path.join(d, "*.jar")), key=lambda x: os.path.basename(x).lower()):
+        n = os.path.basename(p)
+        res.append({"name": n, "size": os.path.getsize(p),
+                    "managed": bool(re.match(r"(?i)(geyser|floodgate)", n))})
+    return res
+
+
+def _safe_jar(name):
+    name = os.path.basename(name or "")
+    if not re.fullmatch(r"[^/\\\x00]{1,150}\.jar", name):
+        raise ValueError(".jar ファイルを選んでください")
+    return os.path.join(plugins_dir(), name)
+
+
+def save_plugin(name, stream, length):
+    if length > 200 * 1024 * 1024:
+        raise RuntimeError("ファイルが大きすぎます")
+    path = _safe_jar(name)
+    os.makedirs(plugins_dir(), exist_ok=True)
+    tmp = path + ".part"
+    left = length
+    with open(tmp, "wb") as f:
+        while left > 0:
+            c = stream.read(min(1024 * 1024, left))
+            if not c:
+                break
+            f.write(c)
+            left -= len(c)
+    if left:
+        os.remove(tmp)
+        raise RuntimeError("送信が途中で切れました")
+    with open(tmp, "rb") as f:
+        if f.read(2) != b"PK":
+            os.remove(tmp)
+            raise RuntimeError(".jar ファイルではありません")
+    os.replace(tmp, path)
+    os.chown(path, MC_UID, MC_UID)
+    return {"ok": True, "restart": True}
+
+
+def delete_plugin(name):
+    p = _safe_jar(name)
+    if os.path.isfile(p):
+        os.remove(p)
+    return {"ok": True, "restart": True}
+
+
+UA = {"User-Agent": "compact-git/multi-frost-server (Raspberry Pi kit)"}
+
+
+def _get_json(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20) as r:
+        return json.load(r)
+
+
+def modrinth_search(query):
+    ver = server_version()
+    facets = [["project_type:plugin"], ["categories:paper"]]
+    if ver:
+        facets.append([f"versions:{ver}"])
+    url = "https://api.modrinth.com/v2/search?" + urllib.parse.urlencode(
+        {"query": query or "", "limit": 15, "index": "relevance", "facets": json.dumps(facets)})
+    hits = _get_json(url).get("hits", [])
+    return {"version": ver, "hits": [{"slug": h.get("slug"), "title": h.get("title"), "desc": h.get("description", ""),
+                                      "downloads": h.get("downloads", 0), "icon": h.get("icon_url") or ""} for h in hits]}
+
+
+def modrinth_install(slug):
+    if not re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", slug or ""):
+        raise ValueError("bad slug")
+    ver = server_version()
+    if not ver:
+        raise RuntimeError("サーバーの版がまだわかりません。一度サーバーを起動してから追加してください")
+    url = (f"https://api.modrinth.com/v2/project/{slug}/version?"
+           + urllib.parse.urlencode({"loaders": json.dumps(["paper", "spigot", "bukkit"]), "game_versions": json.dumps([ver])}))
+    versions = _get_json(url)
+    if not versions:
+        raise RuntimeError(f"このサーバーの版({ver})に対応した版がありません")
+    versions.sort(key=lambda v: (v.get("version_type") != "release", v.get("date_published", "")), reverse=False)
+    rel = [v for v in versions if v.get("version_type") == "release"] or versions
+    rel.sort(key=lambda v: v.get("date_published", ""), reverse=True)
+    v = rel[0]
+    f = next((x for x in v.get("files", []) if x.get("primary")), (v.get("files") or [None])[0])
+    if not f or not f.get("url", "").startswith("https://cdn.modrinth.com/"):
+        raise RuntimeError("ダウンロード先が見つかりません")
+    path = _safe_jar(f["filename"])
+    os.makedirs(plugins_dir(), exist_ok=True)
+    # 同じプラグインの古い版は消す
+    for old in glob.glob(os.path.join(plugins_dir(), "*.jar")):
+        if os.path.basename(old).lower().startswith(slug.lower()) and old != path:
+            os.remove(old)
+    with urllib.request.urlopen(urllib.request.Request(f["url"], headers=UA), timeout=120) as r, open(path + ".part", "wb") as out:
+        shutil.copyfileobj(r, out)
+    os.replace(path + ".part", path)
+    os.chown(path, MC_UID, MC_UID)
+    return {"ok": True, "file": f["filename"], "version": v.get("version_number"), "restart": True}
+
+
+# ---------------------------------------------------------------- バックアップ
+WORLD_DIRS = ["world", "world_nether", "world_the_end"]
+
+
+def backups():
+    d = backup_dir()
+    return [{"name": os.path.basename(p), "size": os.path.getsize(p)}
+            for p in sorted(glob.glob(os.path.join(d, "*.tar.gz")), reverse=True)]
+
+
+def backup(job=None):
+    def w(msg):
+        if job:
+            job.write(msg)
+    src = data_dir()
+    os.makedirs(backup_dir(), exist_ok=True)
+    live = True
+    try:
+        rcon("save-off", "save-all flush")
+        time.sleep(3)
+    except RuntimeError:
+        live = False   # 止まっていればそのまま固める
+    name = time.strftime("%Y%m%d-%H%M%S") + ".tar.gz"
+    path = os.path.join(backup_dir(), name)
+    try:
+        with tarfile.open(path + ".part", "w:gz") as t:
+            for d in WORLD_DIRS + ["whitelist.json", "ops.json", "banned-players.json", "server.properties"]:
+                p = os.path.join(src, d)
+                if os.path.exists(p):
+                    t.add(p, arcname=d)
+        os.replace(path + ".part", path)
+    finally:
+        if live:
+            try:
+                rcon("save-on")
+            except RuntimeError:
+                pass
+    keep = int(settings().get("backup_keep") or 7)
+    for old in [b["name"] for b in backups()][keep:]:
+        os.remove(os.path.join(backup_dir(), old))
+    w(f"バックアップしました: {path}")
+    return {"ok": True, "name": name}
+
+
+# ---------------------------------------------------------------- 状態・見張り
+def addresses(cfg=None):
+    cfg = cfg or load_config()
+    s = settings(cfg)
+    ips = [a for a in sh("hostname -I").split() if ":" not in a]
+    lan = ips[0] if ips else sh("hostname") + ".local"
+    res = {"lan_java": f"{lan}:25565", "lan_bedrock": f"{lan} / 19132", "public_java": "", "public_bedrock": ""}
+    if s["publish"] == "playit":
+        res["public_java"] = s.get("addr_java", "")
+        res["public_bedrock"] = s.get("addr_bedrock", "") if s.get("bedrock") else ""
+    elif s["publish"] == "port":
+        name = (s.get("public_name") or "").strip()
+        if name:
+            res["public_java"] = name
+            res["public_bedrock"] = f"{name} / 19132" if s.get("bedrock") else ""
+    return res
+
+
+def status(cfg):
+    st = {"addresses": addresses(cfg), "recruit": recruit_status(), "version": server_version(cfg),
+          "memory_default": default_memory()}
+    if module_cfg(cfg, "minecraft")["enabled"]:
+        st["online"] = online()
+        st["whitelist"] = whitelist()
+    return st
+
+
+def start():
+    def loop():
+        last_backup_day = None
+        while True:
+            try:
+                cfg = load_config()
+                if module_cfg(cfg, "minecraft")["enabled"]:
+                    d = _rload()
+                    if d.get("open"):
+                        if d.get("until") and time.time() >= d["until"]:
+                            recruit_close()
+                        else:
+                            _track(d)
+                            with _lock:
+                                cur = _rload()
+                                if cur.get("open"):
+                                    cur["joined"] = d.get("joined", [])
+                                    _rsave(cur)
+                    s = settings(cfg)
+                    now = time.localtime()
+                    if s.get("backup_daily") and now.tm_hour == 5 and last_backup_day != now.tm_yday:
+                        last_backup_day = now.tm_yday
+                        backup()
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(30)
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def logs(n=80):
+    return sh(["docker", "logs", "--tail", str(n), CONTAINER]).splitlines()
+
+
+def restart(job):
+    try:
+        if _rload().get("open"):
+            recruit_close()
+    except Exception:  # noqa: BLE001
+        pass
+    subprocess.run(["docker", "restart", "-t", "60", CONTAINER], capture_output=True)
+    job.write("再起動しました(起動まで1〜2分かかります)")

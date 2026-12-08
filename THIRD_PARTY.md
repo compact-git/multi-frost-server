@@ -16,8 +16,14 @@
 | メディア | Jellyfin | GPL-2.0 | Docker Hub jellyfin/jellyfin |
 | 外部公開 | cloudflared | Apache-2.0 | Docker Hub cloudflare/cloudflared |
 | レトロゲーム | RetroArch / libretro の各コア | GPL-3.0 ほか(コアごとに異なる) | Debian |
+| マイクラ | itzg/minecraft-server(Docker イメージ) | Apache-2.0 | Docker Hub |
+| マイクラ | Paper | GPL-3.0 | PaperMC(イメージが起動時に取得) |
+| マイクラ | Geyser / Floodgate | MIT | GeyserMC(起動時に取得) |
+| マイクラ | playit.gg エージェント | BSD-2-Clause | ghcr.io/playit-cloud/playit-agent |
+| マイクラ | Minecraft サーバー本体 | Minecraft EULA(利用者が同意) | Mojang |
 | 基盤 | Docker / Python / Raspberry Pi OS | 各ライセンス | Debian / Raspberry Pi |
 
 - radiko は株式会社radikoのサービスです。本キットは個人の私的な聴取・録音のために使ってください。
 - B-CAS カードを使う地デジ視聴・録画は、私的利用の範囲で、利用者自身の責任で行ってください。
+- Minecraft は Mojang / Microsoft の製品です。サーバーの利用には Minecraft の利用規約(EULA)への同意が必要です。playit.gg は外部の中継サービスで、その利用規約に従います。
 - 本キットはサポートしません(自己責任でご利用ください)。

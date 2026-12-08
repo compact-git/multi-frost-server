@@ -1,0 +1,33 @@
+# マイクラサーバー: Paper(プラグイン対応)+ Geyser / Floodgate(統合版からも参加)
+services:
+  mc:
+    image: ${MC_IMAGE}
+    container_name: mfs-minecraft
+    tty: true
+    stdin_open: true
+    ports:
+      - "25565:25565"            # Java 版
+      - "19132:19132/udp"        # 統合版(Geyser)
+      - "127.0.0.1:25575:25575"  # RCON(管理画面から操作。Pi の中だけ)
+    environment:
+      EULA: "TRUE"               # 管理画面で利用者が同意したときだけ起動する
+      TYPE: PAPER
+      VERSION: ${MC_VERSION}
+      MEMORY: ${MC_MEMORY}
+      USE_AIKAR_FLAGS: "true"
+      MOTD: ${MC_MOTD}
+      DIFFICULTY: ${MC_DIFFICULTY}
+      MODE: ${MC_MODE}
+      VIEW_DISTANCE: ${MC_VIEW}
+      SIMULATION_DISTANCE: ${MC_SIM}
+      MAX_PLAYERS: ${MC_MAX}
+      ONLINE_MODE: "TRUE"        # 正規アカウントだけ(統合版は Floodgate が確認)
+      ENABLE_WHITELIST: "TRUE"   # 起動のたびにホワイトリストを ON に戻す
+      ENFORCE_WHITELIST: "TRUE"
+      ENABLE_RCON: "true"
+      RCON_PASSWORD: ${MC_RCON_PASSWORD}
+      PLUGINS: ${MC_PLUGINS}
+      TZ: ${TZ}
+    volumes:
+      - ${MFS_DATA}/minecraft:/data
+    restart: unless-stopped

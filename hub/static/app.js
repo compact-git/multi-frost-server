@@ -3,7 +3,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtBytes = n => { if (n == null) return "-"; const u = ["B","KB","MB","GB","TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + u[i]; };
 const host = location.hostname;
-const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", tunnel:"🌐", ddns:"🔁"};
+const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", minecraft:"⛏", tunnel:"🌐", ddns:"🔁"};
 let STATUS = null;
 
 async function api(path, opt = {}) {
@@ -117,7 +117,7 @@ function cardHtml(m) {
     <div class="head"><div class="ico">${ICONS[m.id]}</div>
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
       ${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label></div>
-    <div class="body">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}</div>
+    <div class="body">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${["tunnel", "ddns", "vpn"].includes(m.id) ? mcExplain() : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}</div>
     <div class="row">${open}</div></div>`;
 }
 
@@ -184,6 +184,7 @@ function cardBody(m) {
   case "media":
     return `<p class="muted">Kodi: 「Jellyfin for Kodi」 / WebDAV: Nextcloud</p>`;
   case "game": return gameBody(m);
+  case "minecraft": return mcBody(m);
   case "radio":
     return `<p class="muted">${t("tab_radio")} → ${t("radio_live")} / ${t("radio_guide")} / ${t("radio_res")}</p>`;
   case "tunnel":
@@ -244,6 +245,7 @@ function bindCard(m) {
     await post(`/api/module/${m.id}/settings`, body); const r = await post("/api/adblock/apply"); showJob(r.job);
   });
   if (m.id === "game") bindGame(card, m);
+  if (m.id === "minecraft") bindMc(card, m);
   if (m.id === "cloud") bindNc(card, m);
   act("nas-fix", async () => { const r = await post("/api/nas/fix"); showJob(r.job); });
   act("fw-fetch", async () => { const r = await post("/api/tv/firmware/fetch"); showJob(r.job); });
@@ -332,6 +334,162 @@ function bindGame(card, m) {
     }
     prog.textContent = ""; fi.value = ""; sessionStorage.setItem("mfs_gsys", id); refresh();
   };
+}
+
+// ------------------------------------------------------------ マイクラサーバー
+const MC_OPEN = new Set();   // 描き直しても開いていた欄を保つ
+function mcSettings(m) {
+  const S = m.settings || {}, mc = m.mc || {};
+  const v = (k, d) => S[k] != null && S[k] !== "" ? S[k] : d;
+  const opt = (k, list, d) => list.map(([val, lab]) => `<option value="${val}" ${String(v(k, d)) === String(val) ? "selected" : ""}>${esc(lab)}</option>`).join("");
+  const chk = (k, d) => (S[k] === undefined ? d : S[k]) ? "checked" : "";
+  return `<details data-mcsec="set" ${m.enabled ? "" : "open"}><summary>${t("settings")}</summary>
+    <label class="row" style="margin:6px 0"><input type="checkbox" data-k="eula" ${chk("eula", false)} style="width:auto;flex:none;min-width:0">
+      <span>${t("mc_eula")} <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener">EULA ↗</a></span></label>
+    <label>${t("mc_publish")}<select data-k="publish" data-mcpub>${opt("publish", [["playit", t("mc_pub_playit")], ["port", t("mc_pub_port")], ["lan", t("mc_pub_lan")]], "playit")}</select></label>
+    <div data-pub="playit"><label>${t("mc_playit_key")}<input data-k="playit_key" type="password" value="${esc(S.playit_key || "")}" placeholder="SECRET_KEY"></label>
+      <label>${t("mc_addr_java")}<input data-k="addr_java" value="${esc(S.addr_java || "")}" placeholder="example.joinmc.link"></label>
+      <label>${t("mc_addr_bedrock")}<input data-k="addr_bedrock" value="${esc(S.addr_bedrock || "")}" placeholder="123.ip.gl.ply.gg:12345"></label></div>
+    <div data-pub="port"><label>${t("mc_public_name")}<input data-k="public_name" value="${esc(S.public_name || "")}" placeholder="myhome.mydns.jp"></label>
+      <p class="muted">${t("mc_port_note")}</p></div>
+    <label class="row" style="margin:6px 0"><input type="checkbox" data-k="bedrock" ${chk("bedrock", true)} style="width:auto;flex:none;min-width:0"> ${t("mc_bedrock")}</label>
+    <div class="ipgrid">
+      <label>${t("mc_version")}<input data-k="version" value="${esc(v("version", "LATEST"))}"></label>
+      <label>${t("mc_memory")}<input data-k="memory" value="${esc(S.memory || "")}" placeholder="${esc(mc.memory_default || "4G")}"></label>
+      <label>${t("mc_motd")}<input data-k="motd" value="${esc(v("motd", "Multi Frost Server"))}"></label>
+      <label>${t("mc_max")}<input data-k="max_players" type="number" min="1" max="50" value="${esc(v("max_players", 10))}"></label>
+      <label>${t("mc_mode")}<select data-k="gamemode">${opt("gamemode", [["survival", t("mc_survival")], ["creative", t("mc_creative")], ["adventure", t("mc_adventure")]], "survival")}</select></label>
+      <label>${t("mc_diff")}<select data-k="difficulty">${opt("difficulty", [["peaceful", t("mc_peaceful")], ["easy", t("mc_easy")], ["normal", t("mc_normal")], ["hard", t("mc_hard")]], "normal")}</select></label>
+      <label>${t("mc_view")}<input data-k="view_distance" type="number" min="3" max="32" value="${esc(v("view_distance", 8))}"></label>
+      <label>${t("mc_sim")}<input data-k="sim_distance" type="number" min="3" max="32" value="${esc(v("sim_distance", 6))}"></label>
+      <label>${t("mc_keep")}<input data-k="backup_keep" type="number" min="1" max="60" value="${esc(v("backup_keep", 7))}"></label>
+    </div>
+    <label class="row" style="margin:6px 0"><input type="checkbox" data-k="backup_daily" ${chk("backup_daily", true)} style="width:auto;flex:none;min-width:0"> ${t("mc_daily")}</label>
+    <div class="row"><button data-act="save">${t("save")}</button>${m.enabled ? `<button data-act="mc-apply">${t("mc_apply")}</button>` : ""}</div>
+    <p class="muted">${t("mc_set_note")}</p></details>`;
+}
+function mcBody(m) {
+  const mc = m.mc || {}, a = mc.addresses || {}, o = mc.online, r = mc.recruit || {};
+  const S = m.settings || {};
+  if (!m.enabled) return `<p class="muted">${t("mc_intro")}</p>${mcExplain()}${mcSettings(m)}`;
+  const addr = (label, val) => val ? `<tr><td>${label}</td><td><code>${esc(val)}</code></td><td><button data-copy="${esc(val)}">${t("mc_copy")}</button></td></tr>` : "";
+  const pubJ = a.public_java || (S.publish === "lan" ? "" : t("mc_addr_unset"));
+  let h = `<table>
+      <tr><td>${t("mc_state")}</td><td colspan="2">${o ? `<span class="chip ok">${t("mc_running")}</span> ${o.count}/${o.max} ${t("mc_people")}` : `<span class="chip warn">${t("mc_stopped")}</span>`}${mc.version ? ` · ${esc(mc.version)}` : ""}</td></tr>
+      ${S.publish !== "lan" && !a.public_java ? `<tr><td>${t("mc_pub_java")}</td><td colspan="2"><span class="muted">${esc(pubJ)}</span></td></tr>` : ""}
+      ${addr(t("mc_pub_java"), a.public_java)}${addr(t("mc_pub_bedrock"), a.public_bedrock)}
+      ${addr(t("mc_lan_java"), a.lan_java)}${(S.bedrock === undefined || S.bedrock) ? addr(t("mc_lan_bedrock"), a.lan_bedrock) : ""}</table>`;
+  // 参加募集
+  h += `<div class="mc-recruit ${r.open ? "on" : ""}">
+    <div class="row"><b>${t("mc_recruit")}</b><span class="chip ${r.open ? "warn" : ""}">${r.open ? t("mc_rec_open") : t("mc_rec_closed")}</span>
+      ${r.open && r.left != null ? `<span class="muted">${t("mc_rec_left")} ${Math.ceil(r.left / 60)}${t("mc_min")}</span>` : ""}</div>
+    ${r.open ? `<p class="muted">${t("mc_rec_joined")}: ${r.joined.length ? esc(r.joined.join(", ")) : "—"}</p>
+      <button data-act="mc-rclose" class="danger">${t("mc_rec_stop")}</button>`
+    : `<div class="row"><select data-mcmin><option value="30">30${t("mc_min")}</option><option value="60" selected>60${t("mc_min")}</option><option value="120">120${t("mc_min")}</option><option value="0">${t("mc_rec_manual")}</option></select>
+      <label class="row" style="flex:none;margin:0"><input type="checkbox" data-mcauto checked style="width:auto;flex:none;min-width:0"> ${t("mc_rec_auto")}</label>
+      <button data-act="mc-ropen">${t("mc_rec_start")}</button></div>`}
+    <p class="muted">${t("mc_rec_d")}</p></div>`;
+  // 参加中の人
+  if (o && o.players.length) h += `<table>${o.players.map(n => `<tr><td>${esc(n)}${n.startsWith(".") ? ` <span class="chip">${t("mc_be")}</span>` : ""}</td>
+      <td><button data-mcp="kick" data-n="${esc(n)}">${t("mc_kick")}</button> <button data-mcp="ban" data-n="${esc(n)}" class="danger">BAN</button></td></tr>`).join("")}</table>`;
+  // ホワイトリスト
+  h += `<details data-mcsec="wl"><summary>${t("mc_wl")} (${(mc.whitelist || []).length})</summary>
+    <div class="row"><input data-mcwl placeholder="${esc(t("mc_wl_name"))}"><select data-mcwle style="flex:none;min-width:110px"><option value="java">Java</option><option value="be">${t("mc_be")}</option></select>
+      <button data-act="mc-wladd">${t("mc_add")}</button></div>
+    <table>${(mc.whitelist || []).map(n => `<tr><td>${esc(n)}</td><td><button data-mcwlrm="${esc(n)}">${t("gm_del")}</button></td></tr>`).join("") || `<tr><td class="muted">${t("gm_empty")}</td></tr>`}</table>
+    <p class="muted">${t("mc_wl_d")}</p></details>`;
+  // プラグイン
+  h += `<details data-mcsec="pl" data-mcpl><summary>${t("mc_plugins")}</summary><div data-mcplbody class="muted">…</div></details>`;
+  // コンソール
+  h += `<details data-mcsec="con"><summary>${t("mc_console")}</summary>
+    <div class="row"><input data-mccmd placeholder="say こんにちは / op 名前 / time set day"><button data-act="mc-cmd">${t("mc_run")}</button><button data-act="mc-logs">${t("gm_log")}</button></div>
+    <pre data-mcout class="hidden"></pre></details>`;
+  // バックアップ
+  h += `<details data-mcsec="bk" data-mcbk><summary>${t("mc_backup")}</summary><div class="row"><button data-act="mc-backup">${t("mc_backup_now")}</button>
+    <button data-act="mc-restart">${t("mc_restart")}</button></div><div data-mcbkbody></div></details>`;
+  return h + mcExplain() + mcSettings(m);
+}
+function mcExplain() { return `<details class="howto"><summary>${t("net_explain")}</summary><div>${t("net_table")}</div></details>`; }
+async function mcPlugins(card) {
+  const box = card.querySelector("[data-mcplbody]");
+  let d;
+  try { d = await api("/api/mc/plugins"); } catch (e) { box.textContent = e.message; return; }
+  const have = d.plugins.map(p => p.name.toLowerCase());
+  box.classList.remove("muted");
+  box.innerHTML = `<p class="muted">${t("mc_pl_ver")}: ${esc(d.version || "—")}</p>
+    <table>${d.plugins.map(p => `<tr><td>${esc(p.name)}</td><td>${fmtBytes(p.size)}</td><td>${p.managed ? `<span class="chip">${t("mc_pl_auto")}</span>` : `<button data-mcpldel="${esc(p.name)}">${t("gm_del")}</button>`}</td></tr>`).join("") || `<tr><td class="muted">${t("gm_empty")}</td></tr>`}</table>
+    <p><b>${t("mc_pl_rec")}</b></p>
+    <div class="row">${d.recommended.map(([slug, name, desc]) => `<button data-mcins="${slug}" ${have.some(n => n.startsWith(slug)) ? "disabled" : ""} title="${esc(desc)}">＋ ${esc(name)}(${esc(desc)})</button>`).join("")}</div>
+    <div class="row"><input data-mcq placeholder="${esc(t("mc_pl_search"))}"><button data-act="mc-search">${t("mc_search")}</button>
+      <button data-act="mc-upload">${t("mc_pl_upload")}</button><input type="file" accept=".jar" multiple class="hidden" data-mcfile></div>
+    <div data-mcres></div>
+    <div class="row"><button data-act="mc-restart2">${t("mc_restart")}</button><span class="muted">${t("mc_pl_restart")}</span></div>`;
+  const reload = () => mcPlugins(card);
+  box.querySelectorAll("[data-mcpldel]").forEach(b => b.onclick = async () => {
+    if (!confirm(t("gm_del_q").replace("%s", b.dataset.mcpldel))) return;
+    await api(`/api/mc/plugin?name=${encodeURIComponent(b.dataset.mcpldel)}`, {method: "DELETE"}); reload(); });
+  const install = async slug => { try { const r = await post("/api/mc/modrinth", {slug}); toast(`${r.file} ${t("mc_pl_added")}`); reload(); } catch (e) { toast(e.message); } };
+  box.querySelectorAll("[data-mcins]").forEach(b => b.onclick = () => install(b.dataset.mcins));
+  const search = async () => {
+    const res = box.querySelector("[data-mcres]"); res.textContent = "…";
+    try {
+      const r = await api("/api/mc/modrinth?q=" + encodeURIComponent(box.querySelector("[data-mcq]").value));
+      res.innerHTML = `<table>${r.hits.map(h => `<tr><td><b>${esc(h.title)}</b><br><span class="muted">${esc(h.desc)}</span></td>
+        <td><button data-mcins2="${esc(h.slug)}">${t("mc_add")}</button></td></tr>`).join("") || `<tr><td class="muted">${t("gm_empty")}</td></tr>`}</table>`;
+      res.querySelectorAll("[data-mcins2]").forEach(b => b.onclick = () => install(b.dataset.mcins2));
+    } catch (e) { res.textContent = e.message; }
+  };
+  box.querySelector('[data-act="mc-search"]').onclick = search;
+  box.querySelector("[data-mcq]").onkeydown = e => { if (e.key === "Enter") search(); };
+  const fi = box.querySelector("[data-mcfile]");
+  box.querySelector('[data-act="mc-upload"]').onclick = () => fi.click();
+  fi.onchange = async () => {
+    for (const f of fi.files) {
+      try { await api(`/api/mc/plugin?name=${encodeURIComponent(f.name)}`, {method: "POST", raw: true, body: f}); }
+      catch (e) { toast(`${f.name}: ${e.message}`); }
+    }
+    fi.value = ""; reload();
+  };
+  box.querySelector('[data-act="mc-restart2"]').onclick = async () => { const r = await post("/api/mc/restart"); showJob(r.job); };
+}
+async function mcBackups(card) {
+  const box = card.querySelector("[data-mcbkbody]");
+  const b = await api("/api/mc/backups");
+  box.innerHTML = `<table>${b.map(x => `<tr><td>${esc(x.name)}</td><td>${fmtBytes(x.size)}</td></tr>`).join("") || `<tr><td class="muted">${t("gm_empty")}</td></tr>`}</table>
+    <p class="muted">${t("mc_backup_d")}</p>`;
+}
+function bindMc(card, m) {
+  card.querySelectorAll("[data-mcsec]").forEach(d => {
+    if (MC_OPEN.has(d.dataset.mcsec)) d.open = true;
+    d.addEventListener("toggle", () => { d.open ? MC_OPEN.add(d.dataset.mcsec) : MC_OPEN.delete(d.dataset.mcsec);
+      if (d.open && d.hasAttribute("data-mcpl")) mcPlugins(card);
+      if (d.open && d.hasAttribute("data-mcbk")) mcBackups(card); });
+    if (d.open && d.hasAttribute("data-mcpl")) mcPlugins(card);
+    if (d.open && d.hasAttribute("data-mcbk")) mcBackups(card);
+  });
+  const pub = card.querySelector("[data-mcpub]");
+  const showPub = () => card.querySelectorAll("[data-pub]").forEach(x => x.classList.toggle("hidden", x.dataset.pub !== pub.value));
+  pub.onchange = showPub; showPub();
+  const act = (n, fn) => { const b = card.querySelector(`[data-act="${n}"]`); if (b) b.onclick = async () => { try { await fn(); } catch (e) { toast(e.message); } }; };
+  const body = () => { const o = {}; card.querySelectorAll("[data-k]").forEach(i => o[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value); return o; };
+  act("mc-apply", async () => { await post("/api/module/minecraft/settings", body()); const r = await post("/api/module/minecraft/enable"); showJob(r.job); });
+  act("mc-ropen", async () => { await post("/api/mc/recruit", {open: true, minutes: +card.querySelector("[data-mcmin]").value, autoadd: card.querySelector("[data-mcauto]").checked}); refresh(); });
+  act("mc-rclose", async () => { const r = await post("/api/mc/recruit", {open: false}); if (r.added && r.added.length) toast(t("mc_rec_added") + ": " + r.added.join(", ")); refresh(); });
+  act("mc-wladd", async () => { await post("/api/mc/whitelist", {name: card.querySelector("[data-mcwl]").value, bedrock: card.querySelector("[data-mcwle]").value === "be"}); setTimeout(refresh, 800); });
+  card.querySelectorAll("[data-mcwlrm]").forEach(b => b.onclick = async () => {
+    if (!confirm(t("gm_del_q").replace("%s", b.dataset.mcwlrm))) return;
+    try { await post("/api/mc/whitelist", {action: "remove", name: b.dataset.mcwlrm}); setTimeout(refresh, 800); } catch (e) { toast(e.message); } });
+  card.querySelectorAll("[data-mcp]").forEach(b => b.onclick = async () => {
+    const n = b.dataset.n, ban = b.dataset.mcp === "ban";
+    if (!confirm((ban ? t("mc_ban_q") : t("mc_kick_q")).replace("%s", n))) return;
+    try { await post("/api/mc/cmd", {command: `${ban ? "ban" : "kick"} ${n}`}); setTimeout(refresh, 800); } catch (e) { toast(e.message); } });
+  card.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy); b.textContent = "✓"; });
+  const out = card.querySelector("[data-mcout]");
+  act("mc-cmd", async () => { const r = await post("/api/mc/cmd", {command: card.querySelector("[data-mccmd]").value}); out.classList.remove("hidden"); out.textContent = r.result || "(OK)"; });
+  const cmdIn = card.querySelector("[data-mccmd]"); if (cmdIn) cmdIn.onkeydown = e => { if (e.key === "Enter") card.querySelector('[data-act="mc-cmd"]').click(); };
+  act("mc-logs", async () => { out.classList.remove("hidden"); out.textContent = (await api("/api/mc/logs")).join("\n"); out.scrollTop = out.scrollHeight; });
+  act("mc-backup", async () => { const r = await post("/api/mc/backup"); showJob(r.job, () => mcBackups(card)); });
+  act("mc-restart", async () => { const r = await post("/api/mc/restart"); showJob(r.job); });
 }
 
 // ------------------------------------------------------------ Nextcloud のスマホアプリ

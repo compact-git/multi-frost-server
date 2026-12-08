@@ -3,7 +3,7 @@
 # 実機検証が済んだ版をここに固定し、同じ版を mirror ワークフローで GHCR / Releases に保全する。
 # 「要確認」のついた行は、Pi 5 実機で動作を確認したら確定させる。
 
-KIT_VERSION=0.8.0
+KIT_VERSION=0.9.0
 KIT_REPO=compact-git/multi-frost-server
 
 # ---- 地デジ ----
@@ -28,6 +28,12 @@ JELLYFIN_IMAGE=jellyfin/jellyfin:latest
 # ---- クラウドストレージ(rclone 公式版。Debian 版は古く Filen などに未対応) ----
 RCLONE_VERSION=1.76.0
 RCLONE_SHA256_ARM64=ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78
+
+# ---- マイクラサーバー(Paper + Geyser/Floodgate) ----
+# latest は、そのときの Minecraft に必要な Java を含む(Paper の版は管理画面で選ぶ。既定は LATEST)
+MINECRAFT_IMAGE=itzg/minecraft-server:latest
+# 要確認: arm64 版が配布されているか(Pi 5 実機で確認)
+PLAYIT_IMAGE=ghcr.io/playit-cloud/playit-agent:latest
 
 # ---- 外部公開 ----
 CLOUDFLARED_IMAGE=cloudflare/cloudflared:latest

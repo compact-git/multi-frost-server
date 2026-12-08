@@ -23,6 +23,7 @@ MODULES = [
     {"id": "cloud",  "kind": "compose",  "port": 8081},
     {"id": "radio",  "kind": "internal", "port": None},
     {"id": "game",   "kind": "internal", "port": None},
+    {"id": "minecraft", "kind": "compose", "port": None},
     {"id": "tunnel", "kind": "compose",  "port": None},
     {"id": "ddns",   "kind": "internal", "port": None},
 ]
@@ -86,9 +87,14 @@ def write_env(mid, values):
 
 
 def compose(job, mid, *args):
-    base = compose_cmd() + ["--env-file", env_path(mid),
-                            "-f", os.path.join(KIT_DIR, "modules", mid, "compose.yml"),
-                            "-p", f"mfs-{mid}"]
+    files = [os.path.join(KIT_DIR, "modules", mid, "compose.yml")]
+    if mid == "minecraft":      # playit.gg の中継は、使うときだけ足す(止めるときは一緒に止める)
+        import minecraft
+        files = minecraft.compose_files(for_up=bool(args) and args[0] in ("up", "start", "restart"))
+    base = compose_cmd() + ["--env-file", env_path(mid)]
+    for f in files:
+        base += ["-f", f]
+    base += ["-p", f"mfs-{mid}"]
     return run(base + list(args), job)
 
 
@@ -449,6 +455,16 @@ def enable(job, mid):
         ensure_image(job, VERSIONS["JELLYFIN_IMAGE"])
         compose(job, mid, "up", "-d")
 
+    elif mid == "minecraft":
+        import minecraft
+        minecraft.prepare(cfg)
+        write_env(mid, {**common_env(cfg, mid), **minecraft.env_values(load_config())})
+        ensure_image(job, VERSIONS.get("MINECRAFT_IMAGE", "itzg/minecraft-server:latest"))
+        if minecraft.settings().get("publish") == "playit":
+            ensure_image(job, VERSIONS.get("PLAYIT_IMAGE", "ghcr.io/playit-cloud/playit-agent:latest"))
+        compose(job, mid, "up", "-d", "--remove-orphans")
+        job.write("初回は Paper と Geyser / Floodgate の取得とワールドの生成で、数分かかります。カードの「ログ」で進み具合を見られます")
+
     elif mid == "tunnel":
         tok = (s.get("token") or "").strip()
         if not tok:
@@ -515,7 +531,7 @@ def status(mid, cfg):
     m = module_cfg(cfg, mid)
     d = mdef(mid)
     st = {"id": mid, "enabled": m["enabled"], "kind": d["kind"], "port": d["port"],
-          "settings": {k: ("********" if "password" in k or k == "token" else v)
+          "settings": {k: ("********" if "password" in k or k in ("token", "playit_key") else v)
                        for k, v in m["settings"].items() if k not in ("db_password", "db_root_password")}}
     if d["kind"] == "compose":
         st["containers"] = project_containers(mid)
@@ -531,6 +547,9 @@ def status(mid, cfg):
     if mid in STORAGE_MODULES:
         st["data_root"] = data_root(cfg, mid)
         st["data_custom"] = bool(m["settings"].get("data_root"))
+    if mid == "minecraft":
+        import minecraft
+        st["mc"] = minecraft.status(cfg)
     if mid == "game":
         import game
         st.update(game.status(cfg))

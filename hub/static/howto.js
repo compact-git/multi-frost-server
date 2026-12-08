@@ -2,7 +2,33 @@
 Object.assign(I18N.ja, {
 howto:"📖 使い方",
 
-howto_vpn:`<p>VPN は、別のキット「VPN Frost Server」で動かします。このカードは、入っているかどうかの表示と、その画面へのリンクだけです。</p>
+net_table:`<table class="nettable"><tr><th>機能</th><th>外から使えるもの</th><th>自宅の IP</th><th>ルーターのポート開放</th></tr>
+<tr><td><b>Cloudflare Tunnel</b></td><td>Web の画面だけ(Nextcloud・地デジ・メディア・管理画面など)。https・自分のドメイン</td><td>隠れる</td><td>いらない</td></tr>
+<tr><td><b>DDNS</b>(MyDNS.JP)</td><td>これだけでは何も公開しない。IP が変わっても同じ名前で家に届く「名札」。VPN や、マイクラの「ポート開放」と組み合わせて使う</td><td>見える</td><td>必要(使う機能の分)</td></tr>
+<tr><td><b>playit.gg 中継</b></td><td>マイクラ(Java 版・統合版)だけ</td><td>隠れる</td><td>いらない</td></tr>
+<tr><td><b>VPN</b>(VPN Frost Server)</td><td>自分や家族の端末から、家の中と同じようにすべての機能</td><td>見える(DDNS で接続)</td><td>必要</td></tr></table>
+<p class="muted">迷ったら:Web の画面を外から見る → Cloudflare Tunnel/マイクラを視聴者と遊ぶ → playit.gg/家族が家の機能を全部使う → VPN + DDNS。</p>`,
+
+howto_minecraft:`<p><b>はじめに(playit.gg を使う場合)</b>:自宅の IP アドレスを出さずに公開できます。ルーターの設定はいりません。</p>
+<ol>
+<li><b>playit.gg のアカウントを作る</b>:<a href="https://playit.gg/" target="_blank" rel="noopener">playit.gg</a> を開き、無料のアカウントを作ってログインします。</li>
+<li><b>中継プログラム(エージェント)の鍵をもらう</b>:playit.gg の設定の案内(セットアップウィザード)で、種類に <b>Docker</b> を選び、名前(例: multi-frost)を付けます。表示される <code>SECRET_KEY=</code> の後ろの長い文字列をコピーします。</li>
+<li><b>このカードに入れる</b>:「設定」で利用規約(EULA)に同意し、「公開のしかた」を playit.gg にして、SECRET_KEY を貼り付け、「保存」してからスイッチを ON にします(初回は数分かかります)。playit.gg の画面で、エージェントが接続済み(Online)になるのを確かめます。</li>
+<li><b>Java 版のトンネルを作る</b>:playit.gg の画面で「Tunnels」→「Create Tunnel(トンネルを作る)」を押し、種類に <b>Minecraft Java</b>、エージェントに 2 で作ったものを選び、つなぎ先(ローカル)を <code>127.0.0.1</code> の <code>25565</code> 番にして作ります。表示されたアドレス(例: <code>○○.joinmc.link</code>)を、カードの「参加アドレス(Java 版)」に貼って保存します。</li>
+<li><b>統合版のトンネルを作る</b>:同じように種類を <b>Minecraft Bedrock</b>、つなぎ先を <code>127.0.0.1</code> の <code>19132</code> 番にして作り、表示されたアドレスとポートを「参加アドレス(統合版)」に貼って保存します。</li>
+<li><b>視聴者に伝える</b>:カードの参加アドレスを伝えます。Java 版は「マルチプレイ → サーバーを追加」にアドレスを、統合版は「サーバー → サーバーを追加」にアドレスとポートを分けて入れます。</li></ol>
+<p class="muted">無料の中継は、経路が遠回りになって遅く感じることがあります(有料版は地域を選べます)。一部のプロバイダーから playit.gg のアドレスにつながらないことがあります。playit.gg の画面の名前や配置は変わることがあります。</p>
+<p><b>参加する人を決める</b></p>
+<ol>
+<li>ふだんは<b>ホワイトリスト</b>に入っている人だけが入れます。「ホワイトリスト」で名前を追加します(統合版の人は「統合版」を選び、Xbox のゲーマータグを入れます)。</li>
+<li>配信中に視聴者を募るときは<b>「参加募集」</b>で時間を選んで「募集を始める」を押します。時間が過ぎるか「募集を終える」で元に戻ります。「入った人をホワイトリストに自動で追加」にしておくと、次回からもその人は入れます。</li>
+<li>困った人は、参加中の一覧から「キック」「BAN」できます。荒らされた建物は、おすすめプラグインの CoreProtect で巻き戻せます(コンソールで <code>co inspect</code>、<code>co rollback u:名前 t:1h</code> など)。</li>
+<li>自分を管理者にするには、コンソールで <code>op 自分の名前</code> を実行します。</li></ol>
+<p><b>プラグインを入れる</b>:「プラグイン」で、おすすめの追加ボタン、Modrinth の検索、または .jar の追加ができます(サーバーの版に合うものだけ入ります)。追加・削除の後は「再起動」を押します。統合版用の Geyser と Floodgate は自動で入り、起動のたびに最新になります。</p>
+<p><b>バックアップ</b>:毎朝 5 時に自動で取ります(設定で変えられます)。保存先は「保存先」で選んだ場所の <code>minecraft-backups</code> です。ワールドは SD カードより USB の SSD に置くと軽く動きます。</p>`,
+
+howto_vpn:`<p class="affects"><b>影響するもの</b>:自分や家族の端末から、家の中にいるのと同じように、すべての機能を使えるようにします(DDNS とルーターのポート開放が必要です)。</p>
+<p>VPN は、別のキット「VPN Frost Server」で動かします。このカードは、入っているかどうかの表示と、その画面へのリンクだけです。</p>
 <ol><li>VPN Frost Server を入れると、ここに「VPN Frost Server の画面」へのリンクが出ます。</li>
 <li>VPN の設定(ユーザーの追加など)は、その画面で行います。</li></ol>`,
 
@@ -86,14 +112,15 @@ howto_game:`<ol>
 <li><b>遊ぶ</b>:USB のゲームパッドを挿し、「電源」を ON にします。TV に出た画面で機種を選び、ソフトを選んで「実行」します。</li>
 <li><b>メニュー・セーブ</b>:遊んでいる途中で START と SELECT を同時に押すとメニューが開き、ステートセーブ・ロードや終了ができます。終わるときはメニューの「終了」か、カードの「電源」を OFF にします。</li></ol>`,
 
-howto_tunnel:`<p>家の外から https で安全に使うための仕組みです。ルーターのポート開放はいりません。Cloudflare のアカウントと、Cloudflare に登録したドメインが必要です。</p>
+howto_tunnel:`<p class="affects"><b>影響するもの</b>:Web の画面(Nextcloud・地デジ・メディアサーバー・管理画面など)を、家の外から https で開けるようになります。<br><b>影響しないもの</b>:VPN・マイクラ(マイクラは playit.gg を使います)。自宅の IP アドレスは隠れたままです。</p>
+<p>ルーターのポート開放はいりません。Cloudflare のアカウントと、Cloudflare に登録したドメインが必要です。</p>
 <ol>
 <li>Cloudflare の管理画面で「Zero Trust」を開き、「ネットワーク → トンネル」で新しいトンネルを作ります(種類は Cloudflared)。</li>
 <li>「コネクタのインストール」の画面に出る長いコマンドをコピーし、このカードの「設定」の「トークン」に貼り付けて「保存」し、スイッチを ON にします(コマンドを丸ごと貼っても大丈夫です)。</li>
 <li>Cloudflare のトンネルの画面で「公開ホスト名(Public Hostname)」を追加し、下の表のように、名前ごとに Pi の中のアドレスを指定します。</li></ol>
 <p class="muted">NAS(OMV)を外に公開するのはおすすめしません。公開する場合は、Cloudflare Access でログインを必須にしてください。</p>`,
 
-howto_ddns:`<p>家のインターネットのアドレス(グローバル IP)が変わっても、同じ名前でつながるようにする仕組みです。VPN を家の外から使うときなどに使います。</p>
+howto_ddns:`<p class="affects"><b>影響するもの</b>:家のインターネットのアドレス(グローバル IP)が変わっても、同じ名前(例: myhome.mydns.jp)で家に届くようにします。<b>これだけでは何も公開されません。</b>ルーターのポート開放と組み合わせて、VPN や、マイクラの「ポート開放 + DDNS」で使います。<br><b>影響しないもの</b>:Cloudflare Tunnel・playit.gg(どちらも DDNS はいりません)。</p>
 <ol>
 <li><b>MyDNS.JP に登録する</b>:<a href="https://www.mydns.jp/" target="_blank" rel="noopener">MyDNS.JP</a> を開き、右上の「JOIN US」から名前・住所・メールアドレスなどを入れて登録します。マスター ID とパスワードがメールで届きます。</li>
 <li><b>名前を決める</b>:届いた ID とパスワードで MyDNS.JP にログインし、「DOMAIN INFO」で使う名前を登録します。例えば <code>myhome.mydns.jp</code> のように、MyDNS.JP の名前の下に自分の名前を付けたもの(空いていれば無料)か、自分で持っているドメインを入れ、「CHECK」→「OK」で登録します。</li>
@@ -105,6 +132,18 @@ howto_ddns:`<p>家のインターネットのアドレス(グローバル IP)が
 
 Object.assign(I18N.en, {
 howto:"📖 How to set up",
+
+net_table:`<table class="nettable"><tr><th>Feature</th><th>What becomes reachable</th><th>Home IP</th><th>Port forwarding</th></tr>
+<tr><td><b>Cloudflare Tunnel</b></td><td>Web pages only (Nextcloud, TV, media, admin), https on your domain</td><td>hidden</td><td>not needed</td></tr>
+<tr><td><b>DDNS</b></td><td>Nothing by itself: a name that follows your home IP. Used with VPN or Minecraft port forwarding</td><td>visible</td><td>needed</td></tr>
+<tr><td><b>playit.gg</b></td><td>Minecraft (Java & Bedrock) only</td><td>hidden</td><td>not needed</td></tr>
+<tr><td><b>VPN</b></td><td>Everything, for your own devices</td><td>visible (via DDNS)</td><td>needed</td></tr></table>`,
+howto_minecraft:`<ol><li>Create a free account at <a href="https://playit.gg/" target="_blank" rel="noopener">playit.gg</a>.</li>
+<li>In the setup wizard choose Docker, name the agent, and copy the SECRET_KEY value.</li>
+<li>In Settings accept the EULA, choose playit.gg, paste the key, save and turn ON.</li>
+<li>In playit.gg create a "Minecraft Java" tunnel to 127.0.0.1:25565 and a "Minecraft Bedrock" tunnel to 127.0.0.1:19132; paste the shown addresses in Settings.</li>
+<li>Add players to the whitelist, or use Recruit during a stream. Run <code>op YOURNAME</code> in the console to become admin.</li>
+<li>Add plugins from Recommended, Modrinth search or a .jar, then Restart.</li></ol>`,
 howto_vpn:`<p>VPN runs in the separate "VPN Frost Server" kit. This card only shows whether it is installed and links to its page.</p>`,
 howto_adblock:`<ol><li>Give the Pi a fixed IP (Settings → Network) or reserve it in the router.</li>
 <li>Set the Pi-hole password in Settings, save, and turn the card ON.</li>
@@ -138,11 +177,11 @@ howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cor
 <li>Use ROMs dumped from software you own; upload them under ROMs (zip is OK).</li>
 <li>BIOS (dumped from your own console): PlayStation <code>scph5500/5501/5502.bin</code> (required), PC Engine CD <code>syscard3.pce</code>, Disk System <code>disksys.rom</code>, optional GBA <code>gba_bios.bin</code>, DS <code>bios7.bin</code> <code>bios9.bin</code> <code>firmware.bin</code>.</li>
 <li>Plug in a USB gamepad and turn Power ON. START + SELECT opens the menu (save states, quit).</li></ol>`,
-howto_tunnel:`<ol><li>In Cloudflare Zero Trust → Networks → Tunnels, create a Cloudflared tunnel.</li>
+howto_tunnel:`<p class="affects">Affects: web pages from outside over https. Not VPN or Minecraft (use playit.gg).</p><ol><li>In Cloudflare Zero Trust → Networks → Tunnels, create a Cloudflared tunnel.</li>
 <li>Copy the install command (or token), paste it in Settings, save, turn ON.</li>
 <li>Add Public Hostnames pointing to the services in the table below.</li></ol>
 <p class="muted">Don't expose the NAS without Cloudflare Access.</p>`,
-howto_ddns:`<ol><li>Register at <a href="https://www.mydns.jp/" target="_blank" rel="noopener">MyDNS.JP</a> (JOIN US). The master ID and password arrive by email.</li>
+howto_ddns:`<p class="affects">Keeps a name pointing to your home IP. Publishes nothing by itself; used with port forwarding for VPN or Minecraft.</p><ol><li>Register at <a href="https://www.mydns.jp/" target="_blank" rel="noopener">MyDNS.JP</a> (JOIN US). The master ID and password arrive by email.</li>
 <li>Log in and register a name under DOMAIN INFO (e.g. myhome.mydns.jp).</li>
 <li>Enter the ID and password here, save, test, then turn ON.</li></ol>
 <p class="muted">MyDNS.JP deletes names without updates for about a month. Outside access also needs router port forwarding (or use Cloudflare Tunnel).</p>`,

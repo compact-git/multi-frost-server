@@ -1,4 +1,4 @@
-# Multi Frost Server v0.8.0
+# Multi Frost Server v0.9.0
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -13,6 +13,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 | オンラインストレージ | Nextcloud(WebDAV 対応) | `http://<Pi>:8081` |
 | ラジオ | Radi Frost の Pi サーバー版(radiko 聴取・予約録音・Google ドライブ保存) | 管理画面の「ラジオ」 |
 | レトロゲーム | RetroArch(Pi の HDMI につないだ TV で遊ぶ) | TV の画面 |
+| マイクラサーバー | Paper(プラグイン対応)+ Geyser / Floodgate(統合版からも参加)、playit.gg 中継 | マイクラから参加 |
 | Cloudflare Tunnel | cloudflared | — |
 | DDNS | MyDNS ほか | — |
 
@@ -22,7 +23,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 
 各機能のカードの右上には、動かし方の印が出ます。
 
-- **Docker**:Docker のコンテナで動く機能(広告ブロック・地デジ・メディアサーバー・オンラインストレージ・Cloudflare Tunnel)。OFF にするとコンテナを止めます。データは残ります。
+- **Docker**:Docker のコンテナで動く機能(広告ブロック・地デジ・メディアサーバー・オンラインストレージ・マイクラサーバー・Cloudflare Tunnel)。OFF にするとコンテナを止めます。データは残ります。
 - **System**:Pi に直接入る機能(VPN・NAS・ラジオ・レトロゲーム・DDNS)。OS や管理画面の一部として動きます。
 
 ---
@@ -232,6 +233,33 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 - 保存先は「データの保存先/radio」です。NAS・Nextcloud・Jellyfin からも見えます。
 - **Google ドライブ保存は GAS 不要です。** 「接続」を押して表示されたコードを google.com/device に入力するだけで使えます。保存範囲は「このアプリが作ったファイルだけ」(drive.file)なので、ドライブの他のファイルには触れません。
 
+### マイクラサーバー(配信者が少人数の視聴者と遊ぶ)
+
+- **サーバー**:Paper(Spigot / Paper 用のプラグインが使える)を Docker(itzg/minecraft-server)で動かします。統合版(スマホ・Switch など)からも入れるよう、Geyser と Floodgate を自動で入れます(起動のたびに最新)。
+- **公開のしかた**(カードの「設定」で選ぶ)
+  - **playit.gg 中継(おすすめ・既定)**:自宅の IP アドレスを出さずに公開します。ルーターの設定はいりません。Java 版と統合版で、playit.gg のトンネルを 1 本ずつ作ります(手順はカードの「使い方」)。
+  - **ポート開放 + DDNS**:ルーターで TCP 25565 と UDP 19132 を Pi へ転送し、DDNS の名前で参加してもらいます。参加者に自宅の IP アドレスが知られます。
+  - **家の中だけ**
+- **ホワイトリスト**:ふだんは許可した人だけが入れます。統合版の人は Xbox のゲーマータグで追加します(一覧では名前の前に「.」が付きます)。正規アカウントの確認(online-mode)は ON のままです。
+- **参加募集**:配信中に視聴者を募るとき、30分・60分・120分・手動から選んで、ホワイトリストを一時的に外します。時間が過ぎるか「募集を終える」で戻り、サーバーを再起動したときも戻ります。「入った人をホワイトリストに自動で追加」にすると、次回からもその人は入れます。
+- **参加中の人**:キック・BAN ができます。コンソールからは、ほかのコマンド(`op`・`pardon`・`time set day` など)も実行できます。
+- **プラグイン**:おすすめ(LuckPerms・CoreProtect・Chunky)の追加ボタン、Modrinth の検索、.jar の追加ができます。Modrinth からは、動いているサーバーの版に対応した版だけを入れます。追加・削除の後は「再起動」を押します。
+- **バックアップ**:毎朝 5 時に、ワールド・ホワイトリスト・設定を「保存先/minecraft-backups」に固めます(残す数は設定で変えられます)。「今すぐバックアップ」もあります。
+- **初期値(10人向け)**:メモリ 4GB(Pi の搭載メモリが少ない場合は 2GB)、見える範囲 8、処理する範囲 6、最大 10 人。
+- 利用規約(EULA)への同意は、利用者がカードの「設定」でチェックします。キットが代わりに同意することはありません。
+- ワールドは読み書きが多いので、「保存先」で USB の SSD を選ぶと軽く動きます。地デジの変換やレトロゲームと同時に使うと、重くなることがあります。
+
+### 外からつなぐ機能のちがい
+
+| 機能 | 外から使えるもの | 自宅の IP | ルーターのポート開放 |
+|---|---|---|---|
+| Cloudflare Tunnel | Web の画面だけ(Nextcloud・地デジ・メディア・管理画面など)。https・自分のドメイン | 隠れる | いらない |
+| DDNS(MyDNS.JP) | これだけでは何も公開しない。IP が変わっても同じ名前で家に届く「名札」。VPN や、マイクラの「ポート開放 + DDNS」と組み合わせる | 見える | 必要(使う機能の分) |
+| playit.gg 中継 | マイクラ(Java 版・統合版)だけ | 隠れる | いらない |
+| VPN(VPN Frost Server) | 自分や家族の端末から、家の中と同じようにすべての機能 | 見える(DDNS で接続) | 必要 |
+
+この表は、Cloudflare Tunnel・DDNS・VPN・マイクラの各カードの「外からつなぐ機能のちがい」でも見られます。
+
 ### Cloudflare Tunnel
 
 - 利用者は Cloudflare の画面でトンネルを作り、表示されたトークンを管理画面に貼り付けます。
@@ -258,6 +286,9 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 | 8096 | Jellyfin |
 | 8888 | EPGStation |
 | 40772 | Mirakurun |
+| 25565(TCP) | マイクラ Java 版 |
+| 19132(UDP) | マイクラ統合版(Geyser) |
+| 25575 | マイクラの RCON(Pi の中だけ。管理画面から操作) |
 | 8443 | VPN Frost Server の管理画面(予約) |
 | 443 / 992 / 1194 / 5555, UDP 500 / 4500 | SoftEther・IKEv2(VPN Frost Server 側) |
 
@@ -282,7 +313,7 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.8.0 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.0 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -302,6 +333,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] Google ドライブのデバイスコード接続(クライアント ID の設定後)
 - [ ] IP アドレスの固定 / DHCP の切り替えと、2分で元に戻る動作(有線・Wi-Fi)
 - [ ] レトロゲーム:trixie の RetroArch・コアの導入、HDMI への表示(KMS / Vulkan / SDL2)、ゲームパッド、HDMI の音、電源 OFF 後のコンソール画面の復帰
+- [ ] マイクラ:itzg/minecraft-server(Paper)の Pi 5 での起動と 10 人時の負荷、Geyser / Floodgate での統合版の参加(online-mode のまま)、`fwhitelist`、playit.gg エージェント(ghcr.io/playit-cloud/playit-agent)の arm64 版と Java / Bedrock トンネル、RCON での参加募集
 - [ ] ターミナル(`login -f` での一般ユーザーのログイン、sudo / su、Cloudflare Tunnel 経由の WebSocket)
 - [ ] Nextcloud:ログイン用 QR(`occ user:auth-tokens:add`)でのアプリのログインと、IP 変更時の trusted_domains の自動追加
 
@@ -314,6 +346,7 @@ VPN Frost Server 側で決めてほしいこと:
 | 設定・状態 | /var/lib/multi-frost-server |
 | データ保存先(初期値) | /srv/multi-frost-server |
 | 自動起動 | multi-frost-server-hub.service / mfs-wifi-guard.service |
+| マイクラ | コンテナ mfs-minecraft / mfs-playit、データは「保存先/minecraft」、バックアップは「保存先/minecraft-backups」 |
 | レトロゲーム | mfs-game.service(電源 ON の間だけ動く)/ ユーザー mfsgame / 設定 /var/lib/mfs-game |
 | コンテナ名 | mfs-〇〇(例: mfs-mirakurun) |
 | イメージのミラー | ghcr.io/compact-git/multi-frost-server-mirror |
@@ -325,7 +358,7 @@ VPN Frost Server 側で決めてほしいこと:
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py game.py nccloud.py term.py brand.json static/
+  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py game.py nccloud.py minecraft.py term.py brand.json static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品

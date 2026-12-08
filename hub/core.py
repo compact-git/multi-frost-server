@@ -82,7 +82,7 @@ def module_cfg(cfg, mid):
 
 
 # 保存先を機能ごとに選べるもの(機能 ID → 保存先の中のフォルダ名)
-STORAGE_MODULES = {"tv": "tv", "cloud": "cloud", "radio": "radio", "media": "media", "game": "game"}
+STORAGE_MODULES = {"tv": "tv", "cloud": "cloud", "radio": "radio", "media": "media", "game": "game", "minecraft": "minecraft"}
 
 
 def data_root(cfg=None, mid=None):
