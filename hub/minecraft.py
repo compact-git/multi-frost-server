@@ -304,6 +304,29 @@ def recruit_close():
     return {"open": False, "added": added}
 
 
+def _wl_flag():
+    """server.properties の white-list の値(True/False)。読めなければ None。"""
+    try:
+        with open(os.path.join(data_dir(), "server.properties"), encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("white-list="):
+                    return line.split("=", 1)[1].strip().lower() == "true"
+    except OSError:
+        pass
+    return None
+
+
+def _ensure_wl_off():
+    """参加募集中なのにホワイトリストが ON に戻っていたら(サーバーの再起動や更新で戻る)、もう一度外す。"""
+    if _wl_flag() is False:
+        return False
+    try:
+        rcon("whitelist off")
+        return True
+    except RuntimeError:
+        return False   # まだ起動中。30 秒後にもう一度試す
+
+
 def _track(d):
     o = online()
     if o:
@@ -501,6 +524,7 @@ def start():
                         if d.get("until") and time.time() >= d["until"]:
                             recruit_close()
                         else:
+                            _ensure_wl_off()
                             _track(d)
                             with _lock:
                                 cur = _rload()
