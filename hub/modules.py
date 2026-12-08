@@ -1,4 +1,5 @@
 """機能モジュールの定義と ON/OFF 処理。"""
+import base64
 import io
 import json
 import time
@@ -96,6 +97,36 @@ def compose(job, mid, *args):
         base += ["-f", f]
     base += ["-p", f"mfs-{mid}"]
     return run(base + list(args), job)
+
+
+def tunnel_token(text):
+    """貼り付けられた文字(トークンだけ、またはインストール用のコマンド丸ごと)からトークンを取り出して確かめる。"""
+    text = (text or "").strip()
+    if not text:
+        raise RuntimeError("Cloudflare Tunnel のトークンを貼り付けてください")
+    cands = re.findall(r"eyJ[A-Za-z0-9+/_\-]+=*", text)
+    for tok in sorted(cands, key=len, reverse=True):
+        data = None
+        for dec in (base64.b64decode, base64.urlsafe_b64decode):
+            try:
+                data = json.loads(dec(tok.rstrip("=") + "=" * (-len(tok.rstrip("=")) % 4)))
+                break
+            except (ValueError, json.JSONDecodeError):
+                continue
+        if isinstance(data, dict) and data.get("a") and data.get("t") and data.get("s"):
+            return tok
+    raise RuntimeError("Cloudflare Tunnel のトークンが正しくありません。Cloudflare の画面に出る eyJ で始まる長い文字列"
+                       "(またはそれを含むコマンド全体)を、途中で切れないようにコピーして貼り付けてください")
+
+
+def container_logs(mid, n=60):
+    """その機能のコンテナのログ(動かないときの原因を見る)。"""
+    res = []
+    for c in project_containers(mid):
+        out = subprocess.run(["docker", "logs", "--tail", str(n), c["name"]], capture_output=True, text=True)
+        res.append({"name": c["name"], "state": c["state"], "status": c["status"],
+                    "log": (out.stdout + out.stderr).strip().splitlines()[-n:]})
+    return res
 
 
 def project_containers(mid):
@@ -468,11 +499,7 @@ def enable(job, mid):
         job.write("初回は Paper と Geyser / Floodgate の取得とワールドの生成で、数分かかります。カードの「ログ」で進み具合を見られます")
 
     elif mid == "tunnel":
-        tok = (s.get("token") or "").strip()
-        if not tok:
-            raise RuntimeError("Cloudflare Tunnel のトークンを貼り付けてください")
-        if tok.startswith("cloudflared"):
-            tok = tok.split()[-1]
+        tok = tunnel_token(s.get("token") or "")
         write_env(mid, {**common_env(cfg, mid), "CLOUDFLARED_IMAGE": VERSIONS["CLOUDFLARED_IMAGE"],
                         "TUNNEL_TOKEN": tok})
         ensure_image(job, VERSIONS["CLOUDFLARED_IMAGE"])

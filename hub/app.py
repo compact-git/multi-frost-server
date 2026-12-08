@@ -191,6 +191,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"system": core.system_status(), "data_root": core.data_root(cfg),
                                    "modules": [modules.status(m, cfg) for m in modules.MODULE_IDS],
                                    "ui": cfg.get("ui") or {}})
+        m = re.fullmatch(r"/api/module/(\w+)/logs", p)
+        if m and m.group(1) in modules.MODULE_IDS:
+            return self.send_json(modules.container_logs(m.group(1)))
         m = re.fullmatch(r"/api/jobs/(\w+)", p)
         if m:
             j = JOBS.get(m.group(1))

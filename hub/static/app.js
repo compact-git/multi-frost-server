@@ -197,7 +197,8 @@ function cardHtml(m) {
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
       ${REORDER ? ctl : `${ctl}${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label>`}</div>
     <div class="body">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${["tunnel", "ddns", "vpn"].includes(m.id) ? mcExplain() : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}</div>
-    <div class="row">${open}</div></div>`;
+    <div class="row">${open}${m.kind === "compose" && m.enabled ? `<span style="flex:1"></span><button data-act="clogs" class="${total && running < total ? "warn" : ""}">${t("c_logs")}</button>` : ""}</div>
+    <pre data-clogs class="hidden clogs"></pre></div>`;
 }
 
 function cardBody(m) {
@@ -310,6 +311,17 @@ function bindCard(m) {
     };
     return;
   }
+  const cl = card.querySelector('[data-act="clogs"]');
+  if (cl) cl.onclick = async () => {
+    const pre = card.querySelector("[data-clogs]");
+    if (!pre.classList.contains("hidden")) { pre.classList.add("hidden"); return; }
+    pre.textContent = "…"; pre.classList.remove("hidden");
+    try {
+      const r = await api(`/api/module/${m.id}/logs`);
+      pre.textContent = r.map(c => `■ ${c.name} (${c.status})\n${c.log.join("\n")}`).join("\n\n") || t("c_nologs");
+      pre.scrollTop = pre.scrollHeight;
+    } catch (e) { pre.textContent = e.message; }
+  };
   const fb = card.querySelector("[data-fold]");
   if (fb) fb.onclick = () => { UNFOLD.has(m.id) ? UNFOLD.delete(m.id) : UNFOLD.add(m.id); redrawCards(); };
   card.querySelector(".switch input").onchange = async e => {
