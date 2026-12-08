@@ -181,6 +181,7 @@ def serve(ws, user, cols=100, rows=30):
             cur.update(pid=pid, fd=fd)
             _set_size(fd, cols, rows)
             t0, got = time.time(), b""
+            early = {"code": None}
             while not ws.closed:
                 r, _, _ = select.select([fd], [], [], 1.0)
                 if not r:
@@ -189,6 +190,18 @@ def serve(ws, user, cols=100, rows=30):
                     data = os.read(fd, 65536)
                 except OSError as e:
                     if e.errno == errno.EIO:
+                        # login は起動直後に端末を一度切り離す(vhangup)ため、一瞬だけ EIO になる。
+                        # 子がまだ動いていれば、少し待って読み直す
+                        try:
+                            wp, wst = os.waitpid(pid, os.WNOHANG)
+                            alive = wp == 0
+                            if not alive:
+                                early["code"] = os.waitstatus_to_exitcode(wst)
+                        except ChildProcessError:
+                            alive = False
+                        if alive and time.time() - t0 < 10:
+                            time.sleep(0.1)
+                            continue
                         break
                     raise
                 if not data:
@@ -197,6 +210,8 @@ def serve(ws, user, cols=100, rows=30):
                     got += data
                 ws.send(data, 2)
             code = _reap(pid)
+            if code is None:
+                code = early["code"]
             try:
                 os.close(fd)
             except OSError:
