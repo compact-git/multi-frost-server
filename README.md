@@ -63,6 +63,18 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 管理画面の「設定 → キットの更新」で、GitHub の最新のタグに更新できます。同じ版の入れ直し(修復)もできます。
 更新中は、管理画面が一度再起動します。記録は `/var/log/multi-frost-server-update.log` に残ります。
 
+### ネットワーク(有線 LAN / Wi-Fi の使い分けと接続先)
+
+「設定 → ネットワーク → 接続のしかた」で、次の3つから選べます。
+
+- **自動(両方。有線を優先)**:有線がつながっていれば有線、なければ Wi-Fi を使います(初期値)。
+- **有線 LAN だけ**:Wi-Fi を切ります。ケーブルがつながっているときだけ選べます。
+- **Wi-Fi だけ**:有線 LAN を使いません。Wi-Fi がつながっているときだけ選べます。
+
+「Wi-Fi の接続先」では、保存済みのネットワークの切り替え・削除と、「近くのネットワークを探す」からの新しい接続ができます(名前を入れて非公開のネットワークにもつなげます)。選んだネットワークは、自動でつなぐときにも優先されます。パスワードは NetworkManager の設定ファイル(root だけ読める)に保存し、コマンドの引数には載せません。
+
+どちらの切り替えも、IP アドレスの変更と同じく「仮」で行います。2分以内に新しいアドレスで管理画面を開いて確定しないと、元に戻ります。つながらなかった場合は、すぐに元に戻します。
+
 ### ネットワーク(IP アドレス)
 
 「設定 → ネットワーク」で、有線 LAN・Wi-Fi ごとに、IP アドレスを「自動(DHCP)」にするか「固定」にするかを選べます。固定にするときは、IP アドレス・プレフィックス(家庭では通常 24)・ゲートウェイ(ルーター)・DNS を入れて「適用」を押します。今のアドレスが最初から入っています。
@@ -331,6 +343,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [x] radiko の認証と再生リストの取得(v0.2.7 の診断で、Pi から HTTP 200 の再生リストが返ることを確認)
 - [ ] radiko のライブ(ブラウザ / Pi 本体)・予約録音・タイムフリーでの取り直し
 - [ ] Google ドライブのデバイスコード接続(クライアント ID の設定後)
+- [ ] 接続のしかた(自動 / 有線だけ / Wi-Fi だけ)と Wi-Fi の接続先の切り替え(WPA2 / WPA3、非公開のネットワーク)
 - [ ] IP アドレスの固定 / DHCP の切り替えと、2分で元に戻る動作(有線・Wi-Fi)
 - [ ] レトロゲーム:trixie の RetroArch・コアの導入、HDMI への表示(KMS / Vulkan / SDL2)、ゲームパッド、HDMI の音、電源 OFF 後のコンソール画面の復帰
 - [ ] マイクラ:itzg/minecraft-server(Paper)の Pi 5 での起動と 10 人時の負荷、Geyser / Floodgate での統合版の参加(online-mode のまま)、`fwhitelist`、playit.gg エージェント(ghcr.io/playit-cloud/playit-agent)の arm64 版と Java / Bedrock トンネル、RCON での参加募集
@@ -358,7 +371,7 @@ VPN Frost Server 側で決めてほしいこと:
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py game.py nccloud.py minecraft.py term.py brand.json static/
+  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py netlink.py game.py nccloud.py minecraft.py term.py brand.json static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品

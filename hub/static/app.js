@@ -60,7 +60,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
   if (b.dataset.tab === "radio") loadRadio(); else { clearInterval(piTimer); clearInterval(gameTimer); }
   if (b.dataset.tab === "storage") { loadStorageFeatures(); loadStorage(); loadCloud(); }
-  if (b.dataset.tab === "settings") { loadIp(); loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initTerm(); } }
+  if (b.dataset.tab === "settings") { loadLink(); loadIp(); loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initTerm(); } }
 });
 
 // ------------------------------------------------------------ ジョブ
@@ -762,8 +762,85 @@ $("#root-save").onclick = async () => {
   try { const r = await post("/api/data_root", {path: $("#root-path").value}); toast(r.note); refresh(); } catch (e) { toast(e.message); }
 };
 
-// ------------------------------------------------------------ IP アドレス(DHCP / 固定)
+// ------------------------------------------------------------ 仮の変更(2分以内に新しいアドレスで確定)
 let ipTimer = null;
+function showPending(r, box) {
+  const port = location.port && !["80", ""].includes(location.port) ? ":" + location.port : "";
+  const urls = [r.address ? `http://${r.address}${port}/?netconfirm=${r.token}` : null, `http://${r.host}${port}/?netconfirm=${r.token}`].filter(Boolean);
+  let left = r.seconds;
+  const draw = () => { $(box).innerHTML = left > 0 ? `<p class="err">${t("ip_pending")} (${t("ip_left")} ${left}${t("ip_sec")})</p>` +
+    urls.map(u => `<p><a href="${esc(u)}" target="_blank" rel="noopener">${t("ip_open")} ${esc(u.split("/?")[0])}</a></p>`).join("")
+    : `<p class="muted">${t("ip_timeout")}</p>`; };
+  draw(); clearInterval(ipTimer); ipTimer = setInterval(() => { left--; if (left <= 0) clearInterval(ipTimer); draw(); }, 1000);
+}
+
+// ------------------------------------------------------------ 有線 LAN / Wi-Fi の使い分けと Wi-Fi の接続先
+async function loadLink() {
+  let d;
+  try { d = await api("/api/link"); } catch (e) { $("#link").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const eth = d.devices.eth, wifi = d.devices.wifi;
+  const st = (x, k) => !x ? `<span class="muted">${t("ln_none")}</span>`
+    : x.ip ? `<span class="chip ok">${t("ln_on")}</span> ${esc(x.ip)}${k === "wifi" && x.connection ? " · " + esc(x.connection) : ""}`
+    : `<span class="chip">${k === "eth" && !x.carrier ? t("ln_nocable") : t("ln_off")}</span>`;
+  const modes = [["auto", t("ln_auto"), t("ln_auto_d")], ["wired", t("ln_wired"), t("ln_wired_d")], ["wifi", t("ln_wifi"), t("ln_wifi_d")]];
+  $("#link").innerHTML = `<table><tr><td>${t("ip_wired")}</td><td>${st(eth, "eth")}</td></tr><tr><td>${t("ip_wifi")}</td><td>${st(wifi, "wifi")}${d.radio ? "" : ` <span class="chip">${t("ln_radio_off")}</span>`}</td></tr></table>
+    <div class="ln-modes">${modes.map(([v, l, h]) => `<label class="ln-mode ${d.mode === v ? "on" : ""}"><input type="radio" name="lnmode" value="${v}" ${d.mode === v ? "checked" : ""}>
+      <b>${l}</b><span class="muted">${h}</span></label>`).join("")}</div>
+    <div class="row"><button id="ln-apply">${t("ip_apply")}</button></div>
+    ${d.last_error ? `<p class="err">${esc(d.last_error)}</p>` : ""}<div id="ln-pending"></div>`;
+  document.querySelectorAll("[name=lnmode]").forEach(r => r.onchange = () =>
+    document.querySelectorAll(".ln-mode").forEach(l => l.classList.toggle("on", l.contains(r) ? r.checked : false)));
+  $("#ln-apply").onclick = async () => {
+    const m = document.querySelector("[name=lnmode]:checked").value;
+    if (m === d.mode) return;
+    if (!confirm(t("ip_confirm"))) return;
+    try { showPending(await post("/api/link/mode", {mode: m}), "#ln-pending"); } catch (e) { toast(e.message); }
+  };
+  // Wi-Fi の接続先
+  if (!wifi) { $("#wlist").innerHTML = ""; return; }
+  const saved = d.profiles.filter(p => p.type === "wifi");
+  $("#wlist").innerHTML = `<h3 style="margin-top:14px">${t("ln_wl_title")}</h3>
+    <table>${saved.map(p => `<tr><td>${p.active ? "✓ " : ""}<b>${esc(p.ssid || p.name)}</b> <span class="muted">${esc(p.name)}</span></td>
+      <td>${p.active ? `<span class="chip ok">${t("ln_on")}</span>` : `<button data-lnup="${esc(p.ssid)}">${t("ln_use")}</button>`}
+      <button data-lnrm="${esc(p.name)}">${t("gm_del")}</button></td></tr>`).join("") || `<tr><td class="muted">${t("gm_empty")}</td></tr>`}</table>
+    <div class="row"><button id="ln-scan">${t("ln_scan")}</button><button id="ln-hidden">${t("ln_hidden")}</button></div>
+    <div id="ln-scanres"></div><div id="ln-form"></div><div id="ln-wpending"></div>
+    <p class="muted">${t("ln_wl_d")}</p>`;
+  const form = (ssid, security, hidden) => {
+    $("#ln-form").innerHTML = `<div class="item" style="flex-direction:column;align-items:stretch">
+      ${hidden ? `<label>${t("ln_ssid")}<input id="ln-ssid"></label>` : `<b>${esc(ssid)}</b>`}
+      ${security || hidden ? `<label>${t("ln_pw")}<input id="ln-pw" type="password" autocomplete="off"></label>` : `<p class="muted">${t("ln_open")}</p>`}
+      <div class="row"><button id="ln-go">${t("ln_connect")}</button></div></div>`;
+    $("#ln-go").onclick = async () => {
+      const s = hidden ? $("#ln-ssid").value : ssid;
+      if (!confirm(t("ip_confirm"))) return;
+      try { showPending(await post("/api/link/connect", {ssid: s, password: ($("#ln-pw") || {}).value || "", hidden, security: security || ""}), "#ln-wpending"); $("#ln-form").innerHTML = ""; }
+      catch (e) { toast(e.message); }
+    };
+  };
+  document.querySelectorAll("[data-lnup]").forEach(b => b.onclick = async () => {
+    if (!confirm(t("ip_confirm"))) return;
+    try { showPending(await post("/api/link/connect", {ssid: b.dataset.lnup}), "#ln-wpending"); } catch (e) { toast(e.message); } });
+  document.querySelectorAll("[data-lnrm]").forEach(b => b.onclick = async () => {
+    if (!confirm(t("gm_del_q").replace("%s", b.dataset.lnrm))) return;
+    try { await post("/api/link/forget", {name: b.dataset.lnrm}); loadLink(); } catch (e) { toast(e.message); } });
+  $("#ln-hidden").onclick = () => form("", "WPA2", true);
+  $("#ln-scan").onclick = async () => {
+    $("#ln-scanres").innerHTML = `<p class="muted">${t("ln_scanning")}</p>`;
+    let r;
+    try { r = await api("/api/link/scan"); } catch (e) { $("#ln-scanres").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    $("#ln-scanres").innerHTML = `<table>${r.map((n, i) => `<tr><td>${n.in_use ? "✓ " : ""}<b>${esc(n.ssid)}</b> ${n.security ? "🔒" : ""}
+      <span class="muted">${n.band} · ${t("wf_signal")} ${n.signal}</span>${n.saved ? ` <span class="chip">${t("ln_saved")}</span>` : ""}</td>
+      <td>${n.in_use ? "" : `<button data-lnpick="${i}">${t("ln_choose")}</button>`}</td></tr>`).join("") || `<tr><td class="muted">${t("gm_empty")}</td></tr>`}</table>`;
+    document.querySelectorAll("[data-lnpick]").forEach(b => b.onclick = () => {
+      const n = r[+b.dataset.lnpick];
+      if (n.saved) { const btn = document.querySelector(`[data-lnup="${CSS.escape(n.ssid)}"]`); if (btn) { btn.click(); return; } }
+      form(n.ssid, n.security, false);
+    });
+  };
+}
+
+// ------------------------------------------------------------ IP アドレス(DHCP / 固定)
 async function loadIp() {
   const d = await api("/api/net");
   $("#ipcfg").innerHTML = d.connections.map((c, i) => `
@@ -787,11 +864,7 @@ async function loadIp() {
     if (!confirm(t("ip_confirm"))) return;
     try {
       const r = await post("/api/net/apply", {name: c.name, mode: v("mode"), address: v("address"), prefix: +v("prefix"), gateway: v("gateway"), dns: v("dns")});
-      const urls = [r.address ? `http://${r.address}/?netconfirm=${r.token}` : null, `http://${r.host}/?netconfirm=${r.token}`].filter(Boolean);
-      let left = r.seconds;
-      const draw = () => { $("#ip-pending").innerHTML = `<p class="err">${t("ip_pending")} (${t("ip_left")} ${left}${t("ip_sec")})</p>` +
-        urls.map(u => `<p><a href="${esc(u)}" target="_blank" rel="noopener">${t("ip_open")} ${esc(u.split("/?")[0])}</a></p>`).join(""); };
-      draw(); clearInterval(ipTimer); ipTimer = setInterval(() => { left--; if (left <= 0) clearInterval(ipTimer); draw(); }, 1000);
+      showPending(r, "#ip-pending");
     } catch (e) { toast(e.message); }
   });
 }

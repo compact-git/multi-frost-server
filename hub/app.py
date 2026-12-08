@@ -22,6 +22,7 @@ import ddns  # noqa: E402
 import gdrive  # noqa: E402
 import modules  # noqa: E402
 import netcfg  # noqa: E402
+import netlink  # noqa: E402
 import game  # noqa: E402
 import nccloud  # noqa: E402
 import minecraft  # noqa: E402
@@ -245,6 +246,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(wifi.dns_status())
         if p == "/api/net":
             return self.send_json(netcfg.connections())
+        if p == "/api/link":
+            return self.send_json(netlink.status())
+        if p == "/api/link/scan":
+            return self.send_json(netlink.scan())
         if p == "/api/mc/logs":
             return self.send_json(minecraft.logs())
         if p == "/api/mc/plugins":
@@ -539,6 +544,14 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/cloud/applogin":
             d = self.body_json()
             return self.send_json(nccloud.app_login(d.get("user", ""), d.get("password", ""), d.get("server", "")))
+        if p == "/api/link/mode":
+            return self.send_json(netlink.set_mode(self.body_json().get("mode", "")))
+        if p == "/api/link/connect":
+            d = self.body_json()
+            return self.send_json(netlink.connect(d.get("ssid", ""), d.get("password", ""), bool(d.get("hidden")),
+                                                  d.get("security", "")))
+        if p == "/api/link/forget":
+            return self.send_json(netlink.forget(self.body_json().get("name", "")))
         if p == "/api/net/apply":
             d = self.body_json()
             return self.send_json(netcfg.apply(d.get("name", ""), d.get("mode", "auto"), d.get("address", ""),

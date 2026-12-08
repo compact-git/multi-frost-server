@@ -119,3 +119,10 @@ pre.console{min-height:120px;max-height:60vh;background:#050b10;color:#cfe9d8;fo
 #card-minecraft td button,#card-minecraft .row button{white-space:nowrap}
 #card-minecraft td code{word-break:break-all}
 #card-minecraft td:first-child{font-size:13px}
+
+.ln-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.ln-mode{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;margin:0}
+.ln-mode.on{border-color:var(--accent);background:rgba(127,211,255,.08)}
+.ln-mode input{width:auto;align-self:flex-start}
+.ln-mode .muted{font-size:12px}
+@media (max-width:700px){.ln-modes{grid-template-columns:1fr}}

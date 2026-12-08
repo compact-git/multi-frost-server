@@ -16,6 +16,7 @@ CONFIRM_SEC = 120
 CLOUD_INIT_NET_OFF = "/etc/cloud/cloud.cfg.d/99-multi-frost-server-network.cfg"
 FALLBACK = {"1.1.1.1", "8.8.8.8"}
 PENDING = {}
+LAST = {"error": None}   # 直前の仮の変更が失敗・時間切れになった理由
 _lock = threading.Lock()
 
 
@@ -44,7 +45,7 @@ def connections():
                     "address": addr.split("/")[0] if addr else "", "prefix": int(addr.split("/")[1]) if "/" in addr else 24,
                     "gateway": live[1].strip() if len(live) > 1 else "",
                     "dns": [d.strip() for d in (live[2] if len(live) > 2 else "").split("|") if d.strip()]})
-    return {"connections": res, "pending": pending_info()}
+    return {"connections": res, "pending": pending_info(), "last_error": last_error()}
 
 
 def pending_info():
@@ -52,6 +53,10 @@ def pending_info():
     if not p:
         return None
     return {"name": p["name"], "address": p.get("address"), "left": max(0, int(p["deadline"] - time.time()))}
+
+
+def last_error():
+    return LAST.get("error")
 
 
 def _validate(mode, address, prefix, gateway, dns, current):
@@ -92,38 +97,63 @@ def apply(name, mode, address="", prefix=24, gateway="", dns=""):
     conns = {c["name"]: c for c in connections()["connections"]}
     if name not in conns:
         raise RuntimeError("その接続は見つかりません")
-    if PENDING.get("cur"):
-        raise RuntimeError("確定待ちの変更があります。確定するか、元に戻るのを待ってください")
     cur = conns[name]
     v = _validate(mode, address, prefix, gateway, dns, cur["address"])
     old = _get(name, "ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns")
     # 予備の DNS(1.1.1.1 / 8.8.8.8)を使っている場合はそのまま残す
     keep_fallback = [d for d in (old.get("ipv4.dns") or "").replace(",", " ").split() if d in FALLBACK]
-    token = secrets.token_urlsafe(16)
     if v:
         new = ("manual", v["address"], v["gateway"], " ".join(dict.fromkeys(v["dns"] + keep_fallback)))
         new_addr = v["address"].split("/")[0]
     else:
         new = ("auto", "", "", " ".join(keep_fallback))
         new_addr = None
-    PENDING["cur"] = {"token": token, "name": name, "old": old, "address": new_addr,
-                      "deadline": time.time() + CONFIRM_SEC + 3}
+    return provisional(lambda: _apply_values(name, *new),
+                       lambda: _apply_values(name, old.get("ipv4.method") or "auto", old.get("ipv4.addresses", ""),
+                                             old.get("ipv4.gateway", ""), old.get("ipv4.dns", "")),
+                       new_addr, name)
+
+
+def provisional(do, undo, address=None, label=""):
+    """変更を「仮」で行い、CONFIRM_SEC 秒以内に新しいアドレスから確定しなければ undo で元に戻す。
+    do が例外を出した(つながらなかった)場合は、すぐに元へ戻す。"""
+    if PENDING.get("cur"):
+        raise RuntimeError("確定待ちの変更があります。確定するか、元に戻るのを待ってください")
+    token = secrets.token_urlsafe(16)
+    PENDING["cur"] = {"token": token, "name": label, "address": address,
+                      "deadline": time.time() + CONFIRM_SEC + 3, "error": None}
 
     def worker():
         time.sleep(1.5)   # 画面へ返事をしてから切り替える
-        _apply_values(name, *new)
+        try:
+            do()
+        except Exception as e:  # noqa: BLE001
+            with _lock:
+                if PENDING.get("cur", {}).get("token") == token:
+                    PENDING.pop("cur")
+                    LAST["error"] = str(e)
+            try:
+                undo()
+            except Exception:  # noqa: BLE001
+                pass
+            return
         while time.time() < PENDING.get("cur", {}).get("deadline", 0):
             if PENDING.get("cur", {}).get("token") != token:
                 return       # 確定済み
             time.sleep(1)
         with _lock:
-            if PENDING.get("cur", {}).get("token") == token:
-                o = PENDING.pop("cur")["old"]
-                _apply_values(name, o.get("ipv4.method") or "auto", o.get("ipv4.addresses", ""),
-                              o.get("ipv4.gateway", ""), o.get("ipv4.dns", ""))
+            if PENDING.get("cur", {}).get("token") != token:
+                return
+            PENDING.pop("cur")
+        LAST["error"] = "時間内に確定されなかったため、元の設定に戻しました"
+        try:
+            undo()
+        except Exception:  # noqa: BLE001
+            pass
+    LAST["error"] = None
     threading.Thread(target=worker, daemon=True).start()
     host = sh("hostname")
-    return {"token": token, "address": new_addr, "host": f"{host}.local", "seconds": CONFIRM_SEC}
+    return {"token": token, "address": address, "host": f"{host}.local", "seconds": CONFIRM_SEC}
 
 
 def confirm(token):
