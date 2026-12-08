@@ -59,6 +59,16 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 管理画面の「設定 → キットの更新」で、GitHub の最新のタグに更新できます。同じ版の入れ直し(修復)もできます。
 更新中は、管理画面が一度再起動します。記録は `/var/log/multi-frost-server-update.log` に残ります。
 
+### ネットワーク(IP アドレス)
+
+「設定 → ネットワーク」で、有線 LAN・Wi-Fi ごとに、IP アドレスを「自動(DHCP)」にするか「固定」にするかを選べます。固定にするときは、IP アドレス・プレフィックス(家庭では通常 24)・ゲートウェイ(ルーター)・DNS を入れて「適用」を押します。今のアドレスが最初から入っています。
+
+- 固定にするアドレスは、ルーターが自動で配る範囲(DHCP の範囲)の外にします。ほかの機器が使っているアドレスや、ゲートウェイと別のネットワークのアドレスは、適用前に止めます。
+- 適用すると、いったん新しい設定に切り替えます。画面に出るリンク(新しい IP アドレス、または `<ホスト名>.local`)を2分以内に開くと確定します。開けなかったときは、自動で元の設定に戻ります。
+- 確定すると、初回起動用の仕組み(cloud-init)がネットワーク設定を書き換えないようにします。
+- ルーター側で Pi のアドレスを予約(DHCP の予約)する方法でも、同じようにアドレスを固定できます。広告ブロック(Pi-hole)を使う場合は、どちらかの方法で固定してください。
+- 「予備の DNS を使う」を ON にしている場合は、IP アドレスを変えても 1.1.1.1 / 8.8.8.8 はそのまま残ります。
+
 ### ネットワーク(DNS)
 
 「設定 → ネットワーク」で、使用中の DNS サーバーと、Docker Hub・GitHub・radiko の名前解決ができるかを確認できます。
@@ -250,7 +260,7 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.5.0 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.6.0 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -268,6 +278,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [x] radiko の認証と再生リストの取得(v0.2.7 の診断で、Pi から HTTP 200 の再生リストが返ることを確認)
 - [ ] radiko のライブ(ブラウザ / Pi 本体)・予約録音・タイムフリーでの取り直し
 - [ ] Google ドライブのデバイスコード接続(クライアント ID の設定後)
+- [ ] IP アドレスの固定 / DHCP の切り替えと、2分で元に戻る動作(有線・Wi-Fi)
 
 ## 8. 名前・場所の一覧
 
@@ -288,7 +299,7 @@ VPN Frost Server 側で決めてほしいこと:
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py console.py brand.json static/
+  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py console.py brand.json static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品

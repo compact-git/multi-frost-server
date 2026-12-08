@@ -89,3 +89,6 @@ pre.console{min-height:120px;max-height:60vh;background:#050b10;color:#cfe9d8;fo
 .chip.kind{position:absolute;top:7px;right:12px;font-size:10px;padding:0 7px;line-height:1.6;font-weight:500;letter-spacing:.03em}
 .chip.kind.docker{color:#7fc8ff;border-color:rgba(127,200,255,.45)}
 .chip.kind.system{color:#c9b6ff;border-color:rgba(201,182,255,.45)}
+.ipgrid{display:grid;grid-template-columns:2fr 1fr;gap:0 12px}
+.ipgrid input{width:100%}
+@media (max-width:600px){.ipgrid{grid-template-columns:1fr}}

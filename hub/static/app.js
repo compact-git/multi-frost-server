@@ -60,7 +60,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
   if (b.dataset.tab === "radio") loadRadio(); else clearInterval(piTimer);
   if (b.dataset.tab === "storage") { loadStorageFeatures(); loadStorage(); loadCloud(); }
-  if (b.dataset.tab === "settings") { loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initConsole(); } }
+  if (b.dataset.tab === "settings") { loadIp(); loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initConsole(); } }
 });
 
 // ------------------------------------------------------------ ジョブ
@@ -494,6 +494,48 @@ async function loadStorage() {
 $("#root-save").onclick = async () => {
   try { const r = await post("/api/data_root", {path: $("#root-path").value}); toast(r.note); refresh(); } catch (e) { toast(e.message); }
 };
+
+// ------------------------------------------------------------ IP アドレス(DHCP / 固定)
+let ipTimer = null;
+async function loadIp() {
+  const d = await api("/api/net");
+  $("#ipcfg").innerHTML = d.connections.map((c, i) => `
+    <div class="item" style="flex-direction:column;align-items:stretch">
+      <div class="row"><b>${t(c.type === "wifi" ? "ip_wifi" : "ip_wired")}</b><span class="muted">${esc(c.name)} · ${t("ip_now")} ${esc(c.address)}/${c.prefix}</span></div>
+      <label>${t("ip_mode")}<select data-ip="mode" data-i2="${i}"><option value="auto" ${c.method === "auto" ? "selected" : ""}>${t("ip_auto")}</option>
+        <option value="manual" ${c.method === "manual" ? "selected" : ""}>${t("ip_manual")}</option></select></label>
+      <div data-ipman="${i}" class="${c.method === "manual" ? "" : "hidden"}">
+        <div class="ipgrid"><label>${t("ip_addr")}<input data-ip="address" value="${esc(c.address)}" inputmode="decimal"></label>
+          <label>${t("ip_prefix")}<input data-ip="prefix" value="${c.prefix}" inputmode="numeric"></label>
+          <label>${t("ip_gw")}<input data-ip="gateway" value="${esc(c.gateway)}" inputmode="decimal"></label>
+          <label>${t("ip_dns")}<input data-ip="dns" value="${esc(c.dns.filter(x => !["1.1.1.1", "8.8.8.8"].includes(x)).join(" "))}"></label></div>
+      </div>
+      <div class="row"><button data-ipgo="${i}">${t("ip_apply")}</button></div></div>`).join("") +
+    `<p class="muted">${t("ip_hint")}</p><div id="ip-pending"></div>`;
+  $("#ipcfg").querySelectorAll("[data-ip=mode]").forEach(sel => sel.onchange = () =>
+    $(`[data-ipman="${sel.dataset.i2}"]`).classList.toggle("hidden", sel.value !== "manual"));
+  $("#ipcfg").querySelectorAll("[data-ipgo]").forEach(b => b.onclick = async () => {
+    const box = b.closest(".item"), c = d.connections[+b.dataset.ipgo];
+    const v = k => box.querySelector(`[data-ip="${k}"]`).value;
+    if (!confirm(t("ip_confirm"))) return;
+    try {
+      const r = await post("/api/net/apply", {name: c.name, mode: v("mode"), address: v("address"), prefix: +v("prefix"), gateway: v("gateway"), dns: v("dns")});
+      const urls = [r.address ? `http://${r.address}/?netconfirm=${r.token}` : null, `http://${r.host}/?netconfirm=${r.token}`].filter(Boolean);
+      let left = r.seconds;
+      const draw = () => { $("#ip-pending").innerHTML = `<p class="err">${t("ip_pending")} (${t("ip_left")} ${left}${t("ip_sec")})</p>` +
+        urls.map(u => `<p><a href="${esc(u)}" target="_blank" rel="noopener">${t("ip_open")} ${esc(u.split("/?")[0])}</a></p>`).join(""); };
+      draw(); clearInterval(ipTimer); ipTimer = setInterval(() => { left--; if (left <= 0) clearInterval(ipTimer); draw(); }, 1000);
+    } catch (e) { toast(e.message); }
+  });
+}
+// 新しいアドレスで開かれたとき(?netconfirm=…)は確定する
+(async () => {
+  const tok = new URLSearchParams(location.search).get("netconfirm");
+  if (!tok) return;
+  try { await post("/api/net/confirm", {token: tok}); toast(t("ip_confirmed")); }
+  catch (e) { toast(e.message); }
+  history.replaceState(null, "", location.pathname);
+})();
 
 // ------------------------------------------------------------ DNS
 async function loadDns() {

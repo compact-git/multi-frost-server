@@ -21,6 +21,7 @@ import core  # noqa: E402
 import ddns  # noqa: E402
 import gdrive  # noqa: E402
 import modules  # noqa: E402
+import netcfg  # noqa: E402
 import console  # noqa: E402
 import radio  # noqa: E402
 import storage  # noqa: E402
@@ -210,6 +211,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(wifi.status())
         if p == "/api/dns":
             return self.send_json(wifi.dns_status())
+        if p == "/api/net":
+            return self.send_json(netcfg.connections())
         if p == "/api/cloud":
             return self.send_json(cloud.status())
         if p == "/api/system/latest":
@@ -286,6 +289,8 @@ class Handler(BaseHTTPRequestHandler):
                 SESSIONS.drop(self.session())
                 return self.send_json({"ok": True}, headers={
                     "Set-Cookie": f"{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"})
+            if p == "/api/net/confirm":
+                return self.send_json(netcfg.confirm(self.body_json().get("token", "")))
             if not self.authed():
                 return self.err("login required", 401)
             return self.route_write(method, p)
@@ -455,6 +460,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(wifi.status())
         if p == "/api/dns":
             return self.send_json(wifi.set_fallback_dns(bool(self.body_json().get("fallback"))))
+        if p == "/api/net/apply":
+            d = self.body_json()
+            return self.send_json(netcfg.apply(d.get("name", ""), d.get("mode", "auto"), d.get("address", ""),
+                                               d.get("prefix", 24), d.get("gateway", ""), d.get("dns", "")))
         # ---- キットの更新
         if p == "/api/system/update":
             core.start_update(self.body_json().get("tag", ""))
