@@ -320,6 +320,8 @@ def diagnose_station(sid):
 
 # ---------------------------------------------------------------- Pi 本体で再生
 LOCAL = {"proc": None, "what": None, "device": None, "volume": 80, "started": None}
+_LOCAL_LOCK = threading.RLock()   # 再生ボタンの連打などで 2 つ同時に始まらないようにする
+_LOCAL_ALL = []                   # これまでに始めた Pi 再生(取りこぼしを止めるため)
 
 
 def audio_devices():
@@ -344,7 +346,10 @@ def audio_devices():
 def local_status():
     p = LOCAL["proc"]
     playing = bool(p and p.poll() is None)
-    return {"playing": playing, "what": LOCAL["what"] if playing else None, "device": LOCAL["device"],
+    what = LOCAL["what"] if playing else None
+    if not playing and _stray_alsa_ffmpeg():   # 見失った再生が鳴っていても「停止」を押せるようにする
+        playing, what = True, LOCAL["what"] or {"kind": "live", "target": "?"}
+    return {"playing": playing, "what": what, "device": LOCAL["device"],
             "volume": LOCAL["volume"], "devices": audio_devices(), "game_on": game_on()}
 
 
@@ -357,21 +362,62 @@ def game_on():
         return False
 
 
-def local_stop():
-    p = LOCAL["proc"]
-    if p and p.poll() is None:
-        p.terminate()
+def _stray_alsa_ffmpeg():
+    """ALSA へ出力している ffmpeg(このキットの Pi 再生)を探す。管理画面の再起動などで見失ったものも含む。"""
+    pids = []
+    for d in os.listdir("/proc"):
+        if not d.isdigit() or int(d) == os.getpid():
+            continue
         try:
-            p.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            p.kill()
-    LOCAL["proc"] = None
+            with open(f"/proc/{d}/cmdline", "rb") as f:
+                args = f.read().split(b"\0")
+        except OSError:
+            continue
+        if args and os.path.basename(args[0]) == b"ffmpeg" and b"alsa" in args:
+            i = args.index(b"alsa")
+            if i > 0 and args[i - 1] == b"-f":
+                pids.append(int(d))
+    return pids
+
+
+def local_stop():
+    with _LOCAL_LOCK:
+        procs = [p for p in _LOCAL_ALL + [LOCAL["proc"]] if p]
+        for p in procs:
+            if p.poll() is None:
+                p.terminate()
+        for p in procs:
+            try:
+                p.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        _LOCAL_ALL.clear()
+        LOCAL["proc"] = None
+        # 見失った再生も止める(止めないと HDMI が「使用中」のままになり、次の再生もできない)
+        for pid in _stray_alsa_ffmpeg():
+            try:
+                os.kill(pid, 15)
+            except OSError:
+                pass
+        deadline = time.time() + 3
+        while _stray_alsa_ffmpeg() and time.time() < deadline:
+            time.sleep(0.2)
+        for pid in _stray_alsa_ffmpeg():
+            try:
+                os.kill(pid, 9)
+            except OSError:
+                pass
 
 
 def local_play(kind, target, device=None, volume=80):
     """kind: live(target=局ID)/ file(target=録音ファイル名)"""
     if game_on():
         raise RuntimeError("レトロゲームを使用中のため、Pi 本体では再生できません。ブラウザで再生してください")
+    with _LOCAL_LOCK:
+        return _local_play(kind, target, device, volume)
+
+
+def _local_play(kind, target, device, volume):
     local_stop()
     devs = audio_devices()
     if not devs:
@@ -393,13 +439,15 @@ def local_play(kind, target, device=None, volume=80):
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         _drain_stderr(proc, f"Pi 再生 {os.path.basename(target)}")
     label = target
+    _LOCAL_ALL.append(proc)
     LOCAL.update(proc=proc, what={"kind": kind, "target": label}, device=device, volume=volume,
                  started=time.time())
     time.sleep(4 if kind == "live" else 1.5)
     if proc.poll() is not None:
         if url:
             diagnose_station(url)
-        raise RuntimeError("再生を始められませんでした。ラジオの「ログ」を確認してください")
+        raise RuntimeError("再生を始められませんでした。ラジオの「ログ」を確認してください"
+                           "(「Device or resource busy」と出ている場合は、ほかのアプリが同じ出力先を使っています)")
     return local_status()
 
 
