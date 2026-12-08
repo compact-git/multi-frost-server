@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.15
+# Multi Frost Server v0.9.16
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -257,7 +257,7 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 - **サーバー**:Paper(Spigot / Paper 用のプラグインが使える)を Docker(itzg/minecraft-server)で動かします。統合版(スマホ・Switch など)からも入れるよう、Geyser と Floodgate を自動で入れます(起動のたびに最新)。
 - **公開のしかた**(カードの「設定」で選ぶ)
   - **playit.gg 中継(おすすめ・既定)**:自宅の IP アドレスを出さずに公開します。ルーターの設定はいりません。Java 版と統合版で、playit.gg のトンネルを 1 本ずつ作ります(手順はカードの「使い方」)。
-  - **ポート開放 + DDNS**:ルーターで TCP 25565 と UDP 19132 を Pi へ転送し、DDNS の名前で参加してもらいます。参加者に自宅の IP アドレスが知られます。
+  - **ポート開放 + DDNS**:ルーターで TCP 25565 と、TCP・UDP 両方の 19132 を Pi へ転送し、DDNS の名前で参加してもらいます。参加者に自宅の IP アドレスが知られます。
   - **家の中だけ**
 - **ホワイトリスト**:ふだんは許可した人だけが入れます。統合版の人は Xbox のゲーマータグで追加します(一覧では名前の前に「.」が付きます)。正規アカウントの確認(online-mode)は ON のままです。
 - **参加募集**:配信中に視聴者を募るとき、30分・60分・120分・手動から選んで、ホワイトリストを一時的に外します。時間が過ぎるか「募集を終える」で戻り、サーバーを再起動したときも戻ります。「入った人をホワイトリストに自動で追加」にすると、次回からもその人は入れます。
@@ -313,7 +313,7 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 | 8888 | EPGStation |
 | 40772 | Mirakurun |
 | 25565(TCP) | マイクラ Java 版 |
-| 19132(UDP) | マイクラ統合版(Geyser) |
+| 19132(TCP/UDP) | マイクラ統合版(Geyser。NetherNet 方式) |
 | 25575 | マイクラの RCON(Pi の中だけ。管理画面から操作) |
 | 8443 | VPN Frost Server の管理画面(予約) |
 | 443 / 992 / 1194 / 5555, UDP 500 / 4500 | SoftEther・IKEv2(VPN Frost Server 側) |
@@ -339,7 +339,7 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.15 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.16 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -361,7 +361,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] 接続のしかた(自動 / 有線だけ / Wi-Fi だけ)と Wi-Fi の接続先の切り替え(WPA2 / WPA3、非公開のネットワーク)
 - [ ] IP アドレスの固定 / DHCP の切り替えと、2分で元に戻る動作(有線・Wi-Fi)
 - [ ] レトロゲーム:trixie の RetroArch・コアの導入、HDMI への表示(KMS / Vulkan / SDL2)、ゲームパッド、HDMI の音、電源 OFF 後のコンソール画面の復帰
-- [ ] マイクラ:itzg/minecraft-server(Paper)の Pi 5 での起動と 10 人時の負荷、Geyser / Floodgate での統合版の参加(online-mode のまま)、`fwhitelist`、playit.gg エージェント(ghcr.io/playit-cloud/playit-agent)の arm64 版と Java / Bedrock トンネル、RCON での参加募集
+- [ ] マイクラ:itzg/minecraft-server(Paper)の Pi 5 での起動と 10 人時の負荷、Geyser / Floodgate での統合版の参加(online-mode のまま、NetherNet 方式と playit.gg の「With Geyser」トンネル)、`fwhitelist`、playit.gg エージェント(ghcr.io/playit-cloud/playit-agent)の arm64 版と Java / Bedrock トンネル、RCON での参加募集
 - [ ] ターミナル(`login -f` での一般ユーザーのログイン、sudo / su、Cloudflare Tunnel 経由の WebSocket)
 - [ ] Nextcloud:ログイン用 QR(`occ user:auth-tokens:add`)でのアプリのログインと、IP 変更時の trusted_domains の自動追加
 

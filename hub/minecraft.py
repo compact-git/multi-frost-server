@@ -105,7 +105,25 @@ def prepare(cfg):
     os.makedirs(os.path.join(d, "plugins"), exist_ok=True)
     os.makedirs(backup_dir(cfg), exist_ok=True)
     os.makedirs(STATE, exist_ok=True)
+    geyser_nethernet(d)
     _chown_tree(d)
+
+
+def geyser_nethernet(d=None):
+    """統合版 26.60(2026年10月)から RakNet では参加できないので、Geyser を NetherNet で待たせる。
+    新しく作られる設定は最初から nethernet だが、古い設定に raknet が残っていたら書き換える。"""
+    p = os.path.join(d or data_dir(), "plugins", "Geyser-Spigot", "config.yml")
+    try:
+        with open(p, encoding="utf-8") as f:
+            txt = f.read()
+    except OSError:
+        return False
+    new = re.sub(r'(?m)^(\s*transport:\s*)["\']?(raknet|both)["\']?\s*$', r"\1nethernet", txt)
+    if new == txt:
+        return False
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(new)
+    return True
 
 
 def _chown_tree(path):
