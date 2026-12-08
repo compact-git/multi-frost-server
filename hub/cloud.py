@@ -1,0 +1,565 @@
+"""クラウドストレージを rclone で Pi のフォルダとしてつなぐ(同じサービスの複数登録可)。
+
+- 対応: Google ドライブ / OneDrive / Dropbox / Box / pCloud(ブラウザで許可)、
+        MEGA / Filen(メール・パスワード)、Nextcloud / ownCloud / InfiniCLOUD / その他の WebDAV
+- 対応できないもの: MediaFire / Degoo(rclone が未対応。公開された API がない)
+- つないだフォルダ: Pi では /srv/mfs-cloud/<名前>、Jellyfin では /data/srv/mfs-cloud/<名前>
+- 既定は読み書き可能。画面で読み取り専用に切り替えられる
+- 起動時に自動でつなぐ(systemd: mfs-cloud@<名前>.service)
+
+rclone.conf は項目ごとに書き換える(rclone がトークンを自動更新して書き戻すため、ファイル全体は作り直さない)。
+"""
+import base64
+import configparser
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from core import load_config, run, save_config, sh
+
+CONF_DIR = "/etc/multi-frost-server"
+RCLONE_CONF = os.path.join(CONF_DIR, "rclone.conf")
+MOUNT_ROOT = "/srv/mfs-cloud"
+CACHE_DIR = "/var/cache/mfs-cloud"
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
+_conf_lock = threading.Lock()
+
+# ------------------------------------------------------------------ サービスの定義
+PROVIDERS = {
+    "gdrive":      {"label": "Google ドライブ", "type": "drive", "auth": "oauth", "oauth": "drive",
+                    "opts": {"scope": "drive"}},
+    "onedrive":    {"label": "OneDrive", "type": "onedrive", "auth": "oauth", "oauth": "onedrive"},
+    "dropbox":     {"label": "Dropbox", "type": "dropbox", "auth": "oauth", "oauth": "dropbox"},
+    "box":         {"label": "Box", "type": "box", "auth": "oauth", "oauth": "box",
+                    "opts": {"box_sub_type": "user"}},
+    "pcloud":      {"label": "pCloud", "type": "pcloud", "auth": "oauth", "oauth": "pcloud",
+                    "fields": ["region"]},
+    "mega":        {"label": "MEGA", "type": "mega", "auth": "password", "fields": ["user", "password", "twofa"],
+                    "map": {"user": "user", "password": "pass", "twofa": "2fa"}},
+    "filen":       {"label": "Filen", "type": "filen", "auth": "filen",
+                    "fields": ["user", "password", "twofa", "api_key"]},
+    "nextcloud":   {"label": "Nextcloud", "type": "webdav", "auth": "password", "opts": {"vendor": "nextcloud"},
+                    "fields": ["url", "user", "password"], "map": {"url": "url", "user": "user", "password": "pass"}},
+    "owncloud":    {"label": "ownCloud", "type": "webdav", "auth": "password", "opts": {"vendor": "owncloud"},
+                    "fields": ["url", "user", "password"], "map": {"url": "url", "user": "user", "password": "pass"}},
+    "infinicloud": {"label": "InfiniCLOUD", "type": "webdav", "auth": "password", "opts": {"vendor": "other"},
+                    "fields": ["url", "user", "password"], "map": {"url": "url", "user": "user", "password": "pass"}},
+    "webdav":      {"label": "その他の WebDAV", "type": "webdav", "auth": "password", "opts": {"vendor": "other"},
+                    "fields": ["url", "user", "password"], "map": {"url": "url", "user": "user", "password": "pass"}},
+}
+UNSUPPORTED = {"mediafire": "MediaFire", "degoo": "Degoo"}
+SECRET_KEYS = {"pass", "password", "api_key", "2fa"}   # rclone.conf に難読化して書く項目
+
+UNIT_TEXT = """[Unit]
+Description=Multi Frost Server cloud mount (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+EnvironmentFile=/etc/multi-frost-server/cloud-%i.env
+ExecStartPre=/bin/mkdir -p ${MFS_MOUNT}
+ExecStart=/usr/bin/env rclone mount mfs-%i: ${MFS_MOUNT} --config /etc/multi-frost-server/rclone.conf \\
+  --allow-other $MFS_RO --vfs-cache-mode full --vfs-cache-max-size ${MFS_CACHE}G --vfs-cache-max-age 168h \\
+  --vfs-write-back 10s --dir-cache-time 1h --cache-dir /var/cache/mfs-cloud/%i --transfers 4 --checkers 8 \\
+  --low-level-retries 10 --log-level NOTICE
+ExecStop=/bin/fusermount3 -uz ${MFS_MOUNT}
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+# ------------------------------------------------------------------ rclone の場所と難読化
+def rclone_bin():
+    for p in ("/usr/local/bin/rclone", "/usr/bin/rclone"):
+        if os.path.exists(p):
+            return p
+    return "rclone"
+
+
+def rclone_version():
+    out = sh([rclone_bin(), "version"])
+    m = re.search(r"rclone v?(\d+)\.(\d+)", out)
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+
+def obscure(value):
+    p = subprocess.run([rclone_bin(), "obscure", "-"], input=value, capture_output=True, text=True)
+    if p.returncode != 0 or not p.stdout.strip():
+        p = subprocess.run([rclone_bin(), "obscure", value], capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError("rclone が使えません。「設定 → キットの更新」で入れ直してください")
+    return p.stdout.strip()
+
+
+# ------------------------------------------------------------------ rclone.conf(項目ごとに更新)
+def _read_conf():
+    cp = configparser.RawConfigParser()
+    cp.optionxform = str
+    if os.path.exists(RCLONE_CONF):
+        with open(RCLONE_CONF, encoding="utf-8") as f:
+            cp.read_file(f)
+    return cp
+
+
+def _write_conf(cp):
+    os.makedirs(CONF_DIR, exist_ok=True)
+    buf = io.StringIO()
+    cp.write(buf)
+    tmp = RCLONE_CONF + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(buf.getvalue())
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, RCLONE_CONF)
+
+
+def set_section(name, values):
+    with _conf_lock:
+        cp = _read_conf()
+        sec = f"mfs-{name}"
+        if cp.has_section(sec):
+            cp.remove_section(sec)
+        cp.add_section(sec)
+        for k, v in values.items():
+            if v is not None and v != "":
+                cp.set(sec, k, str(v))
+        _write_conf(cp)
+
+
+def get_section(name):
+    cp = _read_conf()
+    sec = f"mfs-{name}"
+    return dict(cp.items(sec)) if cp.has_section(sec) else {}
+
+
+def drop_section(name):
+    with _conf_lock:
+        cp = _read_conf()
+        if cp.remove_section(f"mfs-{name}"):
+            _write_conf(cp)
+
+
+# ------------------------------------------------------------------ 登録の一覧
+def entries(cfg=None):
+    cfg = cfg or load_config()
+    return cfg.setdefault("cloud", [])
+
+
+def mount_path(e):
+    return e.get("mount") or os.path.join(MOUNT_ROOT, e["name"])
+
+
+def jellyfin_path(e):
+    return "/data" + mount_path(e)   # /srv/... → /data/srv/...
+
+
+def mounted(e):
+    return subprocess.run(["mountpoint", "-q", mount_path(e)]).returncode == 0
+
+
+def status():
+    out = []
+    for e in entries():
+        p = PROVIDERS.get(e["provider"], {})
+        out.append({"name": e["name"], "provider": e["provider"], "label": p.get("label", e["provider"]),
+                    "auth": p.get("auth"), "readonly": e.get("readonly", False), "cache_gb": e.get("cache_gb", 10),
+                    "mounted": mounted(e), "path": mount_path(e), "jellyfin": jellyfin_path(e),
+                    "state": sh(["systemctl", "is-active", f"mfs-cloud@{e['name']}"]),
+                    "summary": e.get("summary", "")})
+    providers = [{"id": k, "label": v["label"], "auth": v["auth"], "fields": v.get("fields", [])}
+                 for k, v in PROVIDERS.items()]
+    return {"rclone": rclone_version() >= (1, 73), "rclone_version": ".".join(map(str, rclone_version())),
+            "entries": out, "providers": providers,
+            "unsupported": [{"id": k, "label": v} for k, v in UNSUPPORTED.items()],
+            "oauth": oauth_state()}
+
+
+# ------------------------------------------------------------------ ブラウザでの許可(OAuth)
+# rclone authorize を Pi で動かし、許可後にブラウザが開こうとした(開けなかった)アドレスを
+# 利用者に貼り付けてもらい、そのアドレスを Pi の中で rclone に渡す。
+OAUTH = {}
+
+
+def oauth_state():
+    s = OAUTH.get("cur")
+    if not s:
+        return None
+    return {"provider": s["provider"], "auth_url": s.get("auth_url"), "error": s.get("error"),
+            "started": s["started"]}
+
+
+def oauth_start(provider):
+    p = PROVIDERS.get(provider)
+    if not p or p["auth"] != "oauth":
+        raise RuntimeError("このサービスはブラウザでの許可を使いません")
+    oauth_cancel()
+    proc = subprocess.Popen([rclone_bin(), "authorize", p["oauth"], "--auth-no-open-browser"],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    s = {"provider": provider, "proc": proc, "lines": [], "started": time.time()}
+    OAUTH["cur"] = s
+
+    def reader():
+        for line in proc.stdout:
+            s["lines"].append(line.rstrip("\n"))
+    threading.Thread(target=reader, daemon=True).start()
+    local = None
+    for _ in range(100):
+        m = re.search(r"(http://(?:127\.0\.0\.1|localhost):53682/auth\?state=[\w-]+)", "\n".join(s["lines"]))
+        if m:
+            local = m.group(1)
+            break
+        if proc.poll() is not None:
+            break
+        time.sleep(0.1)
+    if not local:
+        oauth_cancel()
+        raise RuntimeError("許可の準備ができませんでした: " + " / ".join(s["lines"][-3:]))
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    try:
+        urllib.request.build_opener(NoRedirect).open(local, timeout=10)
+        raise RuntimeError("許可のページを取得できませんでした")
+    except urllib.error.HTTPError as e:
+        auth_url = e.headers.get("Location")
+    if not auth_url:
+        oauth_cancel()
+        raise RuntimeError("許可のページを取得できませんでした")
+    s["auth_url"] = auth_url
+    return {"auth_url": auth_url}
+
+
+def oauth_cancel():
+    s = OAUTH.pop("cur", None)
+    if s and s["proc"].poll() is None:
+        s["proc"].kill()
+
+
+def _parse_token(text):
+    """rclone authorize の出力からトークン(JSON 文字列)を取り出す。"""
+    m = re.search(r"--->\s*(.+?)\s*<---", text, re.S)
+    if not m:
+        return None
+    blob = m.group(1).strip()
+    if blob.startswith("{"):
+        return blob
+    try:   # 新しい rclone は {"token": "..."} を base64 にしたものを出す
+        data = json.loads(base64.b64decode(blob + "=" * (-len(blob) % 4)))
+        tok = data.get("token")
+        return tok if isinstance(tok, str) else json.dumps(tok)
+    except (ValueError, json.JSONDecodeError):
+        return None
+
+
+def oauth_finish(pasted):
+    """許可後にブラウザが開けなかったアドレス(http://127.0.0.1:53682/?code=…)を Pi の rclone に渡す。"""
+    s = OAUTH.get("cur")
+    if not s:
+        raise RuntimeError("先に「許可を始める」を押してください")
+    u = urllib.parse.urlparse(pasted.strip())
+    q = urllib.parse.parse_qs(u.query)
+    if "code" not in q:
+        raise RuntimeError("貼り付けたアドレスに許可のコード(code=)がありません。許可した後のアドレスを丸ごと貼り付けてください")
+    local = f"http://127.0.0.1:53682{u.path or '/'}?{u.query}"
+    try:
+        urllib.request.urlopen(local, timeout=30).read()
+    except urllib.error.HTTPError:
+        pass
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"許可の受け取りに失敗しました({e.reason})。もう一度「許可を始める」からやり直してください")
+    for _ in range(300):
+        if s["proc"].poll() is not None:
+            break
+        time.sleep(0.1)
+    text = "\n".join(s["lines"])
+    token = _parse_token(text)
+    OAUTH.pop("cur", None)
+    if not token:
+        raise RuntimeError("トークンを受け取れませんでした: " + " / ".join(s["lines"][-3:]))
+    return token, q
+
+
+# ------------------------------------------------------------------ Filen(メール・パスワードから API キーを取得)
+FILEN_GATEWAY = "https://gateway.filen.io"
+
+
+def _filen_post(path, body, api_key=None):
+    h = {"Content-Type": "application/json"}
+    if api_key:
+        h["Authorization"] = "Bearer " + api_key
+    req = urllib.request.Request(FILEN_GATEWAY + path, data=json.dumps(body).encode(), headers=h, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            return json.loads(e.read())
+        except json.JSONDecodeError:
+            return {"status": False, "message": f"HTTP {e.code}"}
+
+
+def filen_api_key(email, password, twofa=""):
+    info = _filen_post("/v3/auth/info", {"email": email})
+    if not info.get("status"):
+        raise RuntimeError("Filen: " + str(info.get("message") or "アカウント情報を取得できません"))
+    ver = int(info["data"].get("authVersion", 2))
+    salt = info["data"].get("salt", "")
+    if ver == 2:
+        derived = hashlib.pbkdf2_hmac("sha512", password.encode(), salt.encode(), 200000, 64).hex()
+    elif ver == 3:
+        try:
+            from argon2.low_level import Type, hash_secret_raw
+        except ImportError as e:
+            raise RuntimeError("Filen の新しい認証方式に必要な部品がありません。「キットの更新」で入れ直してください") from e
+        derived = hash_secret_raw(password.encode(), bytes.fromhex(salt), time_cost=3, memory_cost=65536,
+                                  parallelism=4, hash_len=64, type=Type.ID, version=19).hex()
+    else:
+        raise RuntimeError(f"Filen の認証方式 {ver} には対応していません。API キーを直接入れてください")
+    login_pw = hashlib.sha512(derived[len(derived) // 2:].encode()).hexdigest()
+    r = _filen_post("/v3/login", {"email": email, "password": login_pw,
+                                  "twoFactorCode": twofa.strip() or "XXXXXX", "authVersion": ver})
+    if not r.get("status") or not r.get("data", {}).get("apiKey"):
+        msg = str(r.get("message") or r.get("code") or "ログインできません")
+        if "2fa" in msg.lower() or "two" in msg.lower():
+            msg += "(2段階認証のコードを入れてください)"
+        raise RuntimeError("Filen: " + msg)
+    return r["data"]["apiKey"]
+
+
+# ------------------------------------------------------------------ 登録・変更・削除
+def _ensure_unit():
+    path = "/etc/systemd/system/mfs-cloud@.service"
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == UNIT_TEXT:
+                return
+    except FileNotFoundError:
+        pass
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(UNIT_TEXT)
+    subprocess.run(["systemctl", "daemon-reload"], capture_output=True)
+
+
+def _write_env(e):
+    os.makedirs(CONF_DIR, exist_ok=True)
+    with open(os.path.join(CONF_DIR, f"cloud-{e['name']}.env"), "w", encoding="utf-8") as f:
+        f.write(f"MFS_MOUNT={mount_path(e)}\n")
+        f.write(f"MFS_RO={'--read-only' if e.get('readonly') else ''}\n")
+        f.write(f"MFS_CACHE={int(e.get('cache_gb') or 10)}\n")
+
+
+def _test(job, name):
+    rc, out = run([rclone_bin(), "lsd", f"mfs-{name}:", "--config", RCLONE_CONF, "--max-depth", "1",
+                   "--contimeout", "20s", "--timeout", "60s", "--low-level-retries", "2"], job, check=False)
+    if rc != 0:
+        low = out.lower()
+        if "401" in out or "unauthorized" in low or "invalid_grant" in low or "login" in low and "fail" in low:
+            raise RuntimeError("認証に失敗しました。ID・パスワード(アプリパスワード)を確認してください")
+        if "no such host" in low or "lookup" in low:
+            raise RuntimeError("接続先が見つかりません。アドレスを確認してください")
+        raise RuntimeError("接続できませんでした。上の記録を確認してください")
+
+
+def _recreate_viewers(job):
+    """Jellyfin / Nextcloud が新しいマウントを見られるよう、動いていれば作り直す(設定やデータは変わらない)。"""
+    import modules
+    cfg = load_config()
+    for mid in ("media", "cloud"):
+        if cfg["modules"].get(mid, {}).get("enabled") and os.path.exists(modules.env_path(mid)):
+            modules.compose(job, mid, "up", "-d")
+
+
+def _start(job, e):
+    _ensure_unit()
+    _write_env(e)
+    os.makedirs(mount_path(e), exist_ok=True)
+    os.makedirs(os.path.join(CACHE_DIR, e["name"]), exist_ok=True)
+    unit = f"mfs-cloud@{e['name']}"
+    run(["systemctl", "enable", unit], job, check=False)
+    run(["systemctl", "restart", unit], job)
+    for _ in range(20):
+        if mounted(e):
+            break
+        time.sleep(1)
+    if not mounted(e):
+        run(["journalctl", "-u", unit, "-n", "15", "--no-pager"], job, check=False)
+        raise RuntimeError("つなげませんでした。上の記録を確認してください")
+
+
+def add(job, data):
+    provider = data.get("provider", "")
+    if provider in UNSUPPORTED:
+        raise RuntimeError(f"{UNSUPPORTED[provider]} は rclone が対応していないため、つなげません")
+    p = PROVIDERS.get(provider)
+    if not p:
+        raise RuntimeError("サービスを選んでください")
+    if rclone_version() < (1, 73):
+        raise RuntimeError("rclone が古いため使えません。「設定 → キットの更新」で最新版に更新してください")
+    name = (data.get("name") or "").strip().lower()
+    if not NAME_RE.match(name):
+        raise RuntimeError("名前は半角の英小文字・数字・ハイフンで付けてください(例: gdrive-family)")
+    cfg = load_config()
+    lst = entries(cfg)
+    old = next((x for x in lst if x["name"] == name), None)
+    if old and old["provider"] != provider:
+        raise RuntimeError("その名前は別のサービスで使っています。別の名前にしてください")
+    prev = get_section(name)
+    values = {"type": p["type"], **p.get("opts", {})}
+    summary = ""
+
+    if p["auth"] == "oauth":
+        if data.get("oauth_url"):
+            job.write("許可の結果を受け取っています")
+            token, q = oauth_finish(data["oauth_url"])
+            values["token"] = token
+        elif prev.get("token"):
+            values["token"] = prev["token"]
+        else:
+            raise RuntimeError("先に「許可を始める」でサービスの許可を済ませてください")
+        if provider == "onedrive":
+            tok = json.loads(values["token"])
+            req = urllib.request.Request("https://graph.microsoft.com/v1.0/me/drive",
+                                         headers={"Authorization": "Bearer " + tok["access_token"]})
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    d = json.loads(r.read())
+                values["drive_id"], values["drive_type"] = d["id"], d.get("driveType", "personal")
+                summary = d.get("owner", {}).get("user", {}).get("displayName", "")
+            except Exception:  # noqa: BLE001
+                if prev.get("drive_id"):
+                    values["drive_id"], values["drive_type"] = prev["drive_id"], prev.get("drive_type", "personal")
+                else:
+                    raise RuntimeError("OneDrive のドライブ情報を取得できませんでした。もう一度許可からやり直してください")
+        if provider == "pcloud":
+            host = None
+            if data.get("oauth_url"):
+                host = (urllib.parse.parse_qs(urllib.parse.urlparse(data["oauth_url"]).query).get("hostname") or [None])[0]
+            values["hostname"] = host or ("eapi.pcloud.com" if data.get("region") == "eu" else
+                                          prev.get("hostname") or "api.pcloud.com")
+    elif p["auth"] == "filen":
+        email = (data.get("user") or "").strip()
+        if not email:
+            raise RuntimeError("メールアドレスを入れてください")
+        pw = data.get("password") or ""
+        api_key = (data.get("api_key") or "").strip()
+        if not pw and not prev:
+            raise RuntimeError("パスワードを入れてください")
+        values["email"] = email
+        values["password"] = obscure(pw) if pw else prev.get("password")
+        if api_key:
+            values["api_key"] = obscure(api_key)
+        elif pw:
+            job.write("Filen にログインして API キーを取得しています")
+            values["api_key"] = obscure(filen_api_key(email, pw, data.get("twofa") or ""))
+        else:
+            values["api_key"] = prev.get("api_key")
+        summary = email
+    else:   # ID とパスワード
+        fmap = p.get("map", {})
+        for field, key in fmap.items():
+            v = (data.get(field) or "").strip() if field != "password" else (data.get(field) or "")
+            if field == "url" and v:
+                if not v.startswith(("https://", "http://")):
+                    raise RuntimeError("接続先は https:// から始まるアドレスを入れてください")
+                if not v.endswith("/"):
+                    v += "/"
+            if key in SECRET_KEYS:
+                v = obscure(v) if v else prev.get(key)
+            if not v and key in ("url", "user", "pass"):
+                raise RuntimeError("接続先・ユーザー・パスワードを入れてください")
+            if v:
+                values[key] = v
+        summary = data.get("user") or prev.get("user", "")
+
+    e = {"name": name, "provider": provider,
+         "readonly": bool(data.get("readonly", False)),
+         "cache_gb": max(1, min(500, int(data.get("cache_gb") or 10))),
+         "summary": summary or (old or {}).get("summary", "")}
+    if old and old.get("mount"):
+        e["mount"] = old["mount"]
+    set_section(name, values)
+    job.write(f"接続テスト: {p['label']}")
+    try:
+        _test(job, name)
+    except RuntimeError:
+        if prev:
+            set_section(name, prev)   # 失敗したら元の設定に戻す
+        else:
+            drop_section(name)
+        raise
+    lst[:] = [x for x in lst if x["name"] != name] + [e]
+    save_config(cfg)
+    _start(job, e)
+    job.write(f"つなぎました: {mount_path(e)}({'読み取り専用' if e['readonly'] else '読み書き可能'})")
+    _recreate_viewers(job)
+    job.write(f"Jellyfin では {jellyfin_path(e)} を、Nextcloud の外部ストレージでは {mount_path(e)} を指定します")
+
+
+def set_mode(job, name, readonly):
+    cfg = load_config()
+    e = next((x for x in entries(cfg) if x["name"] == name), None)
+    if not e:
+        raise RuntimeError("見つかりません")
+    e["readonly"] = bool(readonly)
+    save_config(cfg)
+    job.write("書き込み待ちのファイルを送ってから切り替えます")
+    _start(job, e)
+    job.write("読み取り専用にしました" if readonly else "読み書き可能にしました")
+
+
+def remove(job, name):
+    cfg = load_config()
+    lst = entries(cfg)
+    e = next((x for x in lst if x["name"] == name), None)
+    unit = f"mfs-cloud@{name}"
+    run(["systemctl", "disable", "--now", unit], job, check=False)
+    drop_section(name)
+    lst[:] = [x for x in lst if x["name"] != name]
+    save_config(cfg)
+    try:
+        os.remove(os.path.join(CONF_DIR, f"cloud-{name}.env"))
+    except FileNotFoundError:
+        pass
+    run(["rm", "-rf", os.path.join(CACHE_DIR, name)], job, check=False)
+    if e:
+        try:
+            os.rmdir(mount_path(e))
+        except OSError:
+            pass
+    job.write("外しました(クラウド上のファイルはそのままです)")
+
+
+# ------------------------------------------------------------------ v0.2.11(外部 WebDAV)からの移行
+def migrate():
+    cfg = load_config()
+    old = cfg.get("webdav")
+    if not old:
+        return
+    lst = entries(cfg)
+    for w in old:
+        if any(x["name"] == w["name"] for x in lst):
+            continue
+        lst.append({"name": w["name"], "provider": "infinicloud" if "teracloud" in w.get("url", "")
+                    or "infini-cloud" in w.get("url", "") else "webdav",
+                    "readonly": w.get("readonly", True), "cache_gb": w.get("cache_gb", 10),
+                    "mount": f"/srv/mfs-webdav/{w['name']}", "summary": w.get("user", "")})
+        subprocess.run(["systemctl", "disable", "--now", f"mfs-webdav@{w['name']}"], capture_output=True)
+        e = lst[-1]
+        _ensure_unit()
+        _write_env(e)
+        subprocess.run(["systemctl", "enable", "--now", f"mfs-cloud@{w['name']}"], capture_output=True)
+    cfg.pop("webdav", None)
+    save_config(cfg)

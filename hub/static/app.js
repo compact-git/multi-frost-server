@@ -59,7 +59,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
   if (b.dataset.tab === "radio") loadRadio(); else clearInterval(piTimer);
-  if (b.dataset.tab === "storage") { loadStorage(); loadWebdav(); davHint(); }
+  if (b.dataset.tab === "storage") { loadStorage(); loadCloud(); }
   if (b.dataset.tab === "settings") { loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initConsole(); } }
 });
 
@@ -344,35 +344,77 @@ async function loadDrive() {
 function pollDrive() { let n = 0; const iv = setInterval(async () => {
   const d = await api("/api/drive"); if (!d.pending || ++n > 360) { clearInterval(iv); loadDrive(); } }, 5000); }
 
-// ------------------------------------------------------------ 外部 WebDAV
-async function loadWebdav() {
-  const d = await api("/api/webdav");
-  $("#dav-list").innerHTML = d.entries.length ? d.entries.map(e => `
-    <div class="item"><div class="t"><b>${esc(e.name)} <span class="chip ${e.mounted ? "ok" : "ng"}">${t(e.mounted ? "dav_mounted" : "dav_unmounted")}</span></b>
-      <span>${esc(e.url)} · ${esc(e.user)}${e.readonly ? " · RO" : ""}</span>
-      <span>${t("dav_jf")} <code>${esc(e.path)}</code></span></div>
-      <button data-edit="${esc(e.name)}">${t("dav_edit")}</button>
-      <button data-rm="${esc(e.name)}" class="danger">${t("dav_remove")}</button></div>`).join("")
-    : `<p class="muted">${t("dav_none")}</p>`;
-  $("#dav-list").querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
-    if (!confirm(t("dav_confirm_rm"))) return;
-    const r = await api("/api/webdav", {method: "DELETE", body: {name: b.dataset.rm}}); showJob(r.job, loadWebdav);
+// ------------------------------------------------------------ クラウドストレージ
+let CL = null;
+const CL_FIELD = {
+  url: () => `<label><span>${t("cl_url")}</span><input data-f="url" autocapitalize="off" placeholder="https://"></label>`,
+  user: (p) => `<label><span>${t(["mega", "filen"].includes(p) ? "cl_email" : "cl_user")}</span><input data-f="user" autocapitalize="off" autocomplete="off"></label>`,
+  password: () => `<label><span>${t("cl_pw")}</span><input data-f="password" type="password" autocomplete="new-password"></label>`,
+  twofa: () => `<label><span>${t("cl_twofa")}</span><input data-f="twofa" inputmode="numeric" autocomplete="one-time-code"></label>`,
+  api_key: () => `<details><summary class="muted">${t("cl_apikey")}</summary><input data-f="api_key" type="password" autocomplete="off"></details>`,
+  region: () => `<label><span>${t("cl_region")}</span><select data-f="region"><option value="us">${t("cl_region_us")}</option><option value="eu">${t("cl_region_eu")}</option></select></label>`,
+};
+async function loadCloud() {
+  CL = await api("/api/cloud");
+  $("#cl-warn").textContent = CL.rclone ? "" : t("cl_old_rclone");
+  $("#cl-warn").classList.toggle("hidden", CL.rclone);
+  const sel = $("#cl-provider"), cur = sel.value;
+  sel.innerHTML = CL.providers.map(p => `<option value="${p.id}">${esc(p.label)}</option>`).join("") +
+    CL.unsupported.map(p => `<option value="${p.id}" disabled>${esc(p.label)} ${t("cl_unsupported")}</option>`).join("");
+  if (cur && CL.providers.some(p => p.id === cur)) sel.value = cur;
+  clFields();
+  $("#cl-list").innerHTML = CL.entries.length ? CL.entries.map(e => `
+    <div class="item"><div class="t"><b>${esc(e.name)} <span class="muted">${esc(e.label)}${e.summary ? " · " + esc(e.summary) : ""}</span>
+        <span class="chip ${e.mounted ? "ok" : "ng"}">${t(e.mounted ? "cl_mounted" : "cl_unmounted")}</span></b>
+      <span>${t("cl_jf")} <code>${esc(e.jellyfin)}</code></span></div>
+      <label class="row" style="flex:none;margin:0"><label class="switch"><input type="checkbox" data-rw="${esc(e.name)}" ${e.readonly ? "" : "checked"}><span></span></label>
+        <span class="muted">${t(e.readonly ? "cl_ro_short" : "cl_rw")}</span></label>
+      <button data-edit="${esc(e.name)}">${t("cl_edit")}</button>
+      <button data-rm="${esc(e.name)}" class="danger">${t("cl_remove")}</button></div>`).join("")
+    : `<p class="muted">${t("cl_none")}</p>`;
+  $("#cl-list").querySelectorAll("[data-rw]").forEach(c => c.onchange = async () => {
+    if (c.checked && !confirm(t("cl_confirm_rw"))) { c.checked = false; return; }
+    const r = await post("/api/cloud/mode", {name: c.dataset.rw, readonly: !c.checked}); showJob(r.job, loadCloud);
   });
-  $("#dav-list").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => {
-    const e = d.entries.find(x => x.name === b.dataset.edit);
-    $("#dav-name").value = e.name; $("#dav-url").value = e.url; $("#dav-user").value = e.user;
-    $("#dav-pw").value = ""; $("#dav-cache").value = e.cache_gb; $("#dav-ro").checked = e.readonly;
-    $("#dav-form").open = true;
+  $("#cl-list").querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+    if (!confirm(t("cl_confirm_rm"))) return;
+    const r = await api("/api/cloud", {method: "DELETE", body: {name: b.dataset.rm}}); showJob(r.job, loadCloud);
+  });
+  $("#cl-list").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => {
+    const e = CL.entries.find(x => x.name === b.dataset.edit);
+    $("#cl-provider").value = e.provider; clFields();
+    $("#cl-name").value = e.name; $("#cl-cache").value = e.cache_gb; $("#cl-ro").checked = e.readonly;
+    $("#cl-form").open = true; $("#cl-hint").textContent += " " + t("cl_keep_pw");
   });
 }
-function davHint() { $("#dav-hint").textContent = t($("#dav-preset").value === "infini" ? "dav_hint_infini" : "dav_hint_other"); }
-$("#dav-preset").onchange = davHint;
-$("#dav-save").onclick = async () => {
+function clFields() {
+  const id = $("#cl-provider").value, p = CL.providers.find(x => x.id === id);
+  if (!p) return;
+  const oauth = p.auth === "oauth";
+  $("#cl-fields").innerHTML = p.fields.map(f => CL_FIELD[f](id)).join("");
+  $("#cl-oauth").classList.toggle("hidden", !oauth);
+  $("#cl-oauth-link").innerHTML = ""; $("#cl-oauth-url").value = "";
+  $("#cl-name").placeholder = id + "-1";
+  $("#cl-hint").textContent = t(oauth ? "cl_hint_oauth" : "cl_hint_" + id);
+  if (CL.unsupported.length) $("#cl-hint").textContent += " " + t("cl_unsupported_msg");
+}
+$("#cl-provider").onchange = clFields;
+$("#cl-oauth-start").onclick = async () => {
+  $("#cl-oauth-link").textContent = "…";
   try {
-    const r = await post("/api/webdav", {name: $("#dav-name").value, url: $("#dav-url").value, user: $("#dav-user").value,
-      password: $("#dav-pw").value, cache_gb: +$("#dav-cache").value, readonly: $("#dav-ro").checked});
-    $("#dav-pw").value = "";
-    showJob(r.job, loadWebdav);
+    const r = await post("/api/cloud/oauth/start", {provider: $("#cl-provider").value});
+    $("#cl-oauth-link").innerHTML = `<a href="${esc(r.auth_url)}" target="_blank" rel="noopener">${t("cl_oauth_open")}</a>`;
+  } catch (e) { $("#cl-oauth-link").textContent = ""; toast(e.message); }
+};
+$("#cl-save").onclick = async () => {
+  const body = {provider: $("#cl-provider").value, name: $("#cl-name").value, cache_gb: +$("#cl-cache").value,
+                readonly: $("#cl-ro").checked, oauth_url: $("#cl-oauth-url").value};
+  $("#cl-fields").querySelectorAll("[data-f]").forEach(i => body[i.dataset.f] = i.value);
+  try {
+    const r = await post("/api/cloud", body);
+    $("#cl-fields").querySelectorAll("input[type=password]").forEach(i => i.value = "");
+    $("#cl-oauth-url").value = ""; $("#cl-oauth-link").innerHTML = "";
+    showJob(r.job, loadCloud);
   } catch (e) { toast(e.message); }
 };
 

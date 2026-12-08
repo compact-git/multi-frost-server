@@ -3,7 +3,7 @@
 # 実機検証が済んだ版をここに固定し、同じ版を mirror ワークフローで GHCR / Releases に保全する。
 # 「要確認」のついた行は、Pi 5 実機で動作を確認したら確定させる。
 
-KIT_VERSION=0.2.11
+KIT_VERSION=0.3.0
 KIT_REPO=compact-git/multi-frost-server
 
 # ---- 地デジ ----
@@ -21,6 +21,10 @@ REDIS_IMAGE=redis:7-alpine
 
 # ---- メディアサーバー ----
 JELLYFIN_IMAGE=jellyfin/jellyfin:latest
+
+# ---- クラウドストレージ(rclone 公式版。Debian 版は古く Filen などに未対応) ----
+RCLONE_VERSION=1.76.0
+RCLONE_SHA256_ARM64=ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78
 
 # ---- 外部公開 ----
 CLOUDFLARED_IMAGE=cloudflare/cloudflared:latest

@@ -7,6 +7,7 @@ git  mirakurun            https://github.com/Chinachu/Mirakurun.git
 git  epgstation           https://github.com/l3tnun/EPGStation.git
 git  dvbconf-for-isdb     https://github.com/Chinachu/dvbconf-for-isdb.git
 git  omv-installscript    https://github.com/OpenMediaVault-Plugin-Developers/installScript.git
+url  rclone-v1.76.0-linux-arm64.zip https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-linux-arm64.zip
 url  omv-install          https://github.com/OpenMediaVault-Plugin-Developers/installScript/raw/master/install
 sensitive npm arib-b25-stream-test arib-b25-stream-test
 sensitive url PX-S1UD_driver_Ver.1.0.1.zip http://plex-net.co.jp/plex/px-s1ud/PX-S1UD_driver_Ver.1.0.1.zip

@@ -23,7 +23,7 @@ import gdrive  # noqa: E402
 import modules  # noqa: E402
 import console  # noqa: E402
 import radio  # noqa: E402
-import webdav  # noqa: E402
+import cloud  # noqa: E402
 import wifi  # noqa: E402
 from core import JOBS, SESSIONS, load_config, module_cfg, save_config, start_job  # noqa: E402
 
@@ -205,8 +205,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(wifi.status())
         if p == "/api/dns":
             return self.send_json(wifi.dns_status())
-        if p == "/api/webdav":
-            return self.send_json(webdav.status())
+        if p == "/api/cloud":
+            return self.send_json(cloud.status())
         if p == "/api/system/latest":
             try:
                 latest = core.latest_tag()
@@ -347,11 +347,20 @@ class Handler(BaseHTTPRequestHandler):
             blob = self.body_raw(4 * 1024 * 1024)
             job = start_job("tv:firmware", modules.install_firmware_bytes, blob)
             return self.send_json({"job": job.id})
-        if p == "/api/webdav":
+        if p == "/api/cloud":
             d = self.body_json()
             if method == "DELETE":
-                return self.send_json({"job": start_job("webdav:remove", webdav.remove, d.get("name", "")).id})
-            return self.send_json({"job": start_job("webdav:add", webdav.add, d).id})
+                return self.send_json({"job": start_job("cloud:remove", cloud.remove, d.get("name", "")).id})
+            return self.send_json({"job": start_job("cloud:add", cloud.add, d).id})
+        if p == "/api/cloud/oauth/start":
+            return self.send_json(cloud.oauth_start(self.body_json().get("provider", "")))
+        if p == "/api/cloud/oauth/cancel":
+            cloud.oauth_cancel()
+            return self.send_json({"ok": True})
+        if p == "/api/cloud/mode":
+            d = self.body_json()
+            return self.send_json({"job": start_job("cloud:mode", cloud.set_mode, d.get("name", ""),
+                                                    bool(d.get("readonly"))).id})
         if p == "/api/nas/fix":
             return self.send_json({"job": start_job("nas:port-fix", lambda job: modules.omv_set_port(job, 8080)).id})
         if p == "/api/tv/firmware/fetch":
@@ -485,6 +494,7 @@ ALT_PORT = int(os.environ.get("MFS_ALT_PORT", "8090"))
 
 def main():
     core.ensure_ssh_group()
+    threading.Thread(target=cloud.migrate, daemon=True).start()   # v0.2.11 の外部 WebDAV から移行
     radio.start()
     ddns.start()
     modules.PORT80["release"] = release_main

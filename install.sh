@@ -3,7 +3,7 @@
 #  - Raspberry Pi OS Lite 64bit(Debian 13 trixie)を想定。Pi 5 推奨、Pi 4 対応。
 #  - 通常は cloud-init(初回起動時)から自動で実行される。利用者がターミナルを開く必要はない。
 #  - 使い方: bash install.sh            … このファイルと同じ場所にあるキットを導入
-#            bash install.sh --tag v0.2.11 … GitHub からキットを取得して導入
+#            bash install.sh --tag v0.3.0 … GitHub からキットを取得して導入
 set -euo pipefail
 
 REPO="compact-git/multi-frost-server"
@@ -48,7 +48,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
   python3 ffmpeg curl wget git unzip usbutils lsof gnupg \
-  avahi-daemon ca-certificates ntfs-3g exfatprogs rsync alsa-utils rclone fuse3
+  avahi-daemon ca-certificates ntfs-3g exfatprogs rsync alsa-utils fuse3 python3-argon2
 
 # ---- Docker(arm64 は Docker 公式リポジトリの版を使う。取得できなければ Debian 版)
 install_docker() {
@@ -89,6 +89,26 @@ mkdir -p /etc/NetworkManager/conf.d /etc/multi-frost-server
 printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/mfs-wifi-powersave.conf
 [ -f /etc/multi-frost-server/wifi-guard.conf ] || printf 'ENABLED=1\nINTERVAL=30\n' > /etc/multi-frost-server/wifi-guard.conf
 apt-get install -y --no-install-recommends iw
+
+# ---- rclone(公式版を版・チェックサム固定で入れる。取れなければミラー)
+install_rclone() {
+  local ver sha url tmp
+  ver=$(grep -E '^RCLONE_VERSION=' "$SRC/versions.lock" | cut -d= -f2)
+  sha=$(grep -E '^RCLONE_SHA256_ARM64=' "$SRC/versions.lock" | cut -d= -f2)
+  if /usr/local/bin/rclone version 2>/dev/null | grep -q "v$ver\b"; then echo "rclone v$ver は導入済みです"; return 0; fi
+  tmp=$(mktemp -d)
+  for url in "https://github.com/rclone/rclone/releases/download/v$ver/rclone-v$ver-linux-arm64.zip" \
+             "https://downloads.rclone.org/v$ver/rclone-v$ver-linux-arm64.zip" \
+             "https://github.com/${REPO}/releases/download/mirror-latest/rclone-v$ver-linux-arm64.zip"; do
+    if curl -fsSL "$url" -o "$tmp/r.zip" && echo "$sha  $tmp/r.zip" | sha256sum -c - >/dev/null 2>&1; then
+      unzip -oq "$tmp/r.zip" -d "$tmp" && install -m 755 "$tmp/rclone-v$ver-linux-arm64/rclone" /usr/local/bin/rclone
+      rm -rf "$tmp"; echo "rclone v$ver を入れました"; return 0
+    fi
+  done
+  rm -rf "$tmp"; echo "注意: rclone を取得できませんでした(クラウドストレージは使えません)"
+}
+install_rclone
+grep -q '^user_allow_other' /etc/fuse.conf 2>/dev/null || echo user_allow_other >> /etc/fuse.conf
 
 # ---- 配置
 mkdir -p "$KIT" "$STATE" /srv/multi-frost-server

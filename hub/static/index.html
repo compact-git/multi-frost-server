@@ -91,20 +91,22 @@
         <div class="row"><input id="root-path"><button id="root-save" data-i="save"></button></div>
       </div>
       <div class="panel">
-        <h3 data-i="dav_title"></h3>
-        <p class="muted" data-i="dav_desc"></p>
-        <div id="dav-list" class="list"></div>
-        <details id="dav-form" style="margin-top:10px"><summary data-i="dav_add"></summary>
-          <label><span data-i="dav_preset"></span>
-            <select id="dav-preset"><option value="infini">InfiniCLOUD</option><option value="other" data-i="dav_other"></option></select></label>
-          <p class="muted" id="dav-hint"></p>
-          <label><span data-i="dav_name"></span><input id="dav-name" placeholder="infinicloud" autocapitalize="off"></label>
-          <label><span data-i="dav_url"></span><input id="dav-url" placeholder="https://xxxx.teracloud.jp/dav/" autocapitalize="off"></label>
-          <label><span data-i="dav_user"></span><input id="dav-user" autocapitalize="off" autocomplete="off"></label>
-          <label><span data-i="dav_pw"></span><input id="dav-pw" type="password" autocomplete="new-password"></label>
-          <label><span data-i="dav_cache"></span><input id="dav-cache" type="number" min="1" max="500" value="10"></label>
-          <label class="row" style="margin:6px 0"><input type="checkbox" id="dav-ro" checked style="width:auto;flex:none;min-width:0"> <span data-i="dav_ro"></span></label>
-          <button id="dav-save" data-i="dav_connect"></button>
+        <h3 data-i="cl_title"></h3>
+        <p class="muted" data-i="cl_desc"></p>
+        <p class="err hidden" id="cl-warn"></p>
+        <div id="cl-list" class="list"></div>
+        <details id="cl-form" style="margin-top:10px"><summary data-i="cl_add"></summary>
+          <label><span data-i="cl_service"></span><select id="cl-provider"></select></label>
+          <p class="muted" id="cl-hint"></p>
+          <label><span data-i="cl_name"></span><input id="cl-name" autocapitalize="off" placeholder="gdrive-main"></label>
+          <div id="cl-fields"></div>
+          <div id="cl-oauth" class="hidden">
+            <div class="row"><button id="cl-oauth-start" data-i="cl_oauth_start"></button><span id="cl-oauth-link"></span></div>
+            <label><span data-i="cl_oauth_paste"></span><input id="cl-oauth-url" autocapitalize="off" autocomplete="off" placeholder="http://127.0.0.1:53682/?state=…&code=…"></label>
+          </div>
+          <label><span data-i="cl_cache"></span><input id="cl-cache" type="number" min="1" max="500" value="10"></label>
+          <label class="row" style="margin:6px 0"><input type="checkbox" id="cl-ro" style="width:auto;flex:none;min-width:0"> <span data-i="cl_ro"></span></label>
+          <button id="cl-save" data-i="cl_connect"></button>
         </details>
       </div>
       <div class="panel">
