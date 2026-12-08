@@ -4,12 +4,13 @@
 - 統計・一時停止は Pi-hole の API(/api/auth で得たセッション)を使う
 """
 import json
+import os
 import subprocess
 import time
 import urllib.error
 import urllib.request
 
-from core import load_config, module_cfg, run, sh
+from core import STATE_DIR, load_config, module_cfg, run, sh
 
 CONTAINER = "mfs-pihole"
 API = "http://127.0.0.1:8053/api"
@@ -42,6 +43,52 @@ def port53_users():
         if "users:((" in line:
             users.add(line.split('users:(("', 1)[1].split('"', 1)[0])
     return sorted(users - {"pihole-FTL"})
+
+
+RESOLVED_CONF = "/etc/systemd/resolved.conf.d/multi-frost-server-pihole.conf"
+RESOLV_LINK_SAVE = os.path.join(STATE_DIR, "adblock", "resolv-conf-target")
+
+
+def free_port53(job=None):
+    """systemd-resolved が 53 番を使っている場合は、その受け口(127.0.0.53 の DNS スタブ)だけを止める。
+    名前解決そのものは続けて使えるよう、/etc/resolv.conf を実際の DNS サーバーの一覧へ向け直す。"""
+    if "systemd-resolve" not in " ".join(port53_users()):
+        return
+    if job:
+        job.write("systemd-resolved の DNS の受け口(53 番)を止めて、Pi-hole に譲ります")
+    os.makedirs(os.path.dirname(RESOLVED_CONF), exist_ok=True)
+    with open(RESOLVED_CONF, "w", encoding="utf-8") as f:
+        f.write("# Multi Frost Server: 広告ブロック(Pi-hole)が 53 番を使うため\n[Resolve]\nDNSStubListener=no\n")
+    rc = "/etc/resolv.conf"
+    if os.path.islink(rc) and "stub-resolv.conf" in os.readlink(rc):
+        os.makedirs(os.path.dirname(RESOLV_LINK_SAVE), exist_ok=True)
+        with open(RESOLV_LINK_SAVE, "w", encoding="utf-8") as f:
+            f.write(os.readlink(rc))
+        os.remove(rc)
+        os.symlink("/run/systemd/resolve/resolv.conf", rc)
+    subprocess.run(["systemctl", "restart", "systemd-resolved"], capture_output=True)
+    for _ in range(10):
+        if "systemd-resolve" not in " ".join(port53_users()):
+            break
+        time.sleep(1)
+
+
+def restore_port53():
+    """広告ブロックを OFF にしたら、systemd-resolved の受け口を元に戻す。"""
+    if not os.path.exists(RESOLVED_CONF):
+        return
+    os.remove(RESOLVED_CONF)
+    try:
+        with open(RESOLV_LINK_SAVE, encoding="utf-8") as f:
+            target = f.read().strip()
+        rc = "/etc/resolv.conf"
+        if os.path.islink(rc):
+            os.remove(rc)
+            os.symlink(target, rc)
+        os.remove(RESOLV_LINK_SAVE)
+    except OSError:
+        pass
+    subprocess.run(["systemctl", "restart", "systemd-resolved"], capture_output=True)
 
 
 # ------------------------------------------------------------------ リスト

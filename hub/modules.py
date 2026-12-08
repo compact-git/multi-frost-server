@@ -424,9 +424,11 @@ def enable(job, mid):
         import wifi
         if not s.get("password"):
             raise RuntimeError("先に Pi-hole の管理パスワードを設定してください")
+        adblock.free_port53(job)
         busy = adblock.port53_users()
         if busy:
-            raise RuntimeError("DNS の 53 番ポートを別のプログラムが使っています: " + ", ".join(busy))
+            raise RuntimeError("DNS の 53 番ポートを別のプログラムが使っています: " + ", ".join(busy)
+                               + "(「設定 → ターミナル」で sudo ss -lnup 'sport = :53' を実行すると詳しく確かめられます)")
         write_env(mid, {**common_env(cfg, mid), "PIHOLE_IMAGE": VERSIONS["PIHOLE_IMAGE"],
                         "PIHOLE_PASSWORD": "'" + s["password"].replace("'", "") + "'",
                         "PIHOLE_UPSTREAMS": "'" + adblock.upstreams(s) + "'"})
@@ -514,6 +516,9 @@ def disable(job, mid):
     kind = mdef(mid)["kind"]
     if kind == "compose" and os.path.exists(env_path(mid)):
         compose(job, mid, "down")
+        if mid == "adblock":
+            import adblock
+            adblock.restore_port53()
     elif mid == "nas" and omv_installed():
         for svc in OMV_SERVICES:
             run(["systemctl", "disable", "--now", svc], job, check=False)
