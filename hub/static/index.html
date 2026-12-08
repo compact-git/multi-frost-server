@@ -142,17 +142,21 @@
         <button id="pw-save" data-i="save"></button>
       </div>
       <div class="panel">
-        <h3 data-i="con_title"></h3>
-        <p class="muted" data-i="con_desc"></p>
-        <div class="row"><select id="con-hist"></select></div>
-        <textarea id="con-in" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-        <div class="row">
-          <input id="con-pw" type="password" autocomplete="current-password">
-          <label class="row" style="flex:none;margin:0"><input type="checkbox" id="con-stoperr" checked style="width:auto;flex:none;min-width:0"> <span data-i="con_stoperr"></span></label>
-          <button id="con-run" data-i="con_run"></button>
-          <button id="con-stop" class="danger" data-i="con_stop"></button>
+        <div class="row"><h3 data-i="term_title" style="flex:1"></h3><span id="term-state" class="chip"></span></div>
+        <p class="muted" data-i="term_desc"></p>
+        <div class="row" id="term-login">
+          <select id="term-user" style="flex:none;min-width:110px"></select>
+          <input id="term-pw" type="password" autocomplete="current-password">
+          <button id="term-go" data-i="term_connect"></button>
         </div>
-        <pre id="con-out" class="console"></pre>
+        <div id="term-wrap" class="term-wrap hidden">
+          <div class="row term-keys">
+            <button data-tk="esc">Esc</button><button data-tk="tab">Tab</button><button data-tk="cc">Ctrl+C</button><button data-tk="cd">Ctrl+D</button><button data-tk="cz">Ctrl+Z</button>
+            <button data-tk="up">↑</button><button data-tk="down">↓</button><button data-tk="left">←</button><button data-tk="right">→</button>
+            <span style="flex:1"></span><button id="term-full" data-i="term_full"></button><button id="term-disc" class="danger" data-i="term_disc"></button>
+          </div>
+          <div id="term"></div>
+        </div>
       </div>
       <div class="panel">
         <h3 data-i="upd_title"></h3>
@@ -177,6 +181,7 @@
 </div>
 <script src="/static/qrcode.js"></script>
 <script src="/static/i18n.js"></script>
+<script src="/static/howto.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

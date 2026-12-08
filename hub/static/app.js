@@ -60,7 +60,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
   if (b.dataset.tab === "radio") loadRadio(); else { clearInterval(piTimer); clearInterval(gameTimer); }
   if (b.dataset.tab === "storage") { loadStorageFeatures(); loadStorage(); loadCloud(); }
-  if (b.dataset.tab === "settings") { loadIp(); loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initConsole(); } }
+  if (b.dataset.tab === "settings") { loadIp(); loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initTerm(); } }
 });
 
 // ------------------------------------------------------------ ジョブ
@@ -117,7 +117,7 @@ function cardHtml(m) {
     <div class="head"><div class="ico">${ICONS[m.id]}</div>
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
       ${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label></div>
-    <div class="body">${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}</div>
+    <div class="body">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}</div>
     <div class="row">${open}</div></div>`;
 }
 
@@ -210,6 +210,7 @@ function cardBody(m) {
   return "";
 }
 
+const HOWTO_OPEN = new Set();
 function bindCard(m) {
   const card = $("#card-" + m.id);
   card.querySelector(".switch input").onchange = async e => {
@@ -223,6 +224,8 @@ function bindCard(m) {
     }
     catch (err) { e.target.checked = !on; toast(err.message); }
   };
+  const how = card.querySelector(".howto");   // 画面を描き直しても「使い方」を開いたままにする
+  if (how) { how.open = HOWTO_OPEN.has(m.id); how.ontoggle = () => how.open ? HOWTO_OPEN.add(m.id) : HOWTO_OPEN.delete(m.id); }
   const act = (name, fn) => { const b = card.querySelector(`[data-act="${name}"]`); if (b) b.onclick = fn; };
   act("save", async () => {
     const body = {};
@@ -305,7 +308,7 @@ function bindGame(card, m) {
     const id = sel.value;
     const files = id === "bios" ? (m.bios || []).map(n => ({name: n})) : (m.systems.find(s => s.id === id) || {files: []}).files;
     const s = m.systems.find(x => x.id === id);
-    card.querySelector("[data-gexts]").textContent = s ? `${t("gm_exts")}: ${s.exts}` : t("gm_bios_d");
+    card.querySelector("[data-gexts]").textContent = s ? `${t("gm_exts")}: ${s.exts} / ${t("gm_folder")}: game/roms/${s.id}` : t("gm_bios_d") + ` / ${t("gm_folder")}: game/bios`;
     list.innerHTML = files.length ? `<table>${files.map(f => `<tr><td>${esc(f.name)}</td><td>${f.size != null ? fmtBytes(f.size) : ""}</td>
       <td><button data-gdel="${esc(f.name)}">${t("gm_del")}</button></td></tr>`).join("")}</table>` : `<p class="muted">${t("gm_empty")}</p>`;
     list.querySelectorAll("[data-gdel]").forEach(b => b.onclick = async () => {
@@ -729,40 +732,65 @@ async function piPlay(kind, target) {
 }
 async function piStop() { await post("/api/radio/local", {action: "stop"}); refreshPi(); }
 
-// ------------------------------------------------------------ 保守用コマンド
-let conSince = 0, conTimer = null;
-function conHistory() { try { return JSON.parse(store.get("mfs_con_hist", "[]")); } catch (e) { return []; } }
-function conFillHistory() {
-  const h = conHistory();
-  $("#con-hist").innerHTML = `<option value="">${t("con_hist")}</option>` +
-    h.map((x, i) => `<option value="${i}">${esc(x.split("\n")[0].slice(0, 60))}${x.includes("\n") ? " …" : ""}</option>`).join("");
+// ------------------------------------------------------------ ターミナル(SSH の代わり)
+let TERM = null, FIT = null, TWS = null;
+function loadAsset(src) {
+  return new Promise((ok, ng) => {
+    if (document.querySelector(`[data-asset="${src}"]`)) return ok();
+    const el = src.endsWith(".css") ? Object.assign(document.createElement("link"), {rel: "stylesheet", href: src})
+                                    : Object.assign(document.createElement("script"), {src});
+    el.dataset.asset = src; el.onload = ok; el.onerror = ng; document.head.appendChild(el);
+  });
 }
-async function conPoll() {
-  const r = await api("/api/console?since=" + conSince);
-  const out = $("#con-out");
-  if (r.total < conSince) { out.textContent = ""; conSince = 0; }
-  if (r.lines.length) { out.textContent += (out.textContent ? "\n" : "") + r.lines.join("\n"); out.scrollTop = out.scrollHeight; }
-  conSince = r.total;
-  $("#con-run").disabled = r.state === "running";
-  if (r.state !== "running") { clearInterval(conTimer); conTimer = null; }
+const termSend = d => { if (TWS && TWS.readyState === 1) TWS.send(JSON.stringify({t: "in", d})); };
+function termState(on, msg) {
+  $("#term-state").className = "chip " + (on ? "ok" : "");
+  $("#term-state").textContent = msg || t(on ? "term_on" : "term_off");
+  $("#term-login").classList.toggle("hidden", on);
+  $("#term-disc").disabled = !on;
 }
-function initConsole() {
-  $("#con-pw").placeholder = t("con_pw");
-  $("#con-in").placeholder = "df -h\nsystemctl status docker --no-pager\ndocker ps";
-  conFillHistory();
-  $("#con-hist").onchange = () => { const h = conHistory()[+$("#con-hist").value]; if (h) $("#con-in").value = h; $("#con-hist").value = ""; };
-  $("#con-run").onclick = async () => {
-    const script = $("#con-in").value;
-    try {
-      await post("/api/console/run", {script, password: $("#con-pw").value, stop_on_error: $("#con-stoperr").checked});
-      const h = conHistory().filter(x => x !== script); h.unshift(script); store.set("mfs_con_hist", JSON.stringify(h.slice(0, 20))); conFillHistory();
-      $("#con-out").textContent = ""; conSince = 0;
-      clearInterval(conTimer); conTimer = setInterval(conPoll, 1000); conPoll();
-    } catch (e) { toast(e.message); }
+async function termConnect() {
+  try {
+    await loadAsset("/static/term/xterm.css"); await loadAsset("/static/term/xterm.js"); await loadAsset("/static/term/addon-fit.js");
+  } catch (e) { toast("xterm.js"); return; }
+  let tok;
+  try { tok = (await post("/api/term/open", {password: $("#term-pw").value, user: $("#term-user").value})).token; }
+  catch (e) { toast(e.message); return; }
+  $("#term-pw").value = "";
+  $("#term-wrap").classList.remove("hidden");
+  if (!TERM) {
+    TERM = new Terminal({fontSize: 14, cursorBlink: true, scrollback: 5000, convertEol: false,
+      fontFamily: '"Cascadia Mono","Noto Sans Mono CJK JP","BIZ UDGothic","MS Gothic",Menlo,Consolas,monospace',
+      theme: {background: "#0b1620", foreground: "#e8f2fa", cursor: "#7fd3ff"}});
+    FIT = new FitAddon.FitAddon(); TERM.loadAddon(FIT); TERM.open($("#term"));
+    TERM.onData(termSend);
+    TERM.onResize(({cols, rows}) => { if (TWS && TWS.readyState === 1) TWS.send(JSON.stringify({t: "resize", cols, rows})); });
+    new ResizeObserver(() => { try { FIT.fit(); } catch (e) { /* 非表示中 */ } }).observe($("#term"));
+  }
+  TERM.reset(); FIT.fit();
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/api/term/ws?token=${encodeURIComponent(tok)}&cols=${TERM.cols}&rows=${TERM.rows}`);
+  ws.binaryType = "arraybuffer"; TWS = ws;
+  ws.onopen = () => { termState(true); TERM.focus(); };
+  ws.onmessage = e => {
+    if (typeof e.data === "string") { try { if (JSON.parse(e.data).t === "exit") ws.close(); } catch (x) { /* 無視 */ } return; }
+    TERM.write(new Uint8Array(e.data));
   };
-  $("#con-stop").onclick = async () => { await post("/api/console/stop"); conPoll(); };
-  $("#con-in").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("#con-run").click(); };
-  conPoll();
+  ws.onclose = () => { if (TWS === ws) { TWS = null; termState(false, t("term_closed")); TERM.write("\r\n\x1b[33m[" + t("term_closed") + "]\x1b[0m\r\n"); } };
+}
+async function initTerm() {
+  $("#term-pw").placeholder = t("con_pw");
+  try {
+    const u = (await api("/api/term/users")).users;
+    $("#term-user").innerHTML = u.map(n => `<option>${esc(n)}</option>`).join("") || `<option value="">—</option>`;
+  } catch (e) { /* 無視 */ }
+  $("#term-go").onclick = termConnect;
+  $("#term-pw").onkeydown = e => { if (e.key === "Enter") termConnect(); };
+  $("#term-disc").onclick = () => { if (TWS) TWS.close(); };
+  $("#term-full").onclick = () => { const w = $("#term-wrap"); (document.fullscreenElement ? document.exitFullscreen() : w.requestFullscreen()).catch(() => {}); };
+  const KEYS = {esc: "\x1b", tab: "\t", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", left: "\x1b[D", cc: "\x03", cd: "\x04", cz: "\x1a"};
+  document.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { termSend(KEYS[b.dataset.tk]); TERM && TERM.focus(); });
+  termState(false);
 }
 
 // ------------------------------------------------------------ キットの更新

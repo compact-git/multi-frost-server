@@ -24,7 +24,7 @@ import modules  # noqa: E402
 import netcfg  # noqa: E402
 import game  # noqa: E402
 import nccloud  # noqa: E402
-import console  # noqa: E402
+import term  # noqa: E402
 import radio  # noqa: E402
 import storage  # noqa: E402
 import adblock  # noqa: E402
@@ -126,6 +126,29 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(chunk)
                 left -= len(chunk)
 
+    # ------------------------------------------------------------ ターミナル(WebSocket)
+    def term_ws(self, q):
+        # 合言葉(管理パスワード確認後に発行、1回限り・30秒)と、同じサイトからの接続かを確かめる
+        origin = urlparse(self.headers.get("Origin", "")).netloc
+        if not origin or origin != self.headers.get("Host", ""):
+            return self.err("bad origin", 403)
+        if self.headers.get("Upgrade", "").lower() != "websocket" or not self.headers.get("Sec-WebSocket-Key"):
+            return self.err("websocket only", 400)
+        user = term.take(q.get("token"))
+        if not user:
+            return self.err("もう一度、管理パスワードを入れて接続してください", 403)
+        self.send_response(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", term.WS.accept_key(self.headers["Sec-WebSocket-Key"]))
+        self.end_headers()
+        self.wfile.flush()
+        self.close_connection = True
+        try:
+            term.serve(term.WS(self.rfile, self.wfile), user, q.get("cols", 100), q.get("rows", 30))
+        except Exception:  # noqa: BLE001
+            pass
+
     # ------------------------------------------------------------ GET
     def do_GET(self):
         u = urlparse(self.path)
@@ -139,6 +162,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not f.startswith(STATIC) or not os.path.isfile(f):
                     return self.err("not found", 404)
                 return self.send_file(f)
+            if p == "/api/term/ws":
+                return self.term_ws(q)
             if p == "/api/me":
                 cfg = load_config()
                 return self.send_json({"setup": cfg["admin"] is None, "logged_in": self.authed(),
@@ -197,8 +222,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(radio.LOG[-100:])
         if p == "/api/radio/local":
             return self.send_json(radio.local_status())
-        if p == "/api/console":
-            return self.send_json(console.status(q.get("since", 0)))
+        if p == "/api/term/users":
+            return self.send_json({"users": term.users()})
         m = re.fullmatch(r"/api/radio/file/(.+)", p)
         if m:
             name = os.path.basename(unquote(m.group(1)))
@@ -437,17 +462,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(radio.local_status())
             return self.send_json(radio.local_play(d.get("kind", "live"), d.get("target", ""),
                                                    d.get("device"), d.get("volume", 80)))
-        # ---- 保守用コマンド窓(管理パスワードの再入力が必要)
-        if p == "/api/console/run":
+        # ---- ターミナル(開くたびに管理パスワードの再入力が必要)
+        if p == "/api/term/open":
             d = self.body_json()
             if not core.check_password(d.get("password", ""), load_config()["admin"]):
                 time.sleep(1)
                 return self.err("管理パスワードが違います", 403)
-            console.run(d.get("script", ""), bool(d.get("stop_on_error", True)))
-            return self.send_json(console.status())
-        if p == "/api/console/stop":
-            console.stop()
-            return self.send_json(console.status())
+            return self.send_json({"token": term.issue(d.get("user", ""))})
         # ---- Google ドライブ
         if p == "/api/drive/link":
             return self.send_json(gdrive.start_link())

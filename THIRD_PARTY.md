@@ -1,7 +1,7 @@
 # 外部ソフトウェア
 
 このキット(MIT、Copyright (c) compact)は、次のソフトウェアを**導入時に各配布元から取得**して使います。
-キット自体には同梱していません(管理画面の QR コード表示に使う qrcode-generator だけは `hub/static/qrcode.js` に同梱しています。MIT、Copyright (c) 2009 Kazuhiko Arase)。各ソフトウェアのライセンスはそれぞれの配布元に従います。
+キット自体には同梱していません(管理画面で使う次の2つだけは同梱しています:QR コード表示の qrcode-generator `hub/static/qrcode.js`(MIT、Copyright (c) 2009 Kazuhiko Arase)、ターミナル表示の xterm.js と addon-fit `hub/static/term/`(MIT、Copyright (c) The xterm.js authors ほか。`hub/static/term/LICENSE-xterm.txt`))。各ソフトウェアのライセンスはそれぞれの配布元に従います。
 
 | 機能 | ソフトウェア | ライセンス | 取得元 |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-# Multi Frost Server v0.7.0
+# Multi Frost Server v0.8.0
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -17,6 +17,8 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 | DDNS | MyDNS ほか | — |
 
 管理画面は `http://<Piの名前>.local/` で開きます。予備として 8090 番ポートでも開けます。
+
+各機能のカードには「📖 使い方」があり、開くとその機能のかんたんな設定方法(MyDNS.JP の登録、NAS の共有と他の端末からの開き方、メディアの追加、スマホの写真のバックアップ、ゲームの BIOS・ROM の入れ方など)が出ます。
 
 各機能のカードの右上には、動かし方の印が出ます。
 
@@ -76,14 +78,14 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 ルーターの DNS が不調(`server misbehaving` など)で取得に失敗するときは、「予備の DNS を使う」を ON にします。使用中の接続に 1.1.1.1 / 8.8.8.8 を足し、ルーターの DNS もそのまま使います。この設定は再起動後も残ります。
 機能を ON にしたときに名前解決で失敗した場合は、画面にこの操作の案内が出ます。
 
-### 保守用コマンド(SSH を使わずに保守する)
+### ターミナル(SSH を使わずに保守する)
 
-「設定 → 保守用コマンド」に複数行のコマンドを書くと、1行ずつ順に root 権限で実行し、結果を下の窓に表示します。
+「設定 → ターミナル」で、ユーザーを選び、管理パスワードを入れて「接続」すると、Pi に一般ユーザーでログインした画面(SSH と同じ画面)がブラウザに出ます。
 
-- `cd` や変数は次の行へ引き継がれます。行末が `\` の行は次の行とつながります。
-- 「エラーで止める」が ON だと、失敗した行で止まります。実行中は「止める」で中断できます。
-- 入力を待つコマンドは使えません(`apt` には `-y` を付けます)。
-- 実行のたびに管理パスワードの入力が必要です。履歴はブラウザに20件まで残ります。
+- 入力を待つコマンド・`sudo`・`su`・`nano`・`top` なども、そのまま使えます(`sudo` は、そのユーザーの設定どおりパスワードを聞かれます)。
+- 上のボタンで Esc・Tab・Ctrl+C・Ctrl+D・Ctrl+Z・矢印を送れます(スマホ向け)。「全画面」で大きく表示できます。
+- 接続のたびに管理パスワードが必要です。タブを閉じるか「切断」で終わり、実行中のコマンドも止まります。長くかかる作業は `tmux` や `nohup` を使ってください。
+- 選べるユーザーは、Pi の一般ユーザー(Raspberry Pi Imager で作ったユーザーなど)です。
 
 ### SSH について(openmediavault を入れた後)
 
@@ -280,7 +282,7 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.7.0 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.8.0 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -300,6 +302,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] Google ドライブのデバイスコード接続(クライアント ID の設定後)
 - [ ] IP アドレスの固定 / DHCP の切り替えと、2分で元に戻る動作(有線・Wi-Fi)
 - [ ] レトロゲーム:trixie の RetroArch・コアの導入、HDMI への表示(KMS / Vulkan / SDL2)、ゲームパッド、HDMI の音、電源 OFF 後のコンソール画面の復帰
+- [ ] ターミナル(`login -f` での一般ユーザーのログイン、sudo / su、Cloudflare Tunnel 経由の WebSocket)
 - [ ] Nextcloud:ログイン用 QR(`occ user:auth-tokens:add`)でのアプリのログインと、IP 変更時の trusted_domains の自動追加
 
 ## 8. 名前・場所の一覧
@@ -322,7 +325,7 @@ VPN Frost Server 側で決めてほしいこと:
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py game.py nccloud.py console.py brand.json static/
+  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py game.py nccloud.py term.py brand.json static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品
