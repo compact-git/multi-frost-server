@@ -274,13 +274,11 @@ function cardBody(m) {
   case "tunnel":
     return `<details><summary>${t("settings")}</summary>
       <label>${t("tunnel_token")}<textarea data-k="token" rows="3">${esc(S.token)}</textarea></label>
-      <button data-act="save">${t("save")}</button>
-      <p class="muted">${t("tunnel_map")}</p>
-      <table><tr><th>例</th><th>Service</th></tr>
-        <tr><td>home.example.com</td><td><code>http://localhost:80</code></td></tr>
-        <tr><td>cloud.example.com</td><td><code>http://localhost:8081</code></td></tr>
-        <tr><td>tv.example.com</td><td><code>http://localhost:8888</code></td></tr>
-        <tr><td>nas.example.com</td><td><code>http://localhost:8080</code></td></tr></table>
+      <h4 style="margin:12px 0 4px">${t("tn_hosts")}</h4>
+      <p class="muted">${t("tn_hosts_d")}</p>
+      <div data-tnrows></div>
+      <input type="hidden" data-k="hosts_json" value="${esc(JSON.stringify(S.hosts || []))}">
+      <div class="row"><button data-act="tn-add">＋ ${t("tn_add")}</button><span style="flex:1"></span><button data-act="save">${t("save")}</button></div>
       <p class="muted">⚠ ${t("tunnel_warn")}</p></details>`;
   case "ddns":
     return `<details><summary>${t("settings")}</summary>
@@ -326,6 +324,7 @@ function bindCard(m) {
       pre.scrollTop = pre.scrollHeight;
     } catch (e) { pre.textContent = e.message; }
   };
+  if (m.id === "tunnel") bindTunnelHosts(card, m);
   const fb = card.querySelector("[data-fold]");
   if (fb) fb.onclick = () => { UNFOLD.has(m.id) ? UNFOLD.delete(m.id) : UNFOLD.add(m.id); redrawCards(); };
   card.querySelector(".switch input").onchange = async e => {
@@ -639,6 +638,28 @@ function bindMc(card, m) {
   act("mc-logs", async () => { out.classList.remove("hidden"); out.textContent = (await api("/api/mc/logs")).join("\n"); out.scrollTop = out.scrollHeight; });
   act("mc-backup", async () => { const r = await post("/api/mc/backup"); showJob(r.job, () => mcBackups(card)); });
   act("mc-restart", async () => { const r = await post("/api/mc/restart"); showJob(r.job); });
+}
+
+// ------------------------------------------------------------ Cloudflare Tunnel の公開ホスト名
+const TN_TARGETS = [["dash", 80], ["cloud", 8081], ["media", 8096], ["tv", 8888], ["other", null]];
+function bindTunnelHosts(card, m) {
+  const box = card.querySelector("[data-tnrows]"), hidden = card.querySelector('[data-k="hosts_json"]');
+  if (!box) return;
+  let rows = (m.settings && Array.isArray(m.settings.hosts)) ? m.settings.hosts.map(r => ({...r})) : [];
+  const sync = () => { hidden.value = JSON.stringify(rows.filter(r => r.host.trim())); };
+  const draw = () => {
+    box.innerHTML = rows.length ? `${rows.map((r, i) => {
+      const port = (TN_TARGETS.find(x => x[0] === r.target) || [0, null])[1];
+      return `<div class="tnrow"><div class="row"><input data-tnh="${i}" value="${esc(r.host)}" placeholder="multi-cloud.example.com" autocomplete="off">
+          <button data-tnx="${i}" title="${t("gm_del")}">×</button></div>
+        <div class="row"><select data-tnt="${i}" style="flex:none;width:auto">${TN_TARGETS.map(([v]) => `<option value="${v}" ${r.target === v ? "selected" : ""}>${t("tn_t_" + v)}</option>`).join("")}</select>
+          <span class="muted">${port ? `Service: <code>http://localhost:${port}</code>` : t("tn_t_other_d")}</span></div></div>`; }).join("")}` : `<p class="muted">${t("tn_none")}</p>`;
+    box.querySelectorAll("[data-tnh]").forEach(i => i.oninput = () => { rows[+i.dataset.tnh].host = i.value; sync(); });
+    box.querySelectorAll("[data-tnt]").forEach(s => s.onchange = () => { rows[+s.dataset.tnt].target = s.value; sync(); draw(); });
+    box.querySelectorAll("[data-tnx]").forEach(b => b.onclick = () => { rows.splice(+b.dataset.tnx, 1); sync(); draw(); });
+  };
+  card.querySelector('[data-act="tn-add"]').onclick = () => { rows.push({host: "", target: "cloud"}); sync(); draw(); };
+  draw();
 }
 
 // ------------------------------------------------------------ Nextcloud のスマホアプリ

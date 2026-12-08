@@ -39,7 +39,7 @@ COOKIE = "mfs_session"
 
 SETTING_KEYS = {
     "cloud": {"admin_user", "admin_password", "public_host"},
-    "tunnel": {"token"},
+    "tunnel": {"token", "hosts_json"},
     "radio": {"buffer_sec", "drive_upload", "drive_folder", "drive_delete_local"},
     "ddns": {"mydns_id", "mydns_password", "mydns_ipv6", "custom_urls", "interval_min"},
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
@@ -380,8 +380,13 @@ class Handler(BaseHTTPRequestHandler):
                 s = module_cfg(cfg, mid)["settings"]
                 for k, v in data.items():
                     if k in SETTING_KEYS.get(mid, set()) and v != "********":
+                        if k == "hosts_json":     # Cloudflare Tunnel の公開ホスト名の一覧
+                            s["hosts"] = modules.tunnel_hosts(v)
+                            continue
                         s[k] = v
                 save_config(cfg)
+                if mid in ("tunnel", "cloud"):   # 公開ホスト名を Nextcloud の信頼済みドメインへ(少し後で)
+                    threading.Thread(target=lambda: nccloud.sync_domains(force=True), daemon=True).start()
                 return self.send_json({"ok": True})
             fn = modules.enable if act == "enable" else modules.disable
             job = start_job(f"{mid}:{act}", fn, mid)

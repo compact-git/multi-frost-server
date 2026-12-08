@@ -23,8 +23,10 @@ def addresses(cfg=None):
     s = module_cfg(cfg, "cloud")["settings"]
     urls = [f"http://{ip}:{PORT}" for ip in _ipv4s()]
     urls.append(f"http://{sh('hostname')}.local:{PORT}")
-    if s.get("public_host"):
-        urls.insert(0, "https://" + s["public_host"].strip().removeprefix("https://").removeprefix("http://").rstrip("/"))
+    import modules
+    pub = [s["public_host"].strip().removeprefix("https://").removeprefix("http://").rstrip("/")] if s.get("public_host") else []
+    for h in reversed(list(dict.fromkeys(pub + modules.tunnel_host_list(cfg, "cloud")))):
+        urls.insert(0, "https://" + h)
     return {"urls": urls, "user": s.get("admin_user", "")}
 
 
@@ -45,7 +47,9 @@ def wanted_domains(cfg=None):
     cfg = cfg or load_config()
     s = module_cfg(cfg, "cloud")["settings"]
     host = (s.get("public_host") or "").strip().removeprefix("https://").removeprefix("http://").rstrip("/")
-    return [d for d in dict.fromkeys(["localhost", sh("hostname") + ".local", *_ipv4s(), host]) if d]
+    import modules
+    tunnel = modules.tunnel_host_list(cfg, "cloud")   # Cloudflare Tunnel カードで「Nextcloud」に向けた名前
+    return [d for d in dict.fromkeys(["localhost", sh("hostname") + ".local", *_ipv4s(), host, *tunnel]) if d]
 
 
 def sync_domains(force=False):

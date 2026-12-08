@@ -120,6 +120,34 @@ def tunnel_token(text):
                        "(またはそれを含むコマンド全体)を、途中で切れないようにコピーして貼り付けてください")
 
 
+TUNNEL_TARGETS = {"dash": 80, "cloud": 8081, "media": 8096, "tv": 8888, "other": None}
+
+
+def tunnel_hosts(value):
+    """Tunnel カードの「公開ホスト名」の一覧を確かめて整える。[{host, target}]"""
+    try:
+        rows = json.loads(value) if isinstance(value, str) else value
+    except json.JSONDecodeError:
+        raise RuntimeError("公開ホスト名の一覧を読めませんでした")
+    res = []
+    for r in rows or []:
+        h = str((r or {}).get("host", "")).strip().lower()
+        h = re.sub(r"^https?://", "", h).split("/")[0]
+        if not h:
+            continue
+        if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", h):
+            raise RuntimeError(f"ホスト名が正しくありません: {h}")
+        tg = r.get("target") if r.get("target") in TUNNEL_TARGETS else "other"
+        if h not in [x["host"] for x in res]:
+            res.append({"host": h, "target": tg})
+    return res
+
+
+def tunnel_host_list(cfg, target=None):
+    rows = (module_cfg(cfg, "tunnel")["settings"].get("hosts") or [])
+    return [r["host"] for r in rows if target is None or r.get("target") == target]
+
+
 def container_logs(mid, n=60):
     """その機能のコンテナのログ(動かないときの原因を見る)。"""
     res = []

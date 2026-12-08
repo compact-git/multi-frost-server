@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.12
+# Multi Frost Server v0.9.13
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -293,6 +293,8 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 
 - ホストのネットワークで動くコンテナ(Cloudflare Tunnel・Pi-hole・Jellyfin・地デジ・playit.gg)には、管理画面が作る DNS の一覧(Pi の DNS・ルーター・1.1.1.1・8.8.8.8 から使えるもの)を渡します。Pi の DNS が systemd-resolved の予備の設定だけで動いていると、コンテナが DNS を引けず「lookup … on [::1]:53 … connection refused」で止まるためです。
 
+- カードの「設定 → 公開ホスト名」に、Cloudflare で追加した名前(例: `multi-dash.rider.tokyo`)と行き先の機能(管理画面・Nextcloud・メディアサーバー・地デジ・その他)を登録します。Cloudflare 側に入れる行き先(Service)が横に出ます。Nextcloud に向けた名前は、Nextcloud の「信頼できるドメイン」に自動で登録され(「信頼できないドメインを介したアクセス」と出なくなる)、スマホ用のアドレス・QR にも出ます。
+
 ### DDNS
 
 - MyDNS のマスターID とパスワードを入れておくと、既定で60分ごとに通知します。IPv6 にも対応しています。
@@ -337,7 +339,7 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.12 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.13 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
