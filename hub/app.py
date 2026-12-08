@@ -38,7 +38,7 @@ STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 COOKIE = "mfs_session"
 
 SETTING_KEYS = {
-    "cloud": {"admin_user", "admin_password", "public_host"},
+    "cloud": {"admin_user", "admin_password", "public_host", "show_clouds"},
     "tunnel": {"token", "hosts_json"},
     "radio": {"buffer_sec", "drive_upload", "drive_folder", "drive_delete_local"},
     "ddns": {"mydns_id", "mydns_password", "mydns_ipv6", "custom_urls", "interval_min"},
@@ -387,6 +387,8 @@ class Handler(BaseHTTPRequestHandler):
                 save_config(cfg)
                 if mid in ("tunnel", "cloud"):   # 公開ホスト名を Nextcloud の信頼済みドメインへ(少し後で)
                     threading.Thread(target=lambda: nccloud.sync_domains(force=True), daemon=True).start()
+                if mid == "cloud":
+                    nccloud.sync_external_soon()
                 return self.send_json({"ok": True})
             fn = modules.enable if act == "enable" else modules.disable
             job = start_job(f"{mid}:{act}", fn, mid)

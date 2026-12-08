@@ -66,7 +66,7 @@ Type=notify
 EnvironmentFile=/etc/multi-frost-server/cloud-%i.env
 ExecStartPre=/bin/mkdir -p ${MFS_MOUNT}
 ExecStart=/usr/bin/env rclone mount mfs-%i: ${MFS_MOUNT} --config /etc/multi-frost-server/rclone.conf \\
-  --allow-other $MFS_RO --vfs-cache-mode full --vfs-cache-max-size ${MFS_CACHE}G --vfs-cache-max-age 168h \\
+  --allow-other --gid 33 --umask 0002 $MFS_RO --vfs-cache-mode full --vfs-cache-max-size ${MFS_CACHE}G --vfs-cache-max-age 168h \\
   --vfs-write-back 10s --dir-cache-time 1h --cache-dir /var/cache/mfs-cloud/%i --transfers 4 --checkers 8 \\
   --low-level-retries 10 --log-level NOTICE
 ExecStop=/bin/fusermount3 -uz ${MFS_MOUNT}
@@ -363,6 +363,7 @@ def _ensure_unit():
     with open(path, "w", encoding="utf-8") as f:
         f.write(UNIT_TEXT)
     subprocess.run(["systemctl", "daemon-reload"], capture_output=True)
+    return True
 
 
 def _write_env(e):
@@ -521,7 +522,8 @@ def add(job, data):
     _start(job, e)
     job.write(f"つなぎました: {mount_path(e)}({'読み取り専用' if e['readonly'] else '読み書き可能'})")
     _recreate_viewers(job)
-    job.write(f"Jellyfin では {jellyfin_path(e)} を、Nextcloud の外部ストレージでは {mount_path(e)} を指定します")
+    job.write(f"Jellyfin では {jellyfin_path(e)} を指定します(Nextcloud には「{name}」というフォルダで自動で表示されます)")
+    _nc_sync()
 
 
 def set_mode(job, name, readonly):
@@ -534,6 +536,7 @@ def set_mode(job, name, readonly):
     job.write("書き込み待ちのファイルを送ってから切り替えます")
     _start(job, e)
     job.write("読み取り専用にしました" if readonly else "読み書き可能にしました")
+    _nc_sync()
 
 
 def remove(job, name):
@@ -556,10 +559,27 @@ def remove(job, name):
         except OSError:
             pass
     job.write("外しました(クラウド上のファイルはそのままです)")
+    _nc_sync()
+
+
+MANAGED_ROOTS = (MOUNT_ROOT, "/srv/mfs-webdav")
+
+
+def _nc_sync():
+    """Nextcloud の外部ストレージにも反映する(Nextcloud が動いていれば)。"""
+    try:
+        import nccloud
+        nccloud.sync_external_soon()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # ------------------------------------------------------------------ v0.2.11(外部 WebDAV)からの移行
 def migrate():
+    # つなぎ方(マウントの設定)が新しくなっていたら、つないでいるものを入れ直す
+    if entries() and _ensure_unit():
+        for e in entries():
+            subprocess.run(["systemctl", "try-restart", f"mfs-cloud@{e['name']}"], capture_output=True)
     cfg = load_config()
     old = cfg.get("webdav")
     if not old:

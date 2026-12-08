@@ -1,6 +1,7 @@
 """Nextcloud の補助: スマホアプリ用のアドレス・ログイン用 QR、IP が変わったときの trusted_domains の追加。"""
 import base64
 import json
+import re
 import subprocess
 import threading
 import time
@@ -83,14 +84,89 @@ def sync_domains(force=False):
     return added
 
 
+# ---------------------------------------------------------------- 外部ストレージ(クラウドストレージを Nextcloud に表示)
+_ext_lock = threading.Lock()
+
+
+def wanted_external(cfg=None):
+    """「保存先 → クラウドストレージ」でつないだものを、Nextcloud の外部ストレージとして見せる一覧。"""
+    cfg = cfg or load_config()
+    s = module_cfg(cfg, "cloud")["settings"]
+    if s.get("show_clouds") is False:
+        return {}
+    import cloud
+    return {cloud.mount_path(e): {"name": e["name"], "readonly": bool(e.get("readonly"))} for e in cloud.entries(cfg)}
+
+
+def sync_external(force=False):
+    """外部ストレージのアプリを有効にし、キットが管理する分(/srv/mfs-cloud/…)を足したり消したりする。
+    利用者が Nextcloud の画面で自分で足した外部ストレージには触らない。"""
+    cfg = load_config()
+    if not module_cfg(cfg, "cloud")["enabled"]:
+        return None
+    want = wanted_external(cfg)
+    key = json.dumps(want, sort_keys=True)
+    if not force and _last.get("ext") == key:
+        return None
+    if not running():
+        return None
+    import cloud
+    with _ext_lock:
+        if want and occ("app:enable", "files_external").returncode != 0:
+            return None      # まだ初期設定中など
+        r = occ("files_external:list", "--output=json")
+        if r.returncode != 0:
+            if not want:
+                _last["ext"] = key
+            return None
+        try:
+            mounts = json.loads(r.stdout or "[]")
+        except json.JSONDecodeError:
+            return None
+        admin = module_cfg(cfg, "cloud")["settings"].get("admin_user", "")
+        have = {}
+        for m in mounts:
+            d = ((m.get("configuration") or {}).get("datadir") or "").rstrip("/")
+            if m.get("storage", "").endswith("Local") and any(d.startswith(r + "/") for r in cloud.MANAGED_ROOTS):
+                have[d] = m
+        changes = []
+        for d, m in have.items():
+            if d not in want:
+                occ("files_external:delete", "--yes", str(m["mount_id"]))
+                changes.append("-" + d)
+        for d, w in want.items():
+            m = have.get(d)
+            if not m:
+                r = occ("files_external:create", "/" + w["name"], "local", "null::null", "-c", f"datadir={d}")
+                mid = re.search(r"(\d+)\s*$", (r.stdout or "").strip())
+                if r.returncode != 0 or not mid:
+                    continue
+                mid = mid.group(1)
+                if admin:
+                    occ("files_external:applicable", "--add-user", admin, mid)
+                changes.append("+" + d)
+            else:
+                mid = str(m["mount_id"])
+                if bool((m.get("options") or {}).get("readonly")) == w["readonly"]:
+                    continue
+            occ("files_external:option", mid, "readonly", "true" if w["readonly"] else "false")
+        _last["ext"] = key
+        return changes
+
+
+def sync_external_soon():
+    threading.Thread(target=lambda: sync_external(force=True), daemon=True).start()
+
+
 def start():
     def loop():
         time.sleep(60)   # 起動直後は Docker の立ち上がりを待つ
         while True:
-            try:
-                sync_domains()
-            except Exception:  # noqa: BLE001
-                pass
+            for fn in (sync_domains, sync_external):
+                try:
+                    fn()
+                except Exception:  # noqa: BLE001
+                    pass
             time.sleep(120)
     threading.Thread(target=loop, daemon=True).start()
 

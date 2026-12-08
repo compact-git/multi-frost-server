@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.26
+# Multi Frost Server v0.9.27
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -197,7 +197,7 @@ Docker は、Pi(arm64)向けに Docker 公式のリポジトリから入れま�
 | Filen | メールアドレス・パスワード(2段階認証のコード)。Pi が Filen にログインして API キーを取得 |
 | Nextcloud / ownCloud / InfiniCLOUD / その他の WebDAV | 接続先・ユーザー・パスワード |
 
-- つないだフォルダ:Pi では `/srv/mfs-cloud/<名前>`、Jellyfin では `/data/srv/mfs-cloud/<名前>`。Jellyfin の「メディアライブラリを追加」や、Nextcloud の「外部ストレージ」(ローカル、`/srv/mfs-cloud/<名前>`)に登録できます。
+- つないだフォルダ:Pi では `/srv/mfs-cloud/<名前>`、Jellyfin では `/data/srv/mfs-cloud/<名前>`。Jellyfin の「メディアライブラリを追加」に登録できます。Nextcloud には、つないだときの名前のフォルダで自動で表示されます(管理者のユーザーに外部ストレージとして登録。読み取り専用のものは Nextcloud でも読み取り専用。Nextcloud カードの「設定」で止められます)。
 - **既定は読み書き可能**です。一覧のスイッチで、登録ごとに読み取り専用へ切り替えられます。読み書き可能のときは、Pi・Jellyfin・Nextcloud からクラウドのファイルを変更・削除できます。
 - 一度読んだファイルは Pi に一時保存(キャッシュ。上限は画面で指定、既定 10GB、7日で消去)します。書き込みは Pi に一度保存してから、10秒後にクラウドへ送ります。
 - Pi の起動時に自動でつなぎます(`mfs-cloud@<名前>.service`)。サービスのトークンは rclone が自動で更新します。
@@ -340,7 +340,7 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.26 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.27 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -348,7 +348,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] Pi OS Lite trixie での `install.sh`(`docker.io` / `docker-compose` パッケージ)
 - [ ] Wi-Fi の見張り(切断 → 自動復旧)
 - [ ] 広告ブロック(Pi-hole)の起動・リスト登録・ルーターの DNS を向けたときのブロック
-- [ ] クラウドストレージ(各サービス)のマウントと、Jellyfin からの再生(ブラウザでの許可・Filen の API キー取得、Google ドライブの自分のクライアント ID での許可を含む)
+- [ ] クラウドストレージ(各サービス)のマウントと、Jellyfin からの再生(ブラウザでの許可・Filen の API キー取得、Google ドライブの自分のクライアント ID での許可、Nextcloud の外部ストレージへの自動登録と書き込み(gid 33 / umask 0002)を含む)
 - [ ] PX-S1UD の認識(smsusb ドライバ + `isdbt_rio.inp`)
 - [ ] Mirakurun 4.0.0-beta.18 + dvbv5-zap + dvbconf のチャンネル名と、チャンネルスキャンの結果
 - [ ] コンテナ内 pcscd + arib-b25-stream-test による B-CAS での解除

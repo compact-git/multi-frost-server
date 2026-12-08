@@ -231,6 +231,8 @@ function cardBody(m) {
       <label>${t("cloud_user")}<input data-k="admin_user" value="${esc(S.admin_user)}"></label>
       <label>${t("cloud_pw")}<input data-k="admin_password" type="password" value="${esc(S.admin_password)}"></label>
       <label>${t("cloud_host")}<input data-k="public_host" placeholder="cloud.example.com" value="${esc(S.public_host)}"></label>
+      <label class="row" style="margin:6px 0"><input type="checkbox" data-k="show_clouds" ${S.show_clouds === false ? "" : "checked"} style="width:auto;flex:none;min-width:0"> ${t("cloud_show_clouds")}</label>
+      <p class="muted">${t("cloud_show_clouds_d")}</p>
       <p class="muted">${t("cloud_note")}</p><button data-act="save">${t("save")}</button></details>`;
   case "adblock": {
     const st = m.stats || {};
