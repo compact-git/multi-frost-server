@@ -662,7 +662,13 @@ function bindMc(card, m) {
     const n = b.dataset.n, ban = b.dataset.mcp === "ban";
     if (!confirm((ban ? t("mc_ban_q") : t("mc_kick_q")).replace("%s", n))) return;
     try { await post("/api/mc/cmd", {command: `${ban ? "ban" : "kick"} ${n}`}); setTimeout(refresh, 800); } catch (e) { toast(e.message); } });
-  card.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy); b.textContent = "✓"; });
+  card.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => {
+    // http では navigator.clipboard が使えないので copyText(予備の方法つき)で写す。✓ は少しだけ出して元に戻す
+    const label = b.dataset.label || (b.dataset.label = b.textContent);
+    copyText(b.dataset.copy).then(() => { toast(t("term_copied")); b.textContent = "✓"; })
+      .catch(() => { toast(t("copy_ng")); })
+      .finally(() => { clearTimeout(b._tm); b._tm = setTimeout(() => { b.textContent = label; }, 1500); });
+  });
   const out = card.querySelector("[data-mcout]");
   act("mc-cmd", async () => { const r = await post("/api/mc/cmd", {command: card.querySelector("[data-mccmd]").value}); out.classList.remove("hidden"); out.textContent = r.result || "(OK)"; });
   const cmdIn = card.querySelector("[data-mccmd]"); if (cmdIn) cmdIn.onkeydown = e => { if (e.key === "Enter") card.querySelector('[data-act="mc-cmd"]').click(); };
