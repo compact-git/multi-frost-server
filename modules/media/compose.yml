@@ -11,5 +11,7 @@ services:
       - ${MFS_STATE}/media/config:/config
       - ${MFS_STATE}/media/cache:/cache
       - ${MFS_DATA}:/data/multi-frost-server:ro        # 録画・ラジオ・メディア置き場
-      - /srv:/data/srv:ro,rslave              # NAS のディスクと外部 WebDAV(あとからのマウントも見える)
+      - /srv:/data/srv:ro,rslave              # NAS のディスク・クラウドストレージ・機能ごとの保存先(あとからのマウントも見える)
+      - /mnt:/data/mnt:ro,rslave
+      - /media:/data/media:ro,rslave
     restart: unless-stopped

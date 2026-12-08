@@ -470,7 +470,7 @@ def apply_keywords():
 
 # ---------------------------------------------------------------- 録音
 def rec_dir():
-    d = os.path.join(data_root(), "radio")
+    d = os.path.join(data_root(mid="radio"), "radio")
     os.makedirs(d, exist_ok=True)
     return d
 

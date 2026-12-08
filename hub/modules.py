@@ -104,8 +104,8 @@ def project_containers(mid):
     return res
 
 
-def common_env(cfg):
-    return {"TZ": "Asia/Tokyo", "MFS_DATA": data_root(cfg), "MFS_STATE": STATE_DIR}
+def common_env(cfg, mid=None):
+    return {"TZ": "Asia/Tokyo", "MFS_DATA": data_root(cfg, mid), "MFS_STATE": STATE_DIR}
 
 
 # ================================================================ 地デジ
@@ -254,7 +254,7 @@ def prepare_tv(cfg):
         with open(tuners, "w", encoding="utf-8") as f:
             f.write(TUNERS_YML)
     for d in ("recorded", "thumbnail"):
-        os.makedirs(os.path.join(data_root(cfg), "tv", d), exist_ok=True)
+        os.makedirs(os.path.join(data_root(cfg, "tv"), "tv", d), exist_ok=True)
     os.makedirs(os.path.join(TV_STATE, "epgstation", "data"), exist_ok=True)
     os.makedirs(os.path.join(TV_STATE, "epgstation", "logs"), exist_ok=True)
     render_epgstation_config(cfg)
@@ -373,12 +373,12 @@ def enable(job, mid):
     cfg = load_config()
     m = module_cfg(cfg, mid)
     s = m["settings"]
-    root = data_root(cfg)
+    root = data_root(cfg, mid)
     os.makedirs(root, exist_ok=True)
 
     if mid == "tv":
         prepare_tv(cfg)
-        write_env(mid, {**common_env(cfg),
+        write_env(mid, {**common_env(cfg, mid),
                         "MIRAKURUN_IMAGE": VERSIONS["MIRAKURUN_IMAGE"],
                         "EPGSTATION_IMAGE": VERSIONS["EPGSTATION_IMAGE"],
                         "DVBCONF_REPO": VERSIONS["DVBCONF_REPO"],
@@ -400,7 +400,7 @@ def enable(job, mid):
         domains = " ".join(filter(None, ["localhost", sh("hostname") + ".local",
                                          *sh("hostname -I").split(), s.get("public_host", "")]))
         os.makedirs(os.path.join(root, "cloud", "data"), exist_ok=True)
-        write_env(mid, {**common_env(cfg),
+        write_env(mid, {**common_env(cfg, mid),
                         "NEXTCLOUD_IMAGE": VERSIONS["NEXTCLOUD_IMAGE"],
                         "MARIADB_IMAGE": VERSIONS["MARIADB_IMAGE"],
                         "REDIS_IMAGE": VERSIONS["REDIS_IMAGE"],
@@ -420,7 +420,7 @@ def enable(job, mid):
         busy = adblock.port53_users()
         if busy:
             raise RuntimeError("DNS の 53 番ポートを別のプログラムが使っています: " + ", ".join(busy))
-        write_env(mid, {**common_env(cfg), "PIHOLE_IMAGE": VERSIONS["PIHOLE_IMAGE"],
+        write_env(mid, {**common_env(cfg, mid), "PIHOLE_IMAGE": VERSIONS["PIHOLE_IMAGE"],
                         "PIHOLE_PASSWORD": "'" + s["password"].replace("'", "") + "'",
                         "PIHOLE_UPSTREAMS": "'" + adblock.upstreams(s) + "'"})
         os.makedirs(os.path.join(STATE_DIR, "adblock", "etc-pihole"), exist_ok=True)
@@ -444,7 +444,7 @@ def enable(job, mid):
 
     elif mid == "media":
         os.makedirs(os.path.join(root, "media"), exist_ok=True)
-        write_env(mid, {**common_env(cfg), "JELLYFIN_IMAGE": VERSIONS["JELLYFIN_IMAGE"]})
+        write_env(mid, {**common_env(cfg, mid), "JELLYFIN_IMAGE": VERSIONS["JELLYFIN_IMAGE"]})
         ensure_image(job, VERSIONS["JELLYFIN_IMAGE"])
         compose(job, mid, "up", "-d")
 
@@ -454,7 +454,7 @@ def enable(job, mid):
             raise RuntimeError("Cloudflare Tunnel のトークンを貼り付けてください")
         if tok.startswith("cloudflared"):
             tok = tok.split()[-1]
-        write_env(mid, {**common_env(cfg), "CLOUDFLARED_IMAGE": VERSIONS["CLOUDFLARED_IMAGE"],
+        write_env(mid, {**common_env(cfg, mid), "CLOUDFLARED_IMAGE": VERSIONS["CLOUDFLARED_IMAGE"],
                         "TUNNEL_TOKEN": tok})
         ensure_image(job, VERSIONS["CLOUDFLARED_IMAGE"])
         compose(job, mid, "up", "-d")
@@ -514,6 +514,10 @@ def status(mid, cfg):
         st["needs_fix"] = 80 in st["web_ports"]
     if mid == "vpn":
         st.update(vpn_status())
+    from core import STORAGE_MODULES
+    if mid in STORAGE_MODULES:
+        st["data_root"] = data_root(cfg, mid)
+        st["data_custom"] = bool(m["settings"].get("data_root"))
     if mid == "adblock":
         st["path"] = d.get("path")
         if m["enabled"]:

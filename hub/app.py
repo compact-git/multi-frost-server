@@ -23,6 +23,7 @@ import gdrive  # noqa: E402
 import modules  # noqa: E402
 import console  # noqa: E402
 import radio  # noqa: E402
+import storage  # noqa: E402
 import adblock  # noqa: E402
 import cloud  # noqa: E402
 import wifi  # noqa: E402
@@ -162,6 +163,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json([j.as_dict() for j in JOBS.values() if j.state == "running"])
         if p == "/api/disks":
             return self.send_json(core.list_disks())
+        if p == "/api/storage":
+            return self.send_json(storage.overview())
         if p == "/api/tv/files":
             d = os.path.join(modules.TV_STATE, "mirakurun", "config")
             out = {}
@@ -337,6 +340,10 @@ class Handler(BaseHTTPRequestHandler):
             cfg["data_root"] = path
             save_config(cfg)
             return self.send_json({"ok": True, "note": "有効中の機能は OFF→ON で新しい保存先を使います"})
+        if p == "/api/storage":
+            d = self.body_json()
+            return self.send_json({"job": start_job("storage:change", storage.change, d.get("module", ""),
+                                                    d.get("path", ""), bool(d.get("move"))).id})
         if p == "/api/disks/mount":
             d = self.body_json()
             disk = next((x for x in core.list_disks() if x["path"] == d.get("path")), None)

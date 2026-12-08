@@ -142,6 +142,18 @@ Docker は、Pi(arm64)向けに Docker 公式のリポジトリから入れま�
 - 再生できる場所は、保存先(録画・ラジオ・メディア)、NAS のディスク(`/srv`)、Nextcloud のファイルです。
 - Kodi を使いたい場合は、Kodi 側に「Jellyfin for Kodi」アドオンを入れると同じライブラリを再生できます。Kodi から WebDAV(Nextcloud)を直接開くこともできます。
 
+### 保存先(機能ごと)
+
+「保存先」タブで、地デジの録画・Nextcloud・ラジオの録音・メディア置き場の保存先を、それぞれ別のディスクにできます。openmediavault でマウントしたディスク(`/srv/dev-disk-by-uuid-…`)も選べます。
+
+- 指定しない機能は「共通の保存先」を使います(初期値 `/srv/multi-frost-server`)。
+- 実際のフォルダは「保存先/<機能のフォルダ>」です(`tv` / `cloud` / `radio` / `media`)。各カードにも今の保存先を表示します。
+- 変更時に「今のデータも移す」を選ぶと、機能をいったん止めてデータをコピーし(持ち主や権限もそのまま)、新しい場所で起動し直します。移動先の空きが足りないときは止めます。ラジオは録音中には移せません。
+- 古い場所のデータは安全のため残します。新しい場所で問題がないことを確かめてから消してください。
+- 移さずに変えると、新しい場所で空の状態から使います。
+- Jellyfin からは、どの保存先も見えます(`/data/srv/…`、`/data/mnt/…`、`/data/media/…`)。
+- Nextcloud の保存フォルダは、NAS の共有フォルダとして直接触らないでください(Nextcloud が変更に気付かず表示がずれます)。NAS のフォルダを Nextcloud で見たいときは、Nextcloud の「外部ストレージ」で NAS のフォルダを登録します。
+
 ### クラウドストレージ
 
 「保存先 → クラウドストレージ」で、クラウドストレージを Pi のフォルダとしてつなぎます。接続には rclone を使います(公式版 v1.76.0 を版・チェックサム固定で導入。Debian 版は古く Filen などに未対応のため)。同じサービスを何件でも登録できます(名前は登録ごとに別にします)。
@@ -238,7 +250,7 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.4.1 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.5.0 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -276,7 +288,7 @@ VPN Frost Server 側で決めてほしいこと:
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py console.py brand.json static/
+  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py console.py brand.json static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品

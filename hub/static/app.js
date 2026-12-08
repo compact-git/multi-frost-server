@@ -59,7 +59,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
   if (b.dataset.tab === "radio") loadRadio(); else clearInterval(piTimer);
-  if (b.dataset.tab === "storage") { loadStorage(); loadCloud(); }
+  if (b.dataset.tab === "storage") { loadStorageFeatures(); loadStorage(); loadCloud(); }
   if (b.dataset.tab === "settings") { loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initConsole(); } }
 });
 
@@ -117,7 +117,7 @@ function cardHtml(m) {
     <div class="head"><div class="ico">${ICONS[m.id]}</div>
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
       ${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label></div>
-    <div class="body">${cardBody(m)}</div>
+    <div class="body">${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}</div>
     <div class="row">${open}</div></div>`;
 }
 
@@ -454,6 +454,28 @@ $("#cl-save").onclick = async () => {
     showJob(r.job, loadCloud);
   } catch (e) { toast(e.message); }
 };
+
+// ------------------------------------------------------------ 機能ごとの保存先
+async function loadStorageFeatures() {
+  const d = await api("/api/storage");
+  const free = u => u && u.free != null ? `${t("sf_free")} ${fmtBytes(u.free)}` : "";
+  $("#sf-list").innerHTML = d.rows.map(r => {
+    const opts = [`<option value="" ${r.custom ? "" : "selected"}>${t("sf_common")} (${esc(d.common)})</option>`]
+      .concat(d.candidates.map(c => `<option value="${esc(c.path)}" ${r.custom && r.path === c.path ? "selected" : ""}>${esc(c.label)} — ${esc(c.path)} (${free(c)})</option>`));
+    if (r.custom && !d.candidates.some(c => c.path === r.path)) opts.push(`<option value="${esc(r.path)}" selected>${esc(r.path)}</option>`);
+    return `<div class="item" style="flex-wrap:wrap"><div class="t" style="min-width:180px"><b>${t("m_" + r.id)}</b>
+        <span><code>${esc(r.folder)}</code> · ${free(r)}</span></div>
+      <select data-sf="${r.id}" style="width:auto;flex:1;min-width:220px">${opts.join("")}</select>
+      <label class="row" style="flex:none;margin:0"><input type="checkbox" data-sfmove="${r.id}" checked style="width:auto;flex:none;min-width:0"> ${t("sf_move")}</label>
+      <button data-sfgo="${r.id}">${t("sf_change")}</button></div>`;
+  }).join("");
+  $("#sf-list").querySelectorAll("[data-sfgo]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.sfgo, move = $(`[data-sfmove="${id}"]`).checked;
+    if (!confirm(t(move ? "sf_confirm_move" : "sf_confirm_nomove"))) return;
+    try { const r = await post("/api/storage", {module: id, path: $(`[data-sf="${id}"]`).value, move}); showJob(r.job, loadStorageFeatures); }
+    catch (e) { toast(e.message); }
+  });
+}
 
 // ------------------------------------------------------------ 保存先
 async function loadStorage() {

@@ -81,8 +81,17 @@ def module_cfg(cfg, mid):
     return m
 
 
-def data_root(cfg=None):
+# 保存先を機能ごとに選べるもの(機能 ID → 保存先の中のフォルダ名)
+STORAGE_MODULES = {"tv": "tv", "cloud": "cloud", "radio": "radio", "media": "media"}
+
+
+def data_root(cfg=None, mid=None):
+    """保存先。機能ごとの指定があればそれ、なければ共通の保存先。"""
     cfg = cfg or load_config()
+    if mid:
+        own = ((cfg.get("modules") or {}).get(mid) or {}).get("settings", {}).get("data_root")
+        if own:
+            return own
     return cfg.get("data_root") or DEFAULT_DATA_ROOT
 
 
