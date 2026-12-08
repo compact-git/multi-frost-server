@@ -527,20 +527,39 @@ def backup(job=None):
 
 
 # ---------------------------------------------------------------- 状態・見張り
+def _clean_addr(v):
+    """貼られたアドレスから http:// や末尾の / などを取り除く。"""
+    v = (v or "").strip()
+    v = re.sub(r"(?i)^[a-z]+://", "", v).split("/")[0].strip()
+    return v
+
+
+def _split_bedrock(v, default_port=19132):
+    """統合版は「アドレス」と「ポート」を別々の欄に入れるので分けておく(host:port / host / port どちらでも)。"""
+    v = re.sub(r"(?i)^[a-z]+://", "", (v or "").strip()).replace(" ", "")
+    m = re.fullmatch(r"(.+?)[:/](\d{1,5})/?", v)
+    v = v.split("/")[0]
+    if m:
+        return m.group(1), int(m.group(2))
+    return v, default_port
+
+
 def addresses(cfg=None):
     cfg = cfg or load_config()
     s = settings(cfg)
     ips = [a for a in sh("hostname -I").split() if ":" not in a]
     lan = ips[0] if ips else sh("hostname") + ".local"
-    res = {"lan_java": f"{lan}:25565", "lan_bedrock": f"{lan} / 19132", "public_java": "", "public_bedrock": ""}
+    res = {"lan_java": f"{lan}:25565", "lan_bedrock": lan, "lan_bedrock_port": 19132,
+           "public_java": "", "public_bedrock": "", "public_bedrock_port": 19132}
     if s["publish"] == "playit":
-        res["public_java"] = s.get("addr_java", "")
-        res["public_bedrock"] = s.get("addr_bedrock", "") if s.get("bedrock") else ""
+        res["public_java"] = _clean_addr(s.get("addr_java", ""))
+        if s.get("bedrock") and (s.get("addr_bedrock") or "").strip():
+            res["public_bedrock"], res["public_bedrock_port"] = _split_bedrock(s["addr_bedrock"])
     elif s["publish"] == "port":
-        name = (s.get("public_name") or "").strip()
+        name = _clean_addr(s.get("public_name"))
         if name:
             res["public_java"] = name
-            res["public_bedrock"] = f"{name} / 19132" if s.get("bedrock") else ""
+            res["public_bedrock"] = name if s.get("bedrock") else ""
     return res
 
 

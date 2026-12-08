@@ -553,13 +553,14 @@ function mcBody(m) {
   const mc = m.mc || {}, a = mc.addresses || {}, o = mc.online, r = mc.recruit || {};
   const S = m.settings || {};
   if (!m.enabled) return `<p class="muted">${t("mc_intro")}</p>${mcExplain()}${mcSettings(m)}`;
-  const addr = (label, val) => val ? `<tr><td>${label}</td><td><code>${esc(val)}</code></td><td><button data-copy="${esc(val)}">${t("mc_copy")}</button></td></tr>` : "";
+  // 統合版はアドレスとポートを別の欄に入れるので、コピーはアドレスだけにしてポートは横に添える
+  const addr = (label, val, port) => val ? `<tr><td>${label}</td><td><code>${esc(val)}</code>${port ? `<br><span class="muted">${t("mc_port")} <code>${esc(port)}</code></span>` : ""}</td><td><button data-copy="${esc(val)}">${t("mc_copy")}</button></td></tr>` : "";
   const pubJ = a.public_java || (S.publish === "lan" ? "" : t("mc_addr_unset"));
   let h = `<table>
       <tr><td>${t("mc_state")}</td><td colspan="2">${o ? `<span class="chip ok">${t("mc_running")}</span> ${o.count}/${o.max} ${t("mc_people")}` : `<span class="chip warn">${t("mc_stopped")}</span>`}${mc.version ? ` · ${esc(mc.version)}` : ""}</td></tr>
       ${S.publish !== "lan" && !a.public_java ? `<tr><td>${t("mc_pub_java")}</td><td colspan="2"><span class="muted">${esc(pubJ)}</span></td></tr>` : ""}
-      ${addr(t("mc_pub_java"), a.public_java)}${addr(t("mc_pub_bedrock"), a.public_bedrock)}
-      ${addr(t("mc_lan_java"), a.lan_java)}${(S.bedrock === undefined || S.bedrock) ? addr(t("mc_lan_bedrock"), a.lan_bedrock) : ""}</table>`;
+      ${addr(t("mc_pub_java"), a.public_java)}${addr(t("mc_pub_bedrock"), a.public_bedrock, a.public_bedrock_port)}
+      ${addr(t("mc_lan_java"), a.lan_java)}${(S.bedrock === undefined || S.bedrock) ? addr(t("mc_lan_bedrock"), a.lan_bedrock, a.lan_bedrock_port) : ""}</table>`;
   // 参加募集
   h += `<div class="mc-recruit ${r.open ? "on" : ""}">
     <div class="row"><b>${t("mc_recruit")}</b><span class="chip ${r.open ? "warn" : ""}">${r.open ? t("mc_rec_open") : t("mc_rec_closed")}</span>
