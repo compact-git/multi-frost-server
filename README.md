@@ -6,6 +6,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 | 機能 | 中身 | 開くアドレス |
 |---|---|---|
 | VPN | VPN Frost Server(SoftEther + strongSwan IKEv2)と同居 | VPN Frost Server 側の画面 |
+| 広告ブロック | Pi-hole v6 | `http://<Pi>:8053/admin/` |
 | NAS | openmediavault 8 | `http://<Pi>:8080` |
 | 地デジ | Mirakurun + EPGStation(PX-S1UD + B-CAS カードリーダー) | `http://<Pi>:8888` |
 | メディアサーバー | Jellyfin | `http://<Pi>:8096` |
@@ -103,6 +104,23 @@ Docker は、Pi(arm64)向けに Docker 公式のリポジトリから入れま�
 - 初回の流れ:ON にする → ファームウェアを入れる(「メーカーから取得」または「ファイルを選んで取り込む」)→ チャンネルスキャン。
 - B-CAS は、Mirakurun コンテナの中で pcscd を動かして読みます。そのため、Pi 本体の pcscd は止めてあります。
 
+### 広告ブロック(Pi-hole)
+
+家庭内の DNS サーバーとして、広告や追跡のドメインへの問い合わせを止めます。Pi-hole v6 を Docker で動かします(ホストのネットワークで動かし、端末ごとの記録を正しく取ります)。
+
+1. カードの「設定」で Pi-hole の管理パスワードを決めて保存し、ON にします。
+2. ON にすると、ブロックリストを登録して読み込みます(数分かかります)。
+   - 初期値は Firebog のおすすめリスト(チェック付き)です。追加のリストも画面で登録できます。キットが登録したリストは、設定を変えると自動で入れ替わります。Pi-hole の画面で自分で足したリストには触れません。
+3. ルーターで Pi の IP アドレスを固定(DHCP の予約)し、ルーターの DNS サーバーを Pi の IP アドレスに設定します。これで家中の端末で広告が止まります。
+
+- 問い合わせ先の DNS は Google(初期値)・Cloudflare・Quad9・自分で指定から選べます。
+- カードに今日の問い合わせ数・ブロック数・ブロック対象のドメイン数を表示します。「5分止める」で一時停止、「リストを今すぐ更新」でリストを読み直します。
+- Pi-hole が止まっても Pi 自身は名前解決できるよう、ON にしたときに「予備の DNS」(「設定 → ネットワーク」)も有効にします。
+- **広告ブロックを OFF にする前に、ルーターの DNS を元に戻してください。** 戻さずに止めると、家中の端末がインターネットにつながらなくなります(OFF にするときに確認を出します)。
+- YouTube の広告は、動画と同じドメインから配信されるため DNS では止められません(参考にした構成の YouTube 用スクリプトは入れていません)。
+- ルーターが IPv6 の DNS を配っていると、端末が Pi-hole を通らないことがあります。その場合はルーターの IPv6 の DNS 設定も確認してください。
+- ルーターで 53 番ポートを外に転送しないでください(誰でも使える DNS サーバーになってしまいます)。
+
 ### NAS(openmediavault 8)
 
 - 初めて ON にしたときに openmediavault をインストールします(20〜40分)。
@@ -129,7 +147,6 @@ Docker は、Pi(arm64)向けに Docker 公式のリポジトリから入れま�
 | MEGA | メールアドレス・パスワード(2段階認証のコード) |
 | Filen | メールアドレス・パスワード(2段階認証のコード)。Pi が Filen にログインして API キーを取得 |
 | Nextcloud / ownCloud / InfiniCLOUD / その他の WebDAV | 接続先・ユーザー・パスワード |
-| MediaFire / Degoo | **対応していません**(rclone が未対応。公開された API がない) |
 
 - つないだフォルダ:Pi では `/srv/mfs-cloud/<名前>`、Jellyfin では `/data/srv/mfs-cloud/<名前>`。Jellyfin の「メディアライブラリを追加」や、Nextcloud の「外部ストレージ」(ローカル、`/srv/mfs-cloud/<名前>`)に登録できます。
 - **既定は読み書き可能**です。一覧のスイッチで、登録ごとに読み取り専用へ切り替えられます。読み書き可能のときは、Pi・Jellyfin・Nextcloud からクラウドのファイルを変更・削除できます。
@@ -185,6 +202,8 @@ v0.2.11 の「外部 WebDAV」で登録したものは、自動でこの一覧�
 | ポート | 使う機能 |
 |---|---|
 | 80 / 8090 | 管理画面(8090 は予備) |
+| 53(TCP/UDP) | 広告ブロック(Pi-hole の DNS) |
+| 8053 | 広告ブロック(Pi-hole の画面) |
 | 8080 | openmediavault |
 | 8081 | Nextcloud |
 | 8096 | Jellyfin |
@@ -214,13 +233,14 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.3.0 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.4.0 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
 - [ ] Windows の準備ツール(`MFS-SD-Setup.bat`)での user-data 追記と、初回起動での自動導入
 - [ ] Pi OS Lite trixie での `install.sh`(`docker.io` / `docker-compose` パッケージ)
 - [ ] Wi-Fi の見張り(切断 → 自動復旧)
+- [ ] 広告ブロック(Pi-hole)の起動・リスト登録・ルーターの DNS を向けたときのブロック
 - [ ] クラウドストレージ(各サービス)のマウントと、Jellyfin からの再生(ブラウザでの許可・Filen の API キー取得を含む)
 - [ ] PX-S1UD の認識(smsusb ドライバ + `isdbt_rio.inp`)
 - [ ] Mirakurun 4.0.0-beta.18 + dvbv5-zap + dvbconf のチャンネル名と、チャンネルスキャンの結果
@@ -251,7 +271,7 @@ VPN Frost Server 側で決めてほしいこと:
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py console.py brand.json static/
+  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py console.py brand.json static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品

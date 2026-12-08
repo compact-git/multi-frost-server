@@ -1,0 +1,18 @@
+# 広告ブロック: Pi-hole v6(家庭内の DNS サーバーとして広告・追跡のドメインを止める)
+# ホストのネットワークで動かす(端末ごとの記録を正しく取るため)。画面は 8053 番。
+services:
+  pihole:
+    image: ${PIHOLE_IMAGE}
+    container_name: mfs-pihole
+    network_mode: host
+    environment:
+      TZ: ${TZ}
+      FTLCONF_webserver_api_password: ${PIHOLE_PASSWORD}
+      FTLCONF_webserver_port: "8053"
+      FTLCONF_dns_upstreams: ${PIHOLE_UPSTREAMS}
+      FTLCONF_dns_listeningMode: "all"
+      FTLCONF_dns_queryLogging: "true"
+    volumes:
+      - ${MFS_STATE}/adblock/etc-pihole:/etc/pihole
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "1m", max-file: "3"}}

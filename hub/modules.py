@@ -1,6 +1,7 @@
 """機能モジュールの定義と ON/OFF 処理。"""
 import io
 import json
+import time
 import os
 import re
 import secrets
@@ -15,6 +16,7 @@ from core import (KIT_DIR, STATE_DIR, VERSIONS, data_root, is_pi5, load_config,
 # 各モジュールの表示順・種別・ポート
 MODULES = [
     {"id": "vpn",    "kind": "external", "port": None},
+    {"id": "adblock", "kind": "compose", "port": 8053, "path": "/admin/"},
     {"id": "nas",    "kind": "omv",      "port": 8080},
     {"id": "tv",     "kind": "compose",  "port": 8888},
     {"id": "media",  "kind": "compose",  "port": 8096},
@@ -410,6 +412,36 @@ def enable(job, mid):
         compose(job, mid, "up", "-d")
         job.write("初回起動は数分かかります。http://<Piのアドレス>:8081 で開きます")
 
+    elif mid == "adblock":
+        import adblock
+        import wifi
+        if not s.get("password"):
+            raise RuntimeError("先に Pi-hole の管理パスワードを設定してください")
+        busy = adblock.port53_users()
+        if busy:
+            raise RuntimeError("DNS の 53 番ポートを別のプログラムが使っています: " + ", ".join(busy))
+        write_env(mid, {**common_env(cfg), "PIHOLE_IMAGE": VERSIONS["PIHOLE_IMAGE"],
+                        "PIHOLE_PASSWORD": "'" + s["password"].replace("'", "") + "'",
+                        "PIHOLE_UPSTREAMS": "'" + adblock.upstreams(s) + "'"})
+        os.makedirs(os.path.join(STATE_DIR, "adblock", "etc-pihole"), exist_ok=True)
+        ensure_image(job, VERSIONS["PIHOLE_IMAGE"])
+        compose(job, mid, "up", "-d")
+        job.write("Pi-hole の起動を待っています")
+        for _ in range(60):
+            if subprocess.run(["curl", "-s", "-o", "/dev/null", "http://127.0.0.1:8053/api/info/login"]).returncode == 0:
+                break
+            time.sleep(3)
+        adblock._sid["sid"] = None
+        adblock.sync_lists(job)
+        # Pi-hole が止まっても Pi 自身は名前解決できるよう、予備の DNS を足しておく
+        try:
+            wifi.set_fallback_dns(True)
+            job.write("Pi 自身の予備の DNS(1.1.1.1 / 8.8.8.8)を有効にしました")
+        except Exception as e:  # noqa: BLE001
+            job.write(f"予備の DNS を設定できませんでした: {e}")
+        ips = " / ".join(sh("hostname -I").split()[:1])
+        job.write(f"最後に、ルーターの DNS サーバーをこの Pi({ips})に設定すると、家中の端末で広告が止まります")
+
     elif mid == "media":
         os.makedirs(os.path.join(root, "media"), exist_ok=True)
         write_env(mid, {**common_env(cfg), "JELLYFIN_IMAGE": VERSIONS["JELLYFIN_IMAGE"]})
@@ -482,4 +514,9 @@ def status(mid, cfg):
         st["needs_fix"] = 80 in st["web_ports"]
     if mid == "vpn":
         st.update(vpn_status())
+    if mid == "adblock":
+        st["path"] = d.get("path")
+        if m["enabled"]:
+            import adblock
+            st["stats"] = adblock.status()
     return st

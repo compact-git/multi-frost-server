@@ -23,6 +23,7 @@ import gdrive  # noqa: E402
 import modules  # noqa: E402
 import console  # noqa: E402
 import radio  # noqa: E402
+import adblock  # noqa: E402
 import cloud  # noqa: E402
 import wifi  # noqa: E402
 from core import JOBS, SESSIONS, load_config, module_cfg, save_config, start_job  # noqa: E402
@@ -35,6 +36,7 @@ SETTING_KEYS = {
     "tunnel": {"token"},
     "radio": {"buffer_sec", "drive_upload", "drive_folder", "drive_delete_local"},
     "ddns": {"mydns_id", "mydns_password", "mydns_ipv6", "custom_urls", "interval_min"},
+    "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
 }
 
 
@@ -361,6 +363,12 @@ class Handler(BaseHTTPRequestHandler):
             d = self.body_json()
             return self.send_json({"job": start_job("cloud:mode", cloud.set_mode, d.get("name", ""),
                                                     bool(d.get("readonly"))).id})
+        if p == "/api/adblock/apply":
+            return self.send_json({"job": start_job("adblock:apply", modules.enable, "adblock").id})
+        if p == "/api/adblock/update":
+            return self.send_json({"job": start_job("adblock:lists", adblock.sync_lists).id})
+        if p == "/api/adblock/pause":
+            return self.send_json(adblock.pause(int(self.body_json().get("seconds") or 0)))
         if p == "/api/nas/fix":
             return self.send_json({"job": start_job("nas:port-fix", lambda job: modules.omv_set_port(job, 8080)).id})
         if p == "/api/tv/firmware/fetch":

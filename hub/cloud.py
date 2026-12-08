@@ -2,7 +2,6 @@
 
 - 対応: Google ドライブ / OneDrive / Dropbox / Box / pCloud(ブラウザで許可)、
         MEGA / Filen(メール・パスワード)、Nextcloud / ownCloud / InfiniCLOUD / その他の WebDAV
-- 対応できないもの: MediaFire / Degoo(rclone が未対応。公開された API がない)
 - つないだフォルダ: Pi では /srv/mfs-cloud/<名前>、Jellyfin では /data/srv/mfs-cloud/<名前>
 - 既定は読み書き可能。画面で読み取り専用に切り替えられる
 - 起動時に自動でつなぐ(systemd: mfs-cloud@<名前>.service)
@@ -55,7 +54,6 @@ PROVIDERS = {
     "webdav":      {"label": "その他の WebDAV", "type": "webdav", "auth": "password", "opts": {"vendor": "other"},
                     "fields": ["url", "user", "password"], "map": {"url": "url", "user": "user", "password": "pass"}},
 }
-UNSUPPORTED = {"mediafire": "MediaFire", "degoo": "Degoo"}
 SECRET_KEYS = {"pass", "password", "api_key", "2fa"}   # rclone.conf に難読化して書く項目
 
 UNIT_TEXT = """[Unit]
@@ -181,9 +179,7 @@ def status():
     providers = [{"id": k, "label": v["label"], "auth": v["auth"], "fields": v.get("fields", [])}
                  for k, v in PROVIDERS.items()]
     return {"rclone": rclone_version() >= (1, 73), "rclone_version": ".".join(map(str, rclone_version())),
-            "entries": out, "providers": providers,
-            "unsupported": [{"id": k, "label": v} for k, v in UNSUPPORTED.items()],
-            "oauth": oauth_state()}
+            "entries": out, "providers": providers, "oauth": oauth_state()}
 
 
 # ------------------------------------------------------------------ ブラウザでの許可(OAuth)
@@ -401,8 +397,6 @@ def _start(job, e):
 
 def add(job, data):
     provider = data.get("provider", "")
-    if provider in UNSUPPORTED:
-        raise RuntimeError(f"{UNSUPPORTED[provider]} は rclone が対応していないため、つなげません")
     p = PROVIDERS.get(provider)
     if not p:
         raise RuntimeError("サービスを選んでください")

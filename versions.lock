@@ -3,7 +3,7 @@
 # 実機検証が済んだ版をここに固定し、同じ版を mirror ワークフローで GHCR / Releases に保全する。
 # 「要確認」のついた行は、Pi 5 実機で動作を確認したら確定させる。
 
-KIT_VERSION=0.3.0
+KIT_VERSION=0.4.0
 KIT_REPO=compact-git/multi-frost-server
 
 # ---- 地デジ ----
@@ -13,6 +13,9 @@ EPGSTATION_IMAGE=l3tnun/epgstation:v2.10.0-debian
 DVBCONF_REPO=https://github.com/Chinachu/dvbconf-for-isdb.git
 DVBCONF_REF=master
 PXS1UD_DRIVER_URL=http://plex-net.co.jp/plex/px-s1ud/PX-S1UD_driver_Ver.1.0.1.zip
+
+# ---- 広告ブロック(Pi-hole v6) ----
+PIHOLE_IMAGE=pihole/pihole:2026.11.0
 
 # ---- クラウド(Nextcloud) ----
 NEXTCLOUD_IMAGE=nextcloud:33-apache

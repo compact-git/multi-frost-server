@@ -3,7 +3,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtBytes = n => { if (n == null) return "-"; const u = ["B","KB","MB","GB","TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + u[i]; };
 const host = location.hostname;
-const ICONS = {vpn:"🛡", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", tunnel:"🌐", ddns:"🔁"};
+const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", tunnel:"🌐", ddns:"🔁"};
 let STATUS = null;
 
 async function api(path, opt = {}) {
@@ -109,7 +109,7 @@ function cardHtml(m) {
   const total = (m.containers || []).length;
   let chip = m.enabled ? `<span class="chip ok">${t("on")}</span>` : `<span class="chip">${t("off")}</span>`;
   if (m.enabled && total && running < total) chip = `<span class="chip warn">${running}/${total}</span>`;
-  const open = m.enabled && m.port ? `<a href="${link(m.port)}" target="_blank" rel="noopener">${t("open")} ↗</a>` : "";
+  const open = m.enabled && m.port ? `<a href="${link(m.port, m.path || "")}" target="_blank" rel="noopener">${t("open")} ↗</a>` : "";
   return `<div class="panel card" id="card-${m.id}">
     <div class="head"><div class="ico">${ICONS[m.id]}</div>
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
@@ -149,6 +149,35 @@ function cardBody(m) {
       <label>${t("cloud_pw")}<input data-k="admin_password" type="password" value="${esc(S.admin_password)}"></label>
       <label>${t("cloud_host")}<input data-k="public_host" placeholder="cloud.example.com" value="${esc(S.public_host)}"></label>
       <p class="muted">${t("cloud_note")}</p><button data-act="save">${t("save")}</button></details>`;
+  case "adblock": {
+    const st = m.stats || {};
+    const ups = [["google", "Google"], ["cloudflare", "Cloudflare"], ["quad9", "Quad9"], ["custom", t("ab_custom")]];
+    let h = "";
+    if (m.enabled && st.running && st.total != null) {
+      const paused = st.blocking && st.blocking !== "enabled";
+      h += `<table><tr><td>${t("ab_queries")}</td><td>${Number(st.total).toLocaleString()}</td></tr>
+        <tr><td>${t("ab_blocked")}</td><td>${Number(st.blocked).toLocaleString()} (${(st.percent || 0).toFixed(1)}%)</td></tr>
+        <tr><td>${t("ab_domains")}</td><td>${Number(st.domains || 0).toLocaleString()}</td></tr>
+        <tr><td>${t("ab_state")}</td><td><span class="chip ${paused ? "warn" : "ok"}">${t(paused ? "ab_paused" : "ab_on")}</span>${paused && st.timer ? " " + Math.ceil(st.timer / 60) + t("ab_min") : ""}</td></tr></table>
+        <div class="row">${paused ? `<button data-act="ab-resume">${t("ab_resume")}</button>` : `<button data-act="ab-pause">${t("ab_pause5")}</button>`}
+          <button data-act="ab-lists">${t("ab_update")}</button></div>
+        <p class="muted">${t("ab_router").replace("%ip", esc((st.ips || [])[0] || "?"))}</p>`;
+    } else if (m.enabled && st.error) {
+      h += `<p class="err">${esc(st.error)}</p>`;
+    } else if (!m.enabled) {
+      h += `<p class="muted">${t("ab_intro")}</p>`;
+    }
+    if (st.port53 && st.port53.length) h += `<p class="err">${t("ab_port53")}: ${esc(st.port53.join(", "))}</p>`;
+    h += `<details><summary>${t("settings")}</summary>
+      <label>${t("ab_pw")}<input data-k="password" type="password" value="${esc(S.password)}"></label>
+      <label>${t("ab_upstream")}<select data-k="upstream">${ups.map(([v, l]) => `<option value="${v}" ${(S.upstream || "google") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+      <label>${t("ab_upstream_custom")}<input data-k="upstream_custom" placeholder="1.1.1.1;8.8.8.8" value="${esc(S.upstream_custom)}"></label>
+      <label class="row" style="margin:6px 0"><input type="checkbox" data-k="firebog" style="width:auto;flex:none;min-width:0" ${S.firebog === false ? "" : "checked"}> ${t("ab_firebog")}</label>
+      <label>${t("ab_custom_lists")}<textarea data-k="custom_lists" rows="3" placeholder="https://...">${esc(S.custom_lists)}</textarea></label>
+      <div class="row"><button data-act="save">${t("save")}</button>${m.enabled ? `<button data-act="ab-apply">${t("ab_apply")}</button>` : ""}</div>
+      <p class="muted">${t("ab_notes")}</p></details>`;
+    return h;
+  }
   case "media":
     return `<p class="muted">Kodi: 「Jellyfin for Kodi」 / WebDAV: Nextcloud</p>`;
   case "radio":
@@ -181,7 +210,7 @@ function bindCard(m) {
   const card = $("#card-" + m.id);
   card.querySelector(".switch input").onchange = async e => {
     const on = e.target.checked;
-    if (!on && !confirm(t("confirm_off"))) { e.target.checked = true; return; }
+    if (!on && !confirm(t(m.id === "adblock" ? "ab_confirm_off" : "confirm_off"))) { e.target.checked = true; return; }
     try {
       const r = await post(`/api/module/${m.id}/${on ? "enable" : "disable"}`);
       // NAS の初回導入中は 80 番を OMV に明け渡すので、予備ポートへ移って経過を表示
@@ -199,6 +228,13 @@ function bindCard(m) {
   act("ddns-test", async () => {
     const r = await post("/api/ddns/test"); const pre = card.querySelector("[data-ddns]");
     pre.classList.remove("hidden"); pre.textContent = (r.result || []).join("\n");
+  });
+  act("ab-pause", async () => { try { await post("/api/adblock/pause", {seconds: 300}); refresh(); } catch (e) { toast(e.message); } });
+  act("ab-resume", async () => { try { await post("/api/adblock/pause", {seconds: 0}); refresh(); } catch (e) { toast(e.message); } });
+  act("ab-lists", async () => { const r = await post("/api/adblock/update"); showJob(r.job); });
+  act("ab-apply", async () => {
+    const body = {}; card.querySelectorAll("[data-k]").forEach(i => body[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value);
+    await post(`/api/module/${m.id}/settings`, body); const r = await post("/api/adblock/apply"); showJob(r.job);
   });
   act("nas-fix", async () => { const r = await post("/api/nas/fix"); showJob(r.job); });
   act("fw-fetch", async () => { const r = await post("/api/tv/firmware/fetch"); showJob(r.job); });
@@ -359,8 +395,7 @@ async function loadCloud() {
   $("#cl-warn").textContent = CL.rclone ? "" : t("cl_old_rclone");
   $("#cl-warn").classList.toggle("hidden", CL.rclone);
   const sel = $("#cl-provider"), cur = sel.value;
-  sel.innerHTML = CL.providers.map(p => `<option value="${p.id}">${esc(p.label)}</option>`).join("") +
-    CL.unsupported.map(p => `<option value="${p.id}" disabled>${esc(p.label)} ${t("cl_unsupported")}</option>`).join("");
+  sel.innerHTML = CL.providers.map(p => `<option value="${p.id}">${esc(p.label)}</option>`).join("");
   if (cur && CL.providers.some(p => p.id === cur)) sel.value = cur;
   clFields();
   $("#cl-list").innerHTML = CL.entries.length ? CL.entries.map(e => `
@@ -396,7 +431,6 @@ function clFields() {
   $("#cl-oauth-link").innerHTML = ""; $("#cl-oauth-url").value = "";
   $("#cl-name").placeholder = id + "-1";
   $("#cl-hint").textContent = t(oauth ? "cl_hint_oauth" : "cl_hint_" + id);
-  if (CL.unsupported.length) $("#cl-hint").textContent += " " + t("cl_unsupported_msg");
 }
 $("#cl-provider").onchange = clFields;
 $("#cl-oauth-start").onclick = async () => {
