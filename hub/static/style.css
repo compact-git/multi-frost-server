@@ -137,3 +137,19 @@ input.bad{border-color:var(--ng)}
   background:#3a2c08;border-bottom:2px solid var(--warn);padding:10px 16px;color:#fff3d0}
 .netbar b{color:var(--warn)}
 .netbar button{flex:none;background:var(--warn);color:#222;font-weight:700}
+
+.cardbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 10px}
+.cardbar .cb{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:var(--muted);cursor:pointer}
+.cardbar .cb input{width:auto;min-width:0;flex:none}
+#ui-order.on{background:var(--accent);color:#06121c}
+#mods.packed{display:flex;gap:16px;align-items:flex-start}
+#mods.packed .mcol{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:16px}
+.card.folded .body,.card.folded>.row{display:none}
+.card.folded{gap:0}
+.card .fold{flex:none;padding:2px 8px;font-size:14px;background:transparent;border:1px solid var(--line)}
+.card .reorder{display:flex;align-items:center;gap:6px}
+.card .reorder .grip{cursor:grab;font-size:20px;color:var(--muted);padding:0 4px}
+.card .reorder button{padding:4px 10px}
+.card.reordering{cursor:grab;user-select:none}
+.card.dragging{opacity:.4}
+.card.dropto{outline:2px dashed var(--accent);outline-offset:3px}

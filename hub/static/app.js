@@ -118,12 +118,66 @@ async function refresh() {
     <div><span>${t("sys_disk")} (${esc(STATUS.data_root)})</span><b>${fmtBytes(s.disk_total - s.disk_used)}</b><div class="bar-meter"><i style="width:${diskPct}%"></i></div></div>
     <div><span>${t("sys_ip")}</span><b style="font-size:14px">${esc((s.ips || []).slice(0, 2).join(" "))}</b></div>
     ${s.boot_sd ? `<div style="grid-column:1/-1" class="muted">⚠ ${t("sd_warn")}</div>` : ""}`;
-  $("#mods").innerHTML = STATUS.modules.map(cardHtml).join("");
-  STATUS.modules.forEach(bindCard);
+  UI = Object.assign({packed: true, fold_off: false, order: []}, STATUS.ui || {});
+  const mods = sortedModules();
+  $("#mods").innerHTML = mods.map(cardHtml).join("");
+  mods.forEach(bindCard);
+  $("#ui-packed").checked = !!UI.packed; $("#ui-fold").checked = !!UI.fold_off;
+  applyCardLayout();
   $("#root-path").value = STATUS.data_root;
 }
 
 function link(port, path = "") { return `${location.protocol}//${host}:${port}${path}`; }
+
+// ------------------------------------------------------------ カードの並び順・詰め方
+let UI = {packed: true, fold_off: false, order: []};
+let REORDER = false;
+const UNFOLD = new Set();   // たたんだカードのうち、一時的に開いたもの
+function sortedModules() {
+  const ids = STATUS.modules.map(m => m.id);
+  const order = (UI.order || []).filter(id => ids.includes(id)).concat(ids.filter(id => !(UI.order || []).includes(id)));
+  return order.map(id => STATUS.modules.find(m => m.id === id));
+}
+function saveUi(part) { Object.assign(UI, part); post("/api/ui", part).catch(e => toast(e.message)); }
+function cardFolded(m) { return REORDER || (UI.fold_off && !m.enabled && !UNFOLD.has(m.id)); }
+// 詰めて並べる: カードを、いちばん短い列へ順に入れていく(左上から読む順は保つ)
+function applyCardLayout() {
+  const box = $("#mods");
+  const cards = [...box.querySelectorAll(".card")];
+  box.querySelectorAll(".mcol").forEach(c => c.remove());
+  cards.forEach(c => box.appendChild(c));
+  const packed = UI.packed && !REORDER;
+  box.classList.toggle("packed", packed);
+  if (!packed) return;
+  const n = Math.max(1, Math.floor((box.clientWidth + 16) / (320 + 16)));
+  if (n === 1) { box.classList.remove("packed"); return; }
+  const cols = Array.from({length: n}, () => { const d = document.createElement("div"); d.className = "mcol"; box.appendChild(d); return d; });
+  cards.forEach(c => { cols.reduce((a, b) => (b.offsetHeight < a.offsetHeight ? b : a)).appendChild(c); });
+}
+let layoutTimer = null;
+window.addEventListener("resize", () => { clearTimeout(layoutTimer); layoutTimer = setTimeout(applyCardLayout, 200); });
+function moveCard(id, delta) {
+  const order = sortedModules().map(m => m.id);
+  const i = order.indexOf(id), j = i + delta;
+  if (j < 0 || j >= order.length) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  saveUi({order}); redrawCards();
+}
+function redrawCards() {
+  const mods = sortedModules();
+  $("#mods").innerHTML = mods.map(cardHtml).join("");
+  mods.forEach(bindCard);
+  applyCardLayout();
+}
+$("#ui-packed").onchange = e => { saveUi({packed: e.target.checked}); applyCardLayout(); };
+$("#ui-fold").onchange = e => { UNFOLD.clear(); saveUi({fold_off: e.target.checked}); redrawCards(); };
+$("#ui-order").onclick = () => {
+  REORDER = !REORDER;
+  $("#ui-order").textContent = t(REORDER ? "ui_order_done" : "ui_order");
+  $("#ui-order").classList.toggle("on", REORDER);
+  $("#ui-order-hint").classList.toggle("hidden", !REORDER);
+  redrawCards();
+};
 
 function cardHtml(m) {
   const running = (m.containers || []).filter(c => c.state === "running").length;
@@ -134,10 +188,14 @@ function cardHtml(m) {
   const kind = m.kind === "compose"
     ? `<span class="chip kind docker" title="${t("kind_docker_d")}">Docker</span>`
     : `<span class="chip kind system" title="${t("kind_system_d")}">System</span>`;
-  return `<div class="panel card" id="card-${m.id}">${kind}
+  const folded = cardFolded(m);
+  const ctl = REORDER ? `<span class="reorder"><span class="grip" title="${t("ui_drag")}">⠿</span>
+      <button data-mv="-1" title="${t("ui_prev")}">◀</button><button data-mv="1" title="${t("ui_next")}">▶</button></span>`
+    : (UI.fold_off && !m.enabled ? `<button class="fold" data-fold title="${t(folded ? "ui_unfold" : "ui_refold")}">${folded ? "▸" : "▾"}</button>` : "");
+  return `<div class="panel card ${folded ? "folded" : ""} ${REORDER ? "reordering" : ""}" id="card-${m.id}" data-id="${m.id}" ${REORDER ? 'draggable="true"' : ""}>${kind}
     <div class="head"><div class="ico">${ICONS[m.id]}</div>
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
-      ${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label></div>
+      ${REORDER ? ctl : `${ctl}${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label>`}</div>
     <div class="body">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${["tunnel", "ddns", "vpn"].includes(m.id) ? mcExplain() : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}</div>
     <div class="row">${open}</div></div>`;
 }
@@ -233,8 +291,27 @@ function cardBody(m) {
 }
 
 const HOWTO_OPEN = new Set();
+let DRAG_ID = null;
 function bindCard(m) {
   const card = $("#card-" + m.id);
+  if (REORDER) {
+    card.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => moveCard(m.id, +b.dataset.mv));
+    card.ondragstart = e => { DRAG_ID = m.id; card.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", m.id); };
+    card.ondragend = () => { card.classList.remove("dragging"); document.querySelectorAll(".card.dropto").forEach(c => c.classList.remove("dropto")); };
+    card.ondragover = e => { if (DRAG_ID && DRAG_ID !== m.id) { e.preventDefault(); card.classList.add("dropto"); } };
+    card.ondragleave = () => card.classList.remove("dropto");
+    card.ondrop = e => {
+      e.preventDefault();
+      const cur = sortedModules().map(x => x.id);
+      const from = cur.indexOf(DRAG_ID), to = cur.indexOf(m.id);
+      const order = cur.filter(id => id !== DRAG_ID);
+      order.splice(order.indexOf(m.id) + (from < to ? 1 : 0), 0, DRAG_ID);
+      DRAG_ID = null; saveUi({order}); redrawCards();
+    };
+    return;
+  }
+  const fb = card.querySelector("[data-fold]");
+  if (fb) fb.onclick = () => { UNFOLD.has(m.id) ? UNFOLD.delete(m.id) : UNFOLD.add(m.id); redrawCards(); };
   card.querySelector(".switch input").onchange = async e => {
     const on = e.target.checked;
     if (!on && !confirm(t(m.id === "adblock" ? "ab_confirm_off" : m.id === "game" ? "gm_confirm_off" : "confirm_off"))) { e.target.checked = true; return; }

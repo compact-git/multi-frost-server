@@ -189,7 +189,8 @@ class Handler(BaseHTTPRequestHandler):
         cfg = load_config()
         if p == "/api/status":
             return self.send_json({"system": core.system_status(), "data_root": core.data_root(cfg),
-                                   "modules": [modules.status(m, cfg) for m in modules.MODULE_IDS]})
+                                   "modules": [modules.status(m, cfg) for m in modules.MODULE_IDS],
+                                   "ui": cfg.get("ui") or {}})
         m = re.fullmatch(r"/api/jobs/(\w+)", p)
         if m:
             j = JOBS.get(m.group(1))
@@ -373,6 +374,18 @@ class Handler(BaseHTTPRequestHandler):
             fn = modules.enable if act == "enable" else modules.disable
             job = start_job(f"{mid}:{act}", fn, mid)
             return self.send_json({"job": job.id})
+        if p == "/api/ui":   # ホームのカードの並び順・詰め方(どの端末から見ても同じにする)
+            d = self.body_json()
+            cfg = load_config()
+            ui = dict(cfg.get("ui") or {})
+            if isinstance(d.get("order"), list):
+                ui["order"] = [x for x in d["order"] if x in modules.MODULE_IDS]
+            for k in ("packed", "fold_off"):
+                if k in d:
+                    ui[k] = bool(d[k])
+            cfg["ui"] = ui
+            save_config(cfg)
+            return self.send_json(ui)
         if p == "/api/lang":
             cfg = load_config()
             cfg["lang"] = self.body_json().get("lang", "auto")
