@@ -172,7 +172,8 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/me":
                 cfg = load_config()
                 return self.send_json({"setup": cfg["admin"] is None, "logged_in": self.authed(),
-                                       "lang": cfg.get("lang", "auto"), "kit": core.VERSIONS.get("KIT_VERSION")})
+                                       "lang": cfg.get("lang", "auto"), "kit": core.VERSIONS.get("KIT_VERSION"),
+                                       "net_pending": netcfg.pending_public()})
             if not self.authed():
                 return self.err("login required", 401)
             return self.route_get(p, q)
@@ -342,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True}, headers={
                     "Set-Cookie": f"{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"})
             if p == "/api/net/confirm":
-                return self.send_json(netcfg.confirm(self.body_json().get("token", "")))
+                return self.send_json(netcfg.confirm(self.body_json().get("token") or None, self.headers.get("Host", "")))
             if not self.authed():
                 return self.err("login required", 401)
             return self.route_write(method, p)

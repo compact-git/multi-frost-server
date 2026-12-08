@@ -132,3 +132,8 @@ pre.console{min-height:120px;max-height:60vh;background:#050b10;color:#cfe9d8;fo
 .oauth-note p{margin:4px 0 0;line-height:1.55}
 input.bad{border-color:var(--ng)}
 #card-game td button{white-space:nowrap}
+
+.netbar{position:sticky;top:0;z-index:50;display:flex;gap:12px;align-items:center;justify-content:space-between;
+  background:#3a2c08;border-bottom:2px solid var(--warn);padding:10px 16px;color:#fff3d0}
+.netbar b{color:var(--warn)}
+.netbar button{flex:none;background:var(--warn);color:#222;font-weight:700}

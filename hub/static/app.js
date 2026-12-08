@@ -23,9 +23,30 @@ const post = (p, b = {}) => api(p, {method: "POST", body: b});
 function toast(msg) { alert(msg); }
 
 // ------------------------------------------------------------ 認証
+// ネットワーク設定の確定待ち(ログイン前の画面にも出す。新しいアドレスで開けた画面から確定する)
+let netbarTimer = null;
+function showNetBar(np) {
+  const bar = $("#netbar");
+  clearInterval(netbarTimer);
+  if (!np || !np.pending) { bar.classList.add("hidden"); return; }
+  let left = np.left;
+  const draw = () => {
+    if (left <= 0) { bar.classList.add("hidden"); clearInterval(netbarTimer); return; }
+    bar.classList.remove("hidden");
+    bar.innerHTML = `<div><b>${t("nb_title")}</b> <span>(${t("ip_left")} ${left}${t("ip_sec")})</span><br><span>${t("nb_desc")}</span></div>
+      <button id="nb-go">${t("nb_confirm")}</button>`;
+    $("#nb-go").onclick = async () => {
+      try { await post("/api/net/confirm", {}); clearInterval(netbarTimer); bar.classList.add("hidden"); toast(t("ip_confirmed")); }
+      catch (e) { toast(e.message); }
+    };
+  };
+  draw(); netbarTimer = setInterval(() => { left--; draw(); }, 1000);
+}
+
 async function boot() {
   const me = await api("/api/me");
   pickLang(me.lang);
+  if (!new URLSearchParams(location.search).get("netconfirm")) showNetBar(me.net_pending);
   $("#ver").textContent = "Multi Frost Server v" + (me.kit || "?") + " — © compact";
   if (me.logged_in) {
     $("#auth").classList.add("hidden"); $("#main").classList.remove("hidden"); $("#tabs").classList.remove("hidden"); refresh();

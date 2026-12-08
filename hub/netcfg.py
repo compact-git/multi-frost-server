@@ -111,16 +111,16 @@ def apply(name, mode, address="", prefix=24, gateway="", dns=""):
     return provisional(lambda: _apply_values(name, *new),
                        lambda: _apply_values(name, old.get("ipv4.method") or "auto", old.get("ipv4.addresses", ""),
                                              old.get("ipv4.gateway", ""), old.get("ipv4.dns", "")),
-                       new_addr, name)
+                       new_addr, name, old_address=cur["address"])
 
 
-def provisional(do, undo, address=None, label=""):
+def provisional(do, undo, address=None, label="", old_address=None):
     """変更を「仮」で行い、CONFIRM_SEC 秒以内に新しいアドレスから確定しなければ undo で元に戻す。
     do が例外を出した(つながらなかった)場合は、すぐに元へ戻す。"""
     if PENDING.get("cur"):
         raise RuntimeError("確定待ちの変更があります。確定するか、元に戻るのを待ってください")
     token = secrets.token_urlsafe(16)
-    PENDING["cur"] = {"token": token, "name": label, "address": address,
+    PENDING["cur"] = {"token": token, "name": label, "address": address, "old": old_address,
                       "deadline": time.time() + CONFIRM_SEC + 3, "error": None}
 
     def worker():
@@ -156,10 +156,37 @@ def provisional(do, undo, address=None, label=""):
     return {"token": token, "address": address, "host": f"{host}.local", "seconds": CONFIRM_SEC}
 
 
-def confirm(token):
+def pending_public():
+    """ログイン前の画面にも出す、確定待ちの情報(合言葉は含めない)。"""
+    p = PENDING.get("cur")
+    if not p:
+        return {"pending": False}
+    return {"pending": True, "left": max(0, int(p["deadline"] - time.time())), "address": p.get("address")}
+
+
+def host_ok(host):
+    """この管理画面が「元のアドレス以外」から開かれていれば、新しい設定でつながっている証拠になる。"""
+    p = PENDING.get("cur")
+    if not p:
+        return False
+    h = (host or "").strip().lower()
+    h = h[1:h.index("]")] if h.startswith("[") and "]" in h else h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+    if not h:
+        return False
+    if p.get("address") and h == p["address"]:
+        return True
+    if h.endswith(".local"):
+        return True
+    return bool(p.get("old")) and h != p["old"]
+
+
+def confirm(token=None, host=None):
     with _lock:
         p = PENDING.get("cur")
-        if not p or not secrets.compare_digest(p["token"], token or ""):
+        ok = p and ((token and secrets.compare_digest(p["token"], token)) or (not token and host_ok(host)))
+        if not ok:
+            if p and not token:
+                raise RuntimeError("この画面は元のアドレスで開かれています。新しいアドレスで管理画面を開いてから確定してください")
             raise RuntimeError("確定できる変更がありません(時間切れで元に戻った可能性があります)")
         PENDING.pop("cur")
     # Nextcloud に新しいアドレスを登録する(少し待ってから)

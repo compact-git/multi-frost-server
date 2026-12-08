@@ -186,7 +186,8 @@ def set_mode(m):
         cfg = load_config()
         cfg["net_mode"] = cur
         save_config(cfg)
-    return netcfg.provisional(do, undo, address, f"mode:{m}")
+    old = {"wired": (wifi or {}).get("ip"), "wifi": (eth or {}).get("ip")}.get(m)
+    return netcfg.provisional(do, undo, address, f"mode:{m}", old_address=old)
 
 
 # ---------------------------------------------------------------- Wi-Fi の接続先
@@ -264,7 +265,8 @@ def connect(ssid, password="", hidden=False, security=""):
     # Wi-Fi で管理画面を開いているときは、つながる先が変わるとアドレスも変わることがある
     via_wifi = mode() == "wifi" or not (devs.get("eth") or {}).get("ip")
     address = None if via_wifi else (devs.get("eth") or {}).get("ip")
-    return netcfg.provisional(do, undo, address, f"wifi:{ssid}")
+    return netcfg.provisional(do, undo, address, f"wifi:{ssid}",
+                              old_address=(devs.get("wifi") or {}).get("ip") if via_wifi else None)
 
 
 def forget(name):
