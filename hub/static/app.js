@@ -924,7 +924,7 @@ function clFields() {
   const id = $("#cl-provider").value, p = CL.providers.find(x => x.id === id);
   if (!p) return;
   const oauth = p.auth === "oauth";
-  $("#cl-fields").innerHTML = p.fields.map(f => CL_FIELD[f](id)).join("");
+  $("#cl-fields").innerHTML = p.fields.filter(f => CL_FIELD[f]).map(f => CL_FIELD[f](id)).join("");
   $("#cl-oauth").classList.toggle("hidden", !oauth);
   $("#cl-oauth-link").innerHTML = ""; $("#cl-oauth-url").value = "";
   $("#cl-name").placeholder = id + "-1";

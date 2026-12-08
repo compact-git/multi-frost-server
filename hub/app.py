@@ -95,6 +95,20 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("too large")
         return self.rfile.read(n)
 
+    def send_index(self):
+        """index.html の /static/… に版番号を付けて返す(キットを更新したら必ず新しい画面のファイルを読む)。"""
+        with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        v = re.sub(r"[^\w.-]", "", str(core.VERSIONS.get("KIT_VERSION") or "0"))
+        html = re.sub(r'((?:src|href)="/static/[^"?]+\.(?:js|css))"', rf'\1?v={v}"', html)
+        body = html.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
+
     def send_file(self, path, ctype=None, download_name=None):
         size = os.path.getsize(path)
         ctype = ctype or mimetypes.guess_type(path)[0] or "application/octet-stream"
@@ -117,6 +131,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(end - start + 1))
         if code == 206:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        if path.startswith(STATIC):
+            # 画面のファイルは毎回確かめさせる(更新後に古い画面が残ると、ボタンや欄が出ないことがある。
+            # Cloudflare Tunnel 経由だと Cloudflare にも残るため)
+            self.send_header("Cache-Control", "no-cache")
         if download_name:
             from urllib.parse import quote
             self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(download_name)}")
@@ -170,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
             if p == "/" or p == "/index.html":
-                return self.send_file(os.path.join(STATIC, "index.html"), "text/html; charset=utf-8")
+                return self.send_index()
             if p.startswith("/static/"):
                 f = os.path.normpath(os.path.join(STATIC, p[len("/static/"):]))
                 if not f.startswith(STATIC) or not os.path.isfile(f):
