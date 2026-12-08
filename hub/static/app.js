@@ -331,6 +331,14 @@ function bindCard(m) {
     const on = e.target.checked;
     if (!on && !confirm(t(m.id === "adblock" ? "ab_confirm_off" : m.id === "game" ? "gm_confirm_off" : "confirm_off"))) { e.target.checked = true; return; }
     try {
+      // ON にするときは、カードの「設定」に入れたまま保存していない内容も先に保存する
+      if (on) {
+        const inputs = card.querySelectorAll("[data-k]");
+        if (inputs.length) {
+          const body = {}; inputs.forEach(i => body[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value);
+          await post(`/api/module/${m.id}/settings`, body);
+        }
+      }
       const r = await post(`/api/module/${m.id}/${on ? "enable" : "disable"}`);
       // NAS の初回導入中は 80 番を OMV に明け渡すので、予備ポートへ移って経過を表示
       if (m.id === "nas" && on && !m.installed && location.port !== "8090") { location.href = `${location.protocol}//${host}:8090/?job=${r.job}`; return; }
