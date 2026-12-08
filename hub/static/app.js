@@ -337,6 +337,7 @@ function bindCard(m) {
         if (inputs.length) {
           const body = {}; inputs.forEach(i => body[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value);
           await post(`/api/module/${m.id}/settings`, body);
+          if (card._setDirty) card._setDirty(false);
         }
       }
       const r = await post(`/api/module/${m.id}/${on ? "enable" : "disable"}`);
@@ -349,11 +350,33 @@ function bindCard(m) {
   const how = card.querySelector(".howto");   // 画面を描き直しても「使い方」を開いたままにする
   if (how) { how.open = HOWTO_OPEN.has(m.id); how.ontoggle = () => how.open ? HOWTO_OPEN.add(m.id) : HOWTO_OPEN.delete(m.id); }
   const act = (name, fn) => { const b = card.querySelector(`[data-act="${name}"]`); if (b) b.onclick = fn; };
-  act("save", async () => {
+  // 設定を変えたら、カード下部に「未保存」の帯と保存ボタンを出す(設定が長くても画面下に張り付く)
+  const saveBtns = [...card.querySelectorAll('[data-act="save"]')];
+  let bar = null;
+  const doSave = async () => {
     const body = {};
     card.querySelectorAll("[data-k]").forEach(i => body[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value);
-    try { await post(`/api/module/${m.id}/settings`, body); toast(t("saved")); } catch (e) { toast(e.message); }
-  });
+    try { await post(`/api/module/${m.id}/settings`, body); toast(t("saved")); setDirty(false); } catch (e) { toast(e.message); }
+  };
+  const setDirty = d => {
+    saveBtns.forEach(b => b.classList.toggle("dirty", d));
+    if (d && !bar) {
+      bar = document.createElement("div"); bar.className = "dirtybar";
+      bar.innerHTML = `<span>⚠ ${t("unsaved")}</span><button>${t("save")}</button>`;
+      bar.querySelector("button").onclick = doSave;
+      card.appendChild(bar); applyCardLayout && setTimeout(applyCardLayout, 0);
+    } else if (!d && bar) { bar.remove(); bar = null; }
+  };
+  card._setDirty = setDirty;
+  if (saveBtns.length) {
+    const mark = e => {
+      const el = e.target;
+      if (el.matches("[data-k]") || el.closest("[data-tnrows]") || el.matches('[data-act="tn-add"]')) setDirty(true);
+    };
+    card.addEventListener("input", mark); card.addEventListener("change", mark);
+    card.addEventListener("click", e => { if (e.target.matches('[data-tnx], [data-act="tn-add"]')) setDirty(true); });
+  }
+  saveBtns.forEach(b => b.onclick = doSave);
   act("ddns-test", async () => {
     const r = await post("/api/ddns/test"); const pre = card.querySelector("[data-ddns]");
     pre.classList.remove("hidden"); pre.textContent = (r.result || []).join("\n");
