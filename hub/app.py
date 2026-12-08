@@ -450,7 +450,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"job": start_job("cloud:remove", cloud.remove, d.get("name", "")).id})
             return self.send_json({"job": start_job("cloud:add", cloud.add, d).id})
         if p == "/api/cloud/oauth/start":
-            return self.send_json(cloud.oauth_start(self.body_json().get("provider", "")))
+            d = self.body_json()
+            return self.send_json(cloud.oauth_start(d.get("provider", ""), d.get("client_id", ""), d.get("client_secret", "")))
         if p == "/api/cloud/oauth/cancel":
             cloud.oauth_cancel()
             return self.send_json({"ok": True})

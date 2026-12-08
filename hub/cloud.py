@@ -34,7 +34,7 @@ _conf_lock = threading.Lock()
 # ------------------------------------------------------------------ サービスの定義
 PROVIDERS = {
     "gdrive":      {"label": "Google ドライブ", "type": "drive", "auth": "oauth", "oauth": "drive",
-                    "opts": {"scope": "drive"}},
+                    "opts": {"scope": "drive"}, "fields": ["gclient"]},
     "onedrive":    {"label": "OneDrive", "type": "onedrive", "auth": "oauth", "oauth": "onedrive"},
     "dropbox":     {"label": "Dropbox", "type": "dropbox", "auth": "oauth", "oauth": "dropbox"},
     "box":         {"label": "Box", "type": "box", "auth": "oauth", "oauth": "box",
@@ -196,14 +196,30 @@ def oauth_state():
             "started": s["started"]}
 
 
-def oauth_start(provider):
+GCLIENT_RE = re.compile(r"^[\w-]+\.apps\.googleusercontent\.com$")
+
+
+def own_client(provider, client_id, client_secret):
+    """自分で作った OAuth クライアント(rclone 共用のものが混んで rate_limit_exceeded になるとき用)。"""
+    cid, sec = (client_id or "").strip(), (client_secret or "").strip()
+    if not cid and not sec:
+        return None
+    if provider != "gdrive":
+        return None
+    if not GCLIENT_RE.match(cid) or not sec:
+        raise RuntimeError("クライアント ID(…apps.googleusercontent.com)とクライアント シークレットを両方入れてください")
+    return cid, sec
+
+
+def oauth_start(provider, client_id="", client_secret=""):
     p = PROVIDERS.get(provider)
     if not p or p["auth"] != "oauth":
         raise RuntimeError("このサービスはブラウザでの許可を使いません")
+    own = own_client(provider, client_id, client_secret)
     oauth_cancel()
-    proc = subprocess.Popen([rclone_bin(), "authorize", p["oauth"], "--auth-no-open-browser"],
+    proc = subprocess.Popen([rclone_bin(), "authorize", p["oauth"], *(own or ()), "--auth-no-open-browser"],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    s = {"provider": provider, "proc": proc, "lines": [], "started": time.time()}
+    s = {"provider": provider, "proc": proc, "lines": [], "started": time.time(), "own": own}
     OAUTH["cur"] = s
 
     def reader():
@@ -416,11 +432,17 @@ def add(job, data):
 
     if p["auth"] == "oauth":
         if data.get("oauth_url"):
+            own = (OAUTH.get("cur") or {}).get("own")
             job.write("許可の結果を受け取っています")
             token, q = oauth_finish(data["oauth_url"])
             values["token"] = token
+            # 自分のクライアントで許可したトークンは、同じクライアントでないと更新できない
+            if own:
+                values["client_id"], values["client_secret"] = own
         elif prev.get("token"):
             values["token"] = prev["token"]
+            if prev.get("client_id"):
+                values["client_id"], values["client_secret"] = prev["client_id"], prev.get("client_secret", "")
         else:
             raise RuntimeError("先に「許可を始める」でサービスの許可を済ませてください")
         if provider == "onedrive":

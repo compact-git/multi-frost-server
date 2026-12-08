@@ -873,6 +873,10 @@ const CL_FIELD = {
   password: () => `<label><span>${t("cl_pw")}</span><input data-f="password" type="password" autocomplete="new-password"></label>`,
   twofa: () => `<label><span>${t("cl_twofa")}</span><input data-f="twofa" inputmode="numeric" autocomplete="one-time-code"></label>`,
   api_key: () => `<details><summary class="muted">${t("cl_apikey")}</summary><input data-f="api_key" type="password" autocomplete="off"></details>`,
+  gclient: () => `<details><summary class="muted">${t("cl_gclient")}</summary>
+    <p class="muted">${t("cl_gclient_d")}</p>
+    <label><span>${t("cl_gclient_id")}</span><input data-f="client_id" autocapitalize="off" autocomplete="off" placeholder="123456-abc.apps.googleusercontent.com"></label>
+    <label><span>${t("cl_gclient_secret")}</span><input data-f="client_secret" type="password" autocomplete="off" placeholder="GOCSPX-…"></label></details>`,
   region: () => `<label><span>${t("cl_region")}</span><select data-f="region"><option value="us">${t("cl_region_us")}</option><option value="eu">${t("cl_region_eu")}</option></select></label>`,
 };
 async function loadCloud() {
@@ -921,7 +925,8 @@ $("#cl-provider").onchange = clFields;
 $("#cl-oauth-start").onclick = async () => {
   $("#cl-oauth-link").textContent = "…";
   try {
-    const r = await post("/api/cloud/oauth/start", {provider: $("#cl-provider").value});
+    const f = k => { const i = $("#cl-fields").querySelector(`[data-f="${k}"]`); return i ? i.value : ""; };
+    const r = await post("/api/cloud/oauth/start", {provider: $("#cl-provider").value, client_id: f("client_id"), client_secret: f("client_secret")});
     $("#cl-oauth-link").innerHTML = `<a href="${esc(r.auth_url)}" target="_blank" rel="noopener">${t("cl_oauth_open")}</a>`;
   } catch (e) { $("#cl-oauth-link").textContent = ""; toast(e.message); }
 };
@@ -932,6 +937,10 @@ function clCheckOauth(v, quiet) {
   if (/127\.0\.0\.1:53682\/auth/.test(v)) return t("cl_oauth_before");
   if (/^http:\/\/(127\.0\.0\.1|localhost):53682\//.test(v)) return /[?&]code=/.test(v) ? "" : t("cl_oauth_nocode");
   if (/--->[\s\S]*<---/.test(v)) return "";                       // rclone authorize の出力(手動)
+  if (/accounts\.google\.com\/signin\/oauth\/error/.test(v)) {   // Google が rclone 共用の入口を混雑で止めた
+    const d = $("#cl-fields details"); if (d) d.open = true;
+    return t("cl_oauth_ratelimit");
+  }
   if (/accounts\.google|login\.microsoftonline|login\.live|dropbox\.com\/oauth|account\.box\.com|pcloud\.com/.test(v)) return t("cl_oauth_before");
   return t("cl_oauth_wrong");
 }
