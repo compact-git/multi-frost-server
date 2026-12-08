@@ -14,7 +14,22 @@ from core import STATE_DIR, load_config, module_cfg, run, sh
 
 CONTAINER = "mfs-pihole"
 API = "http://127.0.0.1:8053/api"
-FIREBOG_TICK = "https://v.firebog.net/hosts/lists.php?type=tick"
+# Firebog の3つの組み合わせ(多いほど強く止めるが、見たいページまで止まることが増える)
+FIREBOG = {
+    "tick": "https://v.firebog.net/hosts/lists.php?type=tick",        # おすすめ(約30件)。誤ブロックが少ない
+    "nocross": "https://v.firebog.net/hosts/lists.php?type=nocross",  # 標準(約45件)。たまに許可の手直しが要る
+    "all": "https://v.firebog.net/hosts/lists.php?type=all",          # すべて(約55件)。強力。こまめな手直しが要る
+}
+FIREBOG_NAMES = {"tick": "おすすめ(Ticked)", "nocross": "標準(Non-crossed)", "all": "すべて(All)"}
+
+
+def firebog_level(s):
+    v = s.get("firebog", "tick")
+    if v is True or v in ("true", "on", None, ""):
+        return "tick"       # 以前の「使う / 使わない」の設定から
+    if v is False or v in ("false", "off", "none"):
+        return "off"
+    return v if v in FIREBOG else "tick"
 UPSTREAMS = {
     "google": "8.8.8.8;8.8.4.4",
     "cloudflare": "1.1.1.1;1.0.0.1",
@@ -95,13 +110,14 @@ def restore_port53():
 def wanted_lists(job=None):
     s = settings()
     urls = []
-    if s.get("firebog", True):
+    level = firebog_level(s)
+    if level != "off":
         try:
-            with urllib.request.urlopen(FIREBOG_TICK, timeout=30) as r:
+            with urllib.request.urlopen(FIREBOG[level], timeout=30) as r:
                 urls += [l.strip() for l in r.read().decode("utf-8", "replace").splitlines()
                          if l.strip().startswith(("http://", "https://"))]
             if job:
-                job.write(f"Firebog のおすすめリスト: {len(urls)} 件")
+                job.write(f"Firebog のリスト「{FIREBOG_NAMES[level]}」: {len(urls)} 件")
         except Exception as e:  # noqa: BLE001
             if job:
                 job.write(f"Firebog のリストを取得できませんでした({e})。前回の登録を使います")

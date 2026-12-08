@@ -255,7 +255,11 @@ function cardBody(m) {
       <label>${t("ab_pw")}<input data-k="password" type="password" value="${esc(S.password)}"></label>
       <label>${t("ab_upstream")}<select data-k="upstream">${ups.map(([v, l]) => `<option value="${v}" ${(S.upstream || "google") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       <label>${t("ab_upstream_custom")}<input data-k="upstream_custom" placeholder="1.1.1.1;8.8.8.8" value="${esc(S.upstream_custom)}"></label>
-      <label class="row" style="margin:6px 0"><input type="checkbox" data-k="firebog" style="width:auto;flex:none;min-width:0" ${S.firebog === false ? "" : "checked"}> ${t("ab_firebog")}</label>
+      <label>${t("ab_firebog")}<select data-k="firebog">${(() => {
+        const cur = S.firebog === false || S.firebog === "off" ? "off" : (["tick", "nocross", "all"].includes(S.firebog) ? S.firebog : "tick");
+        return [["tick", t("ab_fb_tick")], ["nocross", t("ab_fb_nocross")], ["all", t("ab_fb_all")], ["off", t("ab_fb_off")]]
+          .map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`).join(""); })()}</select></label>
+      <p class="muted">${t("ab_fb_d")}</p>
       <label>${t("ab_custom_lists")}<textarea data-k="custom_lists" rows="3" placeholder="https://...">${esc(S.custom_lists)}</textarea></label>
       <div class="row"><button data-act="save">${t("save")}</button>${m.enabled ? `<button data-act="ab-apply">${t("ab_apply")}</button>` : ""}</div>
       <p class="muted">${t("ab_notes")}</p></details>`;
