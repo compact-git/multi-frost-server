@@ -109,7 +109,8 @@ howto_game:`<ol>
 <li>ディスクシステム(必須):<code>disksys.rom</code></li>
 <li>ゲームボーイアドバンス(なくても可):<code>gba_bios.bin</code></li>
 <li>ニンテンドーDS(なくても可):<code>bios7.bin</code>・<code>bios9.bin</code>・<code>firmware.bin</code></li></ul></li>
-<li><b>遊ぶ</b>:USB のゲームパッドを挿し、「電源」を ON にします。TV に出た画面で機種を選び、ソフトを選んで「実行」します。</li>
+<li><b>Bluetooth のコントローラー</b>:「Bluetooth コントローラー」を開き、コントローラーをペアリングの状態にして「コントローラーを探す」→「ペアリング」を押します。次からは電源を入れるだけでつながります。</li>
+<li><b>遊ぶ</b>:USB のゲームパッドを挿すか Bluetooth のコントローラーの電源を入れ、「電源」を ON にします。TV に出た画面で機種を選び、ソフトを選んで「実行」します。</li>
 <li><b>メニュー・セーブ</b>:遊んでいる途中で START と SELECT を同時に押すとメニューが開き、ステートセーブ・ロードや終了ができます。終わるときはメニューの「終了」か、カードの「電源」を OFF にします。</li></ol>`,
 
 howto_tunnel:`<p class="affects"><b>影響するもの</b>:Web の画面(Nextcloud・地デジ・メディアサーバー・管理画面など)を、家の外から https で開けるようになります。<br><b>影響しないもの</b>:VPN・マイクラ(マイクラは playit.gg を使います)。自宅の IP アドレスは隠れたままです。</p>
@@ -176,7 +177,7 @@ howto_radio:`<ol><li>Turn ON and open the Radio tab.</li><li>Choose where to pla
 howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cores automatically.</li>
 <li>Use ROMs dumped from software you own; upload them under ROMs (zip is OK).</li>
 <li>BIOS (dumped from your own console): PlayStation <code>scph5500/5501/5502.bin</code> (required), PC Engine CD <code>syscard3.pce</code>, Disk System <code>disksys.rom</code>, optional GBA <code>gba_bios.bin</code>, DS <code>bios7.bin</code> <code>bios9.bin</code> <code>firmware.bin</code>.</li>
-<li>Plug in a USB gamepad and turn Power ON. START + SELECT opens the menu (save states, quit).</li></ol>`,
+<li>Pair Bluetooth controllers under "Bluetooth controllers", or plug in a USB gamepad, then turn Power ON. START + SELECT opens the menu (save states, quit).</li></ol>`,
 howto_tunnel:`<p class="affects">Affects: web pages from outside over https. Not VPN or Minecraft (use playit.gg).</p><ol><li>In Cloudflare Zero Trust → Networks → Tunnels, create a Cloudflared tunnel.</li>
 <li>Copy the install command (or token), paste it in Settings, save, turn ON.</li>
 <li>Add Public Hostnames pointing to the services in the table below.</li></ol>

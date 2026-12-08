@@ -30,7 +30,7 @@ WANT_PACKAGES = ["libretro-nestopia", "libretro-snes9x", "libretro-gambatte", "l
                  "libretro-genesisplusgx", "libretro-beetle-pce-fast", "libretro-beetle-psx",
                  "libretro-beetle-wswan", "libretro-desmume", "libretro-bsnes-mercury-balanced",
                  "libretro-mupen64plus-next", "libretro-core-info", "retroarch-assets",
-                 "mesa-vulkan-drivers", "fonts-ipafont-gothic"]
+                 "mesa-vulkan-drivers", "fonts-ipafont-gothic", "bluez"]
 
 # 機種: (フォルダ名, 表示名, RetroArch のプレイリスト名, コアの候補, 拡張子)
 SYSTEMS = [
@@ -126,7 +126,7 @@ def uninstall(job):
     except (FileNotFoundError, json.JSONDecodeError):
         pkgs = ["retroarch"]
     # 他でも使う可能性のあるもの(フォント・Vulkan)は残す
-    pkgs = [p for p in pkgs if p not in ("mesa-vulkan-drivers", "fonts-ipafont-gothic")]
+    pkgs = [p for p in pkgs if p not in ("mesa-vulkan-drivers", "fonts-ipafont-gothic", "bluez")]
     run(["bash", "-c", "DEBIAN_FRONTEND=noninteractive apt-get purge -y " + " ".join(pkgs)], job, check=False)
     run("apt-get autoremove -y", job, check=False)
     if os.path.exists(UNIT_PATH):
@@ -331,3 +331,110 @@ def bios_files():
 def status(cfg):
     return {"installed": installed(), "power": is_on(), "systems": systems(cfg), "bios": bios_files(),
             "rom_dir": rom_dir(cfg=cfg)}
+
+
+# ---------------------------------------------------------------- Bluetooth コントローラー
+MAC_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
+
+
+def _bt(*args, timeout=15):
+    try:
+        r = subprocess.run(["bluetoothctl", *args], capture_output=True, text=True, timeout=timeout)
+        return r.stdout
+    except FileNotFoundError:
+        raise RuntimeError("Bluetooth の部品(bluez)が入っていません。レトロゲームを OFF → ON にすると入ります")
+    except subprocess.TimeoutExpired as e:
+        return e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
+
+
+def _bt_script(steps, total=40):
+    """bluetoothctl に、間を空けて順にコマンドを送る(ペアリングは同じ画面の中で続けて行う必要があるため)。"""
+    p = subprocess.Popen(["bluetoothctl"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        for cmd, wait in steps:
+            p.stdin.write(cmd + "\n")
+            p.stdin.flush()
+            time.sleep(wait)
+        p.stdin.write("quit\n")
+        p.stdin.flush()
+        out, _ = p.communicate(timeout=total)
+    except (subprocess.TimeoutExpired, BrokenPipeError):
+        p.kill()
+        out = p.communicate()[0] or ""
+    return re.sub(r"\x1b\[[0-9;]*[A-Za-z]|\x01|\x02", "", out)
+
+
+def _bt_ready():
+    for cmd in (["rfkill", "unblock", "bluetooth"], ["systemctl", "start", "bluetooth"]):
+        try:
+            subprocess.run(cmd, capture_output=True, timeout=15)
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            pass
+    _bt("power", "on")
+
+
+def _bt_info(mac):
+    info = _bt("info", mac)
+    get = lambda k: (re.search(rf"^\s*{k}:\s*(.+)$", info, re.M) or [None, ""])[1].strip()
+    icon = get("Icon")
+    return {"mac": mac, "name": get("Name") or get("Alias") or mac, "paired": get("Paired") == "yes",
+            "trusted": get("Trusted") == "yes", "connected": get("Connected") == "yes",
+            "gamepad": icon == "input-gaming" or bool(re.search(r"controller|gamepad|joy-?con|pro controller|xbox|dualsense|dualshock|8bitdo",
+                                                                  get("Name"), re.I))}
+
+
+def _bt_list(paired_only=False):
+    out = _bt("devices", "Paired") if paired_only else _bt("devices")
+    res = []
+    for line in out.splitlines():
+        m = re.match(r"Device ([0-9A-F:]{17}) (.*)", line.strip())
+        if m:
+            res.append(_bt_info(m.group(1)))
+    return res
+
+
+def bt_status():
+    if not shutil.which("bluetoothctl"):
+        return {"available": False, "devices": []}
+    powered = "Powered: yes" in _bt("show")
+    return {"available": True, "powered": powered, "devices": [d for d in _bt_list(True)]}
+
+
+def bt_scan(seconds=12):
+    _bt_ready()
+    _bt("--timeout", str(seconds), "scan", "on", timeout=seconds + 5)
+    found = [d for d in _bt_list() if not d["paired"] and d["name"] != d["mac"] and not re.fullmatch(r"[0-9A-F-]{17}", d["name"])]
+    found.sort(key=lambda d: (not d["gamepad"], d["name"].lower()))
+    return found
+
+
+def bt_pair(mac):
+    mac = (mac or "").upper()
+    if not MAC_RE.match(mac):
+        raise ValueError("bad address")
+    _bt_ready()
+    out = _bt_script([("agent NoInputNoOutput", 1), ("default-agent", 1), ("scan on", 6), (f"pair {mac}", 12),
+                      (f"trust {mac}", 2), (f"connect {mac}", 8), ("scan off", 1)], total=60)
+    d = _bt_info(mac)
+    if not d["paired"]:
+        tail = [x for x in out.splitlines() if "Failed" in x or "Error" in x or "error" in x][-2:]
+        raise RuntimeError("ペアリングできませんでした。コントローラーをペアリングの状態(ランプが速く点滅)にして、もう一度お試しください。"
+                           + (" (" + " / ".join(tail) + ")" if tail else ""))
+    return d
+
+
+def bt_connect(mac):
+    mac = (mac or "").upper()
+    if not MAC_RE.match(mac):
+        raise ValueError("bad address")
+    _bt_ready()
+    _bt("connect", mac, timeout=20)
+    return _bt_info(mac)
+
+
+def bt_remove(mac):
+    mac = (mac or "").upper()
+    if not MAC_RE.match(mac):
+        raise ValueError("bad address")
+    _bt("remove", mac)
+    return {"ok": True}

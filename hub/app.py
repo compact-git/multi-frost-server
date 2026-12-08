@@ -259,6 +259,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(minecraft.backups())
         if p == "/api/mc/modrinth":
             return self.send_json(minecraft.modrinth_search(q.get("q", "")))
+        if p == "/api/game/bt":
+            return self.send_json(game.bt_status())
         if p == "/api/game/log":
             return self.send_json(game.log())
         if p == "/api/game/power":
@@ -535,6 +537,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"job": start_job("minecraft:backup", minecraft.backup).id})
         if p == "/api/mc/restart":
             return self.send_json({"job": start_job("minecraft:restart", minecraft.restart).id})
+        if p == "/api/game/bt":
+            d = self.body_json()
+            act = d.get("action")
+            if act == "scan":
+                return self.send_json({"found": game.bt_scan()})
+            if act == "pair":
+                return self.send_json(game.bt_pair(d.get("mac", "")))
+            if act == "connect":
+                return self.send_json(game.bt_connect(d.get("mac", "")))
+            if act == "remove":
+                return self.send_json(game.bt_remove(d.get("mac", "")))
+            return self.err("bad action")
         if p == "/api/game/rom":
             q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
             if method == "DELETE":

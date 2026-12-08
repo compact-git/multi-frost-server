@@ -269,6 +269,7 @@ function bindCard(m) {
 }
 
 // ------------------------------------------------------------ レトロゲーム
+let GAME_BT_OPEN = false;
 function gameBody(m) {
   if (!m.enabled || !m.installed) return `<p class="muted">${t("gm_intro")}</p>`;
   const S = m.settings || {};
@@ -286,13 +287,47 @@ function gameBody(m) {
         <button data-act="gm-add">${t("gm_add")}</button><input type="file" multiple class="hidden" data-gfile></div>
       <p class="muted" data-gexts></p><div data-glist></div><p data-gprog class="muted"></p>
       <p class="muted">${t("gm_rom_note")}</p></details>
+    <details data-gbt><summary>${t("gm_bt")}</summary><div data-gbtbody class="muted">…</div></details>
     <details><summary>${t("settings")}</summary>
       <label>${t("gm_audio")}<select data-k="audio_device"><option value="">${t("gm_audio_auto")}</option>
         ${(m.audio_devices || []).map(d => `<option value="${esc(d.id)}" ${S.audio_device === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>
       <button data-act="save">${t("save")}</button></details>
     <p class="muted">${t("gm_help")}</p>`;
 }
+async function gameBt(card) {
+  const box = card.querySelector("[data-gbtbody]");
+  let st;
+  try { st = await api("/api/game/bt"); } catch (e) { box.textContent = e.message; return; }
+  if (!st.available) { box.textContent = t("gm_bt_none"); return; }
+  box.classList.remove("muted");
+  box.innerHTML = `<table>${st.devices.map(d => `<tr><td>${d.gamepad ? "🎮 " : ""}${esc(d.name)}</td>
+      <td><span class="chip ${d.connected ? "ok" : ""}">${t(d.connected ? "gm_bt_on" : "gm_bt_off")}</span></td>
+      <td>${d.connected ? "" : `<button data-btc="${d.mac}">${t("gm_bt_connect")}</button>`} <button data-btr="${d.mac}">${t("gm_del")}</button></td></tr>`).join("")
+      || `<tr><td class="muted">${t("gm_bt_empty")}</td></tr>`}</table>
+    <div class="row"><button data-act="bt-scan">${t("gm_bt_scan")}</button></div><div data-btfound></div>
+    <p class="muted">${t("gm_bt_d")}</p>`;
+  const run = async (body, btn) => { if (btn) { btn.disabled = true; btn.textContent = "…"; }
+    try { return await post("/api/game/bt", body); } catch (e) { toast(e.message); } finally { gameBt(card); } };
+  box.querySelectorAll("[data-btc]").forEach(b => b.onclick = () => run({action: "connect", mac: b.dataset.btc}, b));
+  box.querySelectorAll("[data-btr]").forEach(b => b.onclick = () => { if (confirm(t("gm_bt_rm_q"))) run({action: "remove", mac: b.dataset.btr}, b); });
+  box.querySelector('[data-act="bt-scan"]').onclick = async e => {
+    const btn = e.target, out = box.querySelector("[data-btfound]");
+    btn.disabled = true; out.innerHTML = `<p class="muted">${t("gm_bt_scanning")}</p>`;
+    let r;
+    try { r = await post("/api/game/bt", {action: "scan"}); } catch (x) { out.innerHTML = `<p class="err">${esc(x.message)}</p>`; btn.disabled = false; return; }
+    btn.disabled = false;
+    out.innerHTML = `<table>${r.found.map(d => `<tr><td>${d.gamepad ? "🎮 " : ""}${esc(d.name)} <span class="muted">${d.mac}</span></td>
+      <td><button data-btp="${d.mac}">${t("gm_bt_pair")}</button></td></tr>`).join("") || `<tr><td class="muted">${t("gm_bt_nofound")}</td></tr>`}</table>`;
+    out.querySelectorAll("[data-btp]").forEach(b => b.onclick = async () => {
+      b.disabled = true; b.textContent = t("gm_bt_pairing");
+      const d = await run({action: "pair", mac: b.dataset.btp});
+      if (d && d.paired) toast(`${d.name}: ${t("gm_bt_paired")}`);
+    });
+  };
+}
 function bindGame(card, m) {
+  const bt = card.querySelector("[data-gbt]");
+  if (bt) { bt.ontoggle = () => { if (bt.open) gameBt(card); }; if (GAME_BT_OPEN) { bt.open = true; } bt.addEventListener("toggle", () => GAME_BT_OPEN = bt.open); }
   const pw = card.querySelector("[data-gpower]");
   if (!pw) return;
   pw.onchange = async () => {
@@ -710,7 +745,27 @@ $("#cl-oauth-start").onclick = async () => {
     $("#cl-oauth-link").innerHTML = `<a href="${esc(r.auth_url)}" target="_blank" rel="noopener">${t("cl_oauth_open")}</a>`;
   } catch (e) { $("#cl-oauth-link").textContent = ""; toast(e.message); }
 };
+// 貼り付けたアドレスを確かめる(許可前のリンクや、別のページのアドレスを貼る間違いが多いため)
+function clCheckOauth(v, quiet) {
+  v = (v || "").trim();
+  if (!v) return t("cl_oauth_empty");
+  if (/127\.0\.0\.1:53682\/auth/.test(v)) return t("cl_oauth_before");
+  if (/^http:\/\/(127\.0\.0\.1|localhost):53682\//.test(v)) return /[?&]code=/.test(v) ? "" : t("cl_oauth_nocode");
+  if (/--->[\s\S]*<---/.test(v)) return "";                       // rclone authorize の出力(手動)
+  if (/accounts\.google|login\.microsoftonline|login\.live|dropbox\.com\/oauth|account\.box\.com|pcloud\.com/.test(v)) return t("cl_oauth_before");
+  return t("cl_oauth_wrong");
+}
+$("#cl-oauth-url").addEventListener("change", e => {
+  const msg = e.target.value.trim() ? clCheckOauth(e.target.value) : "";
+  e.target.classList.toggle("bad", !!msg);
+  if (msg) toast(msg);
+});
 $("#cl-save").onclick = async () => {
+  const pr = CL.providers.find(x => x.id === $("#cl-provider").value);
+  if (pr && pr.auth === "oauth") {
+    const msg = clCheckOauth($("#cl-oauth-url").value);
+    if (msg) { toast(msg); $("#cl-oauth-url").focus(); return; }
+  }
   const body = {provider: $("#cl-provider").value, name: $("#cl-name").value, cache_gb: +$("#cl-cache").value,
                 readonly: $("#cl-ro").checked, oauth_url: $("#cl-oauth-url").value};
   $("#cl-fields").querySelectorAll("[data-f]").forEach(i => body[i.dataset.f] = i.value);
