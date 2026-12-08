@@ -1138,6 +1138,30 @@ function loadAsset(src) {
     el.dataset.asset = src; el.onload = ok; el.onerror = ng; document.head.appendChild(el);
   });
 }
+// クリップボード: http(暗号化なし)の画面ではブラウザの新しいクリップボード機能が使えないため、古い方法も使う
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  return new Promise((ok, ng) => {
+    const ta = Object.assign(document.createElement("textarea"), {value: text});
+    ta.style.cssText = "position:fixed;left:-9999px;top:0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy") ? ok() : ng(new Error("copy")); } catch (e) { ng(e); }
+    ta.remove();
+  });
+}
+function termCopy() {
+  if (!TERM || !TERM.hasSelection()) { toast(t("term_nosel")); return; }
+  const text = TERM.getSelection();
+  copyText(text).then(() => { toast(t("term_copied")); TERM.clearSelection(); TERM.focus(); })
+    .catch(() => { toast(t("term_copy_ng")); });
+}
+async function termPasteButton() {
+  if (navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) {
+    try { const txt = await navigator.clipboard.readText(); if (txt) { TERM.paste(txt); TERM.focus(); return; } } catch (e) { /* 許可されないときは下へ */ }
+  }
+  // 読めない場合は、貼り付け用の欄を出す(長押しや Ctrl+V で貼り付けて「送る」)
+  $("#term-pastebox").classList.remove("hidden"); $("#term-pastetext").value = ""; $("#term-pastetext").focus();
+}
 const termSend = d => { if (TWS && TWS.readyState === 1) TWS.send(JSON.stringify({t: "in", d})); };
 function termState(on, msg) {
   $("#term-state").className = "chip " + (on ? "ok" : "");
@@ -1160,6 +1184,18 @@ async function termConnect() {
       theme: {background: "#0b1620", foreground: "#e8f2fa", cursor: "#7fd3ff"}});
     FIT = new FitAddon.FitAddon(); TERM.loadAddon(FIT); TERM.open($("#term"));
     TERM.onData(termSend);
+    // コピー・貼り付けのキー:
+    //   Ctrl+C … 文字を選んでいればコピー(選んでいなければ、これまでどおり中断)
+    //   Ctrl+Shift+C … コピー / Ctrl+V・Ctrl+Shift+V・Shift+Insert … 貼り付け(ブラウザの貼り付けに任せる)
+    TERM.attachCustomKeyEventHandler(e => {
+      if (e.type !== "keydown") return true;
+      const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+      if (mod && k === "c" && (e.shiftKey || TERM.hasSelection())) { termCopy(); e.preventDefault(); return false; }
+      if ((mod && k === "v") || (e.shiftKey && k === "insert")) return false;   // 貼り付けの処理はブラウザ → xterm.js
+      return true;
+    });
+    // 右クリック: 選んでいればコピー
+    $("#term").addEventListener("contextmenu", e => { if (TERM.hasSelection()) { e.preventDefault(); termCopy(); } });
     TERM.onResize(({cols, rows}) => { if (TWS && TWS.readyState === 1) TWS.send(JSON.stringify({t: "resize", cols, rows})); });
     new ResizeObserver(() => { try { FIT.fit(); } catch (e) { /* 非表示中 */ } }).observe($("#term"));
   }
@@ -1182,6 +1218,15 @@ async function initTerm() {
   } catch (e) { /* 無視 */ }
   $("#term-go").onclick = termConnect;
   $("#term-pw").onkeydown = e => { if (e.key === "Enter") termConnect(); };
+  $("#term-pastetext").placeholder = t("term_paste_ph");
+  $("#term-copy").onclick = termCopy;
+  $("#term-paste").onclick = termPasteButton;
+  $("#term-pastego").onclick = () => {
+    const v = $("#term-pastetext").value;
+    $("#term-pastebox").classList.add("hidden");
+    if (v && TERM) { TERM.paste(v); TERM.focus(); }
+  };
+  $("#term-pastecancel").onclick = () => $("#term-pastebox").classList.add("hidden");
   $("#term-disc").onclick = () => { if (TWS) TWS.close(); };
   $("#term-full").onclick = () => { const w = $("#term-wrap"); (document.fullscreenElement ? document.exitFullscreen() : w.requestFullscreen()).catch(() => {}); };
   const KEYS = {esc: "\x1b", tab: "\t", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", left: "\x1b[D", cc: "\x03", cd: "\x04", cz: "\x1a"};

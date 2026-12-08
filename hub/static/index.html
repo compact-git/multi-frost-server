@@ -164,11 +164,16 @@
         </div>
         <div id="term-wrap" class="term-wrap hidden">
           <div class="row term-keys">
+            <button id="term-copy" class="tcp" data-i="term_copy"></button><button id="term-paste" class="tcp" data-i="term_paste"></button>
             <button data-tk="esc">Esc</button><button data-tk="tab">Tab</button><button data-tk="cc">Ctrl+C</button><button data-tk="cd">Ctrl+D</button><button data-tk="cz">Ctrl+Z</button>
             <button data-tk="up">↑</button><button data-tk="down">↓</button><button data-tk="left">←</button><button data-tk="right">→</button>
             <span style="flex:1"></span><button id="term-full" data-i="term_full"></button><button id="term-disc" class="danger" data-i="term_disc"></button>
           </div>
           <div id="term"></div>
+          <div id="term-pastebox" class="hidden">
+            <textarea id="term-pastetext" rows="3"></textarea>
+            <div class="row"><button id="term-pastego" data-i="term_paste_send"></button><button id="term-pastecancel" data-i="cancel"></button></div>
+          </div>
         </div>
       </div>
       <div class="panel">
