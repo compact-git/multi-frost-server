@@ -938,7 +938,6 @@ function clCheckOauth(v, quiet) {
   if (/^http:\/\/(127\.0\.0\.1|localhost):53682\//.test(v)) return /[?&]code=/.test(v) ? "" : t("cl_oauth_nocode");
   if (/--->[\s\S]*<---/.test(v)) return "";                       // rclone authorize の出力(手動)
   if (/accounts\.google\.com\/signin\/oauth\/error/.test(v)) {   // Google が rclone 共用の入口を混雑で止めた
-    const d = $("#cl-fields details"); if (d) d.open = true;
     return t("cl_oauth_ratelimit");
   }
   if (/accounts\.google|login\.microsoftonline|login\.live|dropbox\.com\/oauth|account\.box\.com|pcloud\.com/.test(v)) return t("cl_oauth_before");
