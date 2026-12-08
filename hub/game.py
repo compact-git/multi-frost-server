@@ -173,14 +173,66 @@ def prepare_dirs(cfg=None):
 
 
 # ---------------------------------------------------------------- 設定・プレイリスト
+SYS_ASSETS = "/usr/share/libretro/assets"
+JA_ASSETS = os.path.join(HOME, "assets-ja")
+# メニューの文字に使われるフォント(英字だけのものが多い)。日本語フォントに差し替える
+FONT_DIRS = ("ozone", "xmb", "glui", "pkg", "fonts")
+FALLBACKS = ("fallback-font.ttf", "chinese-fallback-font.ttf")
+
+
+def ja_font():
+    for pat in ("/usr/share/fonts/**/ipagp.ttf", "/usr/share/fonts/**/ipag.ttf", "/usr/share/fonts/**/ipag*.ttf",
+                "/usr/share/fonts/**/DroidSansFallbackFull.ttf", "/usr/share/fonts/**/NotoSansCJK*.tt[cf]"):
+        hit = sorted(glob.glob(pat, recursive=True))
+        if hit:
+            return hit[0]
+    return ""
+
+
+def build_ja_assets(font):
+    """RetroArch の素材フォルダの写しを作り、メニューのフォントだけ日本語フォントに差し替える。
+    Ozone / XMB / GLUI の標準フォントは英字しか無く、日本語が豆腐(□)になるため。
+    素材は本体を指すリンクで写すので、容量はほとんど使わない。"""
+    shutil.rmtree(JA_ASSETS, ignore_errors=True)
+    os.makedirs(JA_ASSETS)
+    for name in os.listdir(SYS_ASSETS):
+        src, dst = os.path.join(SYS_ASSETS, name), os.path.join(JA_ASSETS, name)
+        if name not in FONT_DIRS or not os.path.isdir(src):
+            os.symlink(src, dst)
+            continue
+        for dp, dn, fn in os.walk(src, followlinks=True):
+            rel = os.path.relpath(dp, src)
+            od = os.path.join(dst, rel) if rel != "." else dst
+            os.makedirs(od, exist_ok=True)
+            for f in fn:
+                target = font if f.lower().endswith((".ttf", ".otf", ".ttc")) else os.path.join(dp, f)
+                os.symlink(target, os.path.join(od, f))
+    pkg = os.path.join(JA_ASSETS, "pkg")
+    os.makedirs(pkg, exist_ok=True)
+    for f in FALLBACKS:
+        p = os.path.join(pkg, f)
+        if os.path.lexists(p):
+            os.remove(p)
+        os.symlink(font, p)
+    return JA_ASSETS
+
+
 def write_config(cfg=None):
     cfg = cfg or load_config()
     s = module_cfg(cfg, "game")["settings"]
     root = game_root(cfg)
     core_dir = next((d for d in CORE_DIRS if os.path.isdir(d)), CORE_DIRS[0])
-    assets = "/usr/share/libretro/assets"
-    menu = "ozone" if os.path.isdir(os.path.join(assets, "ozone")) else "rgui"
-    font = next((f for f in glob.glob("/usr/share/fonts/**/ipag*.ttf", recursive=True)), "")
+    assets = SYS_ASSETS
+    font = ja_font()
+    has_assets = os.path.isdir(os.path.join(SYS_ASSETS, "ozone")) or os.path.isdir(os.path.join(SYS_ASSETS, "xmb"))
+    menu = "ozone" if os.path.isdir(os.path.join(SYS_ASSETS, "ozone")) else ("xmb" if has_assets else "rgui")
+    if has_assets and font:
+        try:
+            assets = build_ja_assets(font)
+        except OSError:
+            assets = SYS_ASSETS
+    # RGUI(素材なし)や日本語フォントが無いときは日本語を表示できないので、英語にする
+    lang = "1" if (menu != "rgui" and font) else "0"
     keys = {
         "libretro_directory": core_dir, "libretro_info_path": "/usr/share/libretro/info",
         "assets_directory": assets, "rgui_browser_directory": rom_dir(cfg=cfg),
@@ -191,8 +243,8 @@ def write_config(cfg=None):
         "audio_driver": "alsa", "audio_device": s.get("audio_device", ""),
         "input_menu_toggle_gamepad_combo": "4",          # START + SELECT でメニュー
         "menu_show_core_updater": "false", "menu_show_online_updater": "false",
-        "user_language": "1",                            # 日本語
-        "video_font_path": font, "pause_nonactive": "false",
+        "user_language": lang,                           # 1 = 日本語
+        "video_font_path": font, "xmb_font": font, "pause_nonactive": "false",
         "config_save_on_exit": "true",
     }
     if not os.path.exists(BASE_CFG):

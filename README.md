@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.20
+# Multi Frost Server v0.9.21
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -339,7 +339,7 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.20 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.21 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -360,7 +360,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] レトロゲームの Bluetooth コントローラー(bluetoothctl でのペアリング・自動再接続、各社のコントローラーでのボタン配置)
 - [ ] 接続のしかた(自動 / 有線だけ / Wi-Fi だけ)と Wi-Fi の接続先の切り替え(WPA2 / WPA3、非公開のネットワーク)
 - [ ] IP アドレスの固定 / DHCP の切り替えと、2分で元に戻る動作(有線・Wi-Fi)
-- [ ] レトロゲーム:trixie の RetroArch・コアの導入、HDMI への表示(KMS / Vulkan / SDL2)、ゲームパッド、HDMI の音、電源 OFF 後のコンソール画面の復帰
+- [ ] レトロゲーム:trixie の RetroArch・コアの導入、HDMI への表示(KMS / Vulkan / SDL2)、ゲームパッド、HDMI の音、電源 OFF 後のコンソール画面の復帰、メニューの日本語表示(素材の写しでフォントを IPA ゴシックに差し替え)
 - [ ] マイクラ:itzg/minecraft-server(Paper)の Pi 5 での起動と 10 人時の負荷、Geyser / Floodgate での統合版の参加(online-mode のまま、NetherNet 方式と playit.gg の NetherNet トンネル、Configuration help の Geyser 設定の自動書き込み)、`fwhitelist`、playit.gg エージェント(ghcr.io/playit-cloud/playit-agent)の arm64 版と Java / Bedrock トンネル、RCON での参加募集
 - [ ] ターミナル(`login -f` での一般ユーザーのログイン、sudo / su、Cloudflare Tunnel 経由の WebSocket)
 - [ ] Nextcloud:ログイン用 QR(`occ user:auth-tokens:add`)でのアプリのログインと、IP 変更時の trusted_domains の自動追加
