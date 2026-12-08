@@ -13,6 +13,7 @@ services:
       FTLCONF_dns_listeningMode: "all"
       FTLCONF_dns_queryLogging: "true"
     volumes:
+      - ${MFS_STATE}/resolv.conf:/etc/resolv.conf:ro   # コンテナ用の DNS(Pi の DNS が予備だけのときも引ける)
       - ${MFS_STATE}/adblock/etc-pihole:/etc/pihole
     restart: unless-stopped
     logging: {driver: json-file, options: {max-size: "1m", max-file: "3"}}

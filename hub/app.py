@@ -653,6 +653,10 @@ def main():
     threading.Thread(target=cloud.migrate, daemon=True).start()   # v0.2.11 の外部 WebDAV から移行
     radio.start()
     ddns.start()
+    try:
+        core.write_container_resolv()   # ホストのネットワークで動くコンテナ用の DNS(起動中のコンテナにも反映)
+    except Exception:  # noqa: BLE001
+        pass
     nccloud.start()
     minecraft.start()
     modules.PORT80["release"] = release_main

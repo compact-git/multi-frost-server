@@ -361,3 +361,51 @@ def ensure_ssh_group(job=None):
     if added and job:
         job.write("SSH でログインできるよう _ssh グループに追加: " + ", ".join(added))
     return added
+
+
+# ---------------------------------------------------------------- コンテナ用の DNS
+CONTAINER_RESOLV = os.path.join(STATE_DIR, "resolv.conf")
+
+
+def _nameservers(text):
+    return re.findall(r"^\s*nameserver\s+(\S+)", text or "", re.M)
+
+
+def write_container_resolv():
+    """ホストのネットワークで動くコンテナ(cloudflared・Pi-hole・Jellyfin など)用の DNS の一覧を作る。
+    systemd-resolved が「予備の DNS」だけで動いていると、コンテナに渡る一覧が空になり、
+    コンテナが [::1]:53 に問い合わせて失敗するため、実際に使える DNS を必ず書いておく。"""
+    servers = []
+    for src in ("/run/systemd/resolve/resolv.conf", "/run/NetworkManager/no-stub-resolv.conf", "/etc/resolv.conf"):
+        try:
+            with open(src, encoding="utf-8") as f:
+                servers += _nameservers(f.read())
+        except OSError:
+            pass
+    servers += sh("nmcli -t -g IP4.DNS device show").replace("|", "\n").split()
+    gw = re.search(r"default via (\S+)", sh("ip -4 route show default"))
+    if gw:
+        servers.append(gw.group(1))
+    servers += ["1.1.1.1", "8.8.8.8"]
+    good = []
+    for x in servers:
+        x = x.strip()
+        if not x or x in good or x.startswith("127.") or x in ("::1", "0.0.0.0") or not re.fullmatch(r"[0-9a-fA-F.:]+", x):
+            continue
+        good.append(x)
+    body = "# Multi Frost Server が作るコンテナ用の DNS(自動で書き直します)\n" + "".join(f"nameserver {x}\n" for x in good[:3]) \
+        + "options timeout:2 attempts:2\n"
+    os.makedirs(STATE_DIR, exist_ok=True)
+    try:
+        with open(CONTAINER_RESOLV, encoding="utf-8") as f:
+            if f.read() == body:
+                return CONTAINER_RESOLV
+    except OSError:
+        pass
+    # コンテナに差し込んだファイルは、置き換えると中から見えなくなるため、同じファイルに上書きする
+    with open(CONTAINER_RESOLV, "a+", encoding="utf-8") as f:
+        f.seek(0)
+        f.truncate()
+        f.write(body)
+    os.chmod(CONTAINER_RESOLV, 0o644)
+    return CONTAINER_RESOLV

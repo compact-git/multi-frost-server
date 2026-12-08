@@ -8,6 +8,7 @@ services:
     environment:
       TZ: ${TZ}
     volumes:
+      - ${MFS_STATE}/resolv.conf:/etc/resolv.conf:ro   # コンテナ用の DNS(Pi の DNS が予備だけのときも引ける)
       - ${MFS_STATE}/media/config:/config
       - ${MFS_STATE}/media/cache:/cache
       - ${MFS_DATA}:/data/multi-frost-server:ro        # 録画・ラジオ・メディア置き場

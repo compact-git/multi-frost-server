@@ -4,6 +4,8 @@ services:
     image: ${CLOUDFLARED_IMAGE}
     container_name: mfs-cloudflared
     network_mode: host        # サービスの宛先を http://localhost:<port> で指定できるように
+    volumes:
+      - ${MFS_STATE}/resolv.conf:/etc/resolv.conf:ro   # コンテナ用の DNS(Pi の DNS が予備だけのときも引ける)
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN}

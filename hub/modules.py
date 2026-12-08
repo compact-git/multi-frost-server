@@ -11,7 +11,7 @@ import subprocess
 import urllib.request
 import zipfile
 
-from core import (KIT_DIR, STATE_DIR, VERSIONS, data_root, is_pi5, load_config,
+from core import (write_container_resolv, KIT_DIR, STATE_DIR, VERSIONS, data_root, is_pi5, load_config,
                   module_cfg, run, save_config, sh)
 
 # 各モジュールの表示順・種別・ポート
@@ -88,6 +88,7 @@ def write_env(mid, values):
 
 
 def compose(job, mid, *args):
+    write_container_resolv()   # ホストのネットワークで動くコンテナ用の DNS
     files = [os.path.join(KIT_DIR, "modules", mid, "compose.yml")]
     if mid == "minecraft":      # playit.gg の中継は、使うときだけ足す(止めるときは一緒に止める)
         import minecraft

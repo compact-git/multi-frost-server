@@ -4,6 +4,8 @@ services:
     image: ${PLAYIT_IMAGE}
     container_name: mfs-playit
     network_mode: host
+    volumes:
+      - ${MFS_STATE}/resolv.conf:/etc/resolv.conf:ro   # コンテナ用の DNS(Pi の DNS が予備だけのときも引ける)
     environment:
       SECRET_KEY: ${PLAYIT_SECRET}
     restart: unless-stopped

@@ -17,6 +17,7 @@ services:
       TZ: ${TZ}
       LOG_LEVEL: "2"
     volumes:
+      - ${MFS_STATE}/resolv.conf:/etc/resolv.conf:ro   # コンテナ用の DNS(Pi の DNS が予備だけのときも引ける)
       - ${MFS_STATE}/tv/mirakurun/config:/app-config
       - ${MFS_STATE}/tv/mirakurun/data:/app-data
       - /dev:/dev
@@ -37,6 +38,7 @@ services:
     environment:
       TZ: ${TZ}
     volumes:
+      - ${MFS_STATE}/resolv.conf:/etc/resolv.conf:ro   # コンテナ用の DNS(Pi の DNS が予備だけのときも引ける)
       - ${MFS_STATE}/tv/epgstation/config.yml:/app/config/config.yml:ro
       - ${MFS_STATE}/tv/epgstation/data:/app/data
       - ${MFS_STATE}/tv/epgstation/logs:/app/logs
