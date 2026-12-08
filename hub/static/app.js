@@ -110,7 +110,10 @@ function cardHtml(m) {
   let chip = m.enabled ? `<span class="chip ok">${t("on")}</span>` : `<span class="chip">${t("off")}</span>`;
   if (m.enabled && total && running < total) chip = `<span class="chip warn">${running}/${total}</span>`;
   const open = m.enabled && m.port ? `<a href="${link(m.port, m.path || "")}" target="_blank" rel="noopener">${t("open")} ↗</a>` : "";
-  return `<div class="panel card" id="card-${m.id}">
+  const kind = m.kind === "compose"
+    ? `<span class="chip kind docker" title="${t("kind_docker_d")}">Docker</span>`
+    : `<span class="chip kind system" title="${t("kind_system_d")}">System</span>`;
+  return `<div class="panel card" id="card-${m.id}">${kind}
     <div class="head"><div class="ico">${ICONS[m.id]}</div>
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
       ${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label></div>
