@@ -100,13 +100,16 @@ howto_radio:`<ol>
 <p class="muted">レトロゲームの電源が ON の間は、Pi 本体では再生できません(ブラウザで再生します)。</p>`,
 
 howto_game:`<ol>
-<li><b>入れる</b>:スイッチを ON にすると、RetroArch と、この OS で使える各機種のエミュレーター(コア)を自動で入れます。コアは自分で追加する必要はありません。「ROM」の機種一覧で「エミュレーターなし」と出る機種は、今は使えません。</li>
+<li><b>入れる</b>:スイッチを ON にすると、RetroArch と、この OS で使える各機種のエミュレーター(コア)を自動で入れます。NINTENDO64・PCエンジン・プレイステーション・NEOGEO・MAME(アーケード)のコアは、OS に無いので libretro の配布元から自動で取ってきます。コアは自分で追加する必要はありません。「ROM」の機種一覧で「エミュレーターなし」と出る機種は、「ROM」の「追加のコアを取得・更新」を押すと使えるようになることがあります。</li>
 <li><b>ROM を用意する</b>:ご自身が持っているソフトから、吸い出し機器(カートリッジ用の吸い出し器など)やパソコンのドライブで吸い出したファイルを使います。ディスクのソフトは <code>.cue</code> と <code>.bin</code>、または <code>.chd</code> にします。</li>
 <li><b>ROM を入れる</b>:「ROM」で機種を選び、「ファイルを追加」で送ります(<code>.zip</code> のままでも使えます)。NAS の共有フォルダーから入れたい場合は、「保存先」でゲームの保存先を NAS のディスクにし、その中の <code>game/roms/&lt;機種&gt;</code> へコピーします。</li>
 <li><b>BIOS を入れる</b>:必要な機種だけです。「ROM」の機種で「BIOS」を選び、次の名前のまま送ります(ご自身の本体から吸い出したもの)。
 <ul><li>プレイステーション(必須):<code>scph5500.bin</code>(日本)/ <code>scph5501.bin</code>(北米)/ <code>scph5502.bin</code>(欧州)</li>
 <li>PC エンジン CD-ROM²(CD のソフトのみ必須):<code>syscard3.pce</code></li>
 <li>ディスクシステム(必須):<code>disksys.rom</code></li>
+<li>NEOGEO(必須):<code>neogeo.zip</code>(BIOS ではなく、「ROM」の <b>NEOGEO</b> にゲームと一緒に入れます)</li>
+<li>アーケード(MAME):ゲームごとの <code>.zip</code> を名前を変えずに入れます。MAME 2003-Plus に合う版(0.78 相当の ROM セット)が必要です。基板の BIOS が要るゲーム(例: <code>neogeo.zip</code>)は、同じフォルダに入れます。</li>
+<li>NINTENDO64:BIOS はいりません(<code>.z64</code> / <code>.n64</code> / <code>.v64</code>)。Pi 4 では重いソフトがあります。</li>
 <li>ゲームボーイアドバンス(なくても可):<code>gba_bios.bin</code></li>
 <li>ニンテンドーDS(なくても可):<code>bios7.bin</code>・<code>bios9.bin</code>・<code>firmware.bin</code></li></ul></li>
 <li><b>Bluetooth のコントローラー</b>:「Bluetooth コントローラー」を開き、コントローラーをペアリングの状態にして「コントローラーを探す」→「ペアリング」を押します。次からは電源を入れるだけでつながります。</li>
@@ -174,7 +177,7 @@ howto_cloud:`<ol><li>Set the admin user and password, save, turn ON (first start
 <li>The destination folder is shown in the app's auto upload settings.</li></ol>`,
 howto_radio:`<ol><li>Turn ON and open the Radio tab.</li><li>Choose where to play and press a station.</li>
 <li>Reserve from the guide or by keywords.</li><li>Play or download recordings; connect Google Drive to save there.</li></ol>`,
-howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cores automatically.</li>
+howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cores automatically. N64, PC Engine, PlayStation, NEOGEO and MAME (arcade) cores are downloaded from libretro (button "Get / update extra cores" under ROMs). NEOGEO needs <code>neogeo.zip</code> in the NEOGEO ROM folder; MAME uses MAME 2003-Plus (0.78) ROM sets.</li>
 <li>Use ROMs dumped from software you own; upload them under ROMs (zip is OK).</li>
 <li>BIOS (dumped from your own console): PlayStation <code>scph5500/5501/5502.bin</code> (required), PC Engine CD <code>syscard3.pce</code>, Disk System <code>disksys.rom</code>, optional GBA <code>gba_bios.bin</code>, DS <code>bios7.bin</code> <code>bios9.bin</code> <code>firmware.bin</code>.</li>
 <li>Pair Bluetooth controllers under "Bluetooth controllers", or plug in a USB gamepad, then turn Power ON. START + SELECT opens the menu (save states, quit).</li></ol>`,

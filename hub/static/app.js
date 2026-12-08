@@ -377,6 +377,9 @@ function bindCard(m) {
     card.addEventListener("click", e => { if (e.target.matches('[data-tnx], [data-act="tn-add"]')) setDirty(true); });
   }
   saveBtns.forEach(b => b.onclick = doSave);
+  act("gm-cores", async () => {
+    try { const r = await post("/api/game/cores"); showJob(r.job); } catch (e) { toast(e.message); }
+  });
   act("ddns-test", async () => {
     const r = await post("/api/ddns/test"); const pre = card.querySelector("[data-ddns]");
     pre.classList.remove("hidden"); pre.textContent = (r.result || []).join("\n");
@@ -430,7 +433,9 @@ function gameBody(m) {
         <option value="bios">BIOS</option></select>
         <button data-act="gm-add">${t("gm_add")}</button><input type="file" multiple class="hidden" data-gfile></div>
       <p class="muted" data-gexts></p><div data-glist></div><p data-gprog class="muted"></p>
-      <p class="muted">${t("gm_rom_note")}</p></details>
+      <p class="muted">${t("gm_rom_note")}</p>
+      <div class="row"><button data-act="gm-cores">${t("gm_cores")}</button></div>
+      <p class="muted">${t("gm_cores_d")}</p></details>
     <details data-gbt><summary>${t("gm_bt")}</summary><div data-gbtbody class="muted">…</div></details>
     <details><summary>${t("settings")}</summary>
       <label>${t("gm_audio")}<select data-k="audio_device"><option value="">${t("gm_audio_auto")}</option>

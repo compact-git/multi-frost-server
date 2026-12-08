@@ -11,6 +11,8 @@ import re
 import shutil
 import subprocess
 import time
+import urllib.request
+import zipfile
 
 from core import STATE_DIR, KIT_DIR, data_root, load_config, module_cfg, run, sh
 
@@ -22,8 +24,21 @@ CFG_DIR = os.path.join(HOME, ".config", "retroarch")
 BASE_CFG = os.path.join(CFG_DIR, "retroarch.cfg")
 MFS_CFG = os.path.join(CFG_DIR, "mfs.cfg")
 PKG_LIST = os.path.join(STATE_DIR, "game", "packages.json")
-CORE_DIRS = ["/usr/lib/aarch64-linux-gnu/libretro", "/usr/lib/arm-linux-gnueabihf/libretro",
+USER_CORES = os.path.join(HOME, "cores")     # libretro の配布元から取ってきたコア
+USER_INFO = os.path.join(HOME, "info")
+SYS_CORE_DIRS = ["/usr/lib/aarch64-linux-gnu/libretro", "/usr/lib/arm-linux-gnueabihf/libretro",
              "/usr/lib/x86_64-linux-gnu/libretro", "/usr/lib/libretro"]
+CORE_DIRS = [USER_CORES] + SYS_CORE_DIRS
+
+# Debian に無い(または古い)ので、libretro の配布元(buildbot)から取ってくるコア
+BUILDBOT = "https://buildbot.libretro.com"
+EXTRA_CORES = [
+    ("mupen64plus_next", "NINTENDO64"),
+    ("mednafen_pce_fast", "PCエンジン"),
+    ("pcsx_rearmed", "プレイステーション(Pi 向けに軽いもの)"),
+    ("fbneo", "NEOGEO・アーケード"),
+    ("mame2003_plus", "MAME(Pi 向けの MAME 2003-Plus)"),
+]
 
 # Debian に入っていれば入れるコア(無いものは飛ばす)
 WANT_PACKAGES = ["libretro-nestopia", "libretro-snes9x", "libretro-gambatte", "libretro-mgba",
@@ -51,7 +66,9 @@ SYSTEMS = [
     ("pcengine", "PCエンジン", "NEC - PC Engine - TurboGrafx 16",
      ["mednafen_pce_fast_libretro.so", "beetle_pce_fast_libretro.so"], ".pce .cue .chd .zip"),
     ("psx", "プレイステーション", "Sony - PlayStation",
-     ["mednafen_psx_libretro.so", "beetle_psx_libretro.so", "pcsx_rearmed_libretro.so"], ".cue .chd .pbp .m3u"),
+     ["pcsx_rearmed_libretro.so", "mednafen_psx_libretro.so", "beetle_psx_libretro.so"], ".cue .chd .pbp .m3u"),
+    ("neogeo", "NEOGEO", "SNK - Neo Geo", ["fbneo_libretro.so"], ".zip .7z"),
+    ("arcade", "アーケード(MAME)", "MAME", ["mame2003_plus_libretro.so", "fbneo_libretro.so"], ".zip .7z"),
     ("wonderswan", "ワンダースワン", "Bandai - WonderSwan",
      ["mednafen_wswan_libretro.so", "beetle_wswan_libretro.so"], ".ws .wsc .zip"),
 ]
@@ -115,7 +132,93 @@ def install(job):
     prepare_dirs()
     write_unit()
     run("systemctl daemon-reload", job, check=False)
+    fetch_cores(job)
     job.write("レトロゲームを入れました。ROM はカードの「ROM」から追加し、「電源」を ON にすると TV に映ります")
+
+
+def _arch():
+    # 64bit カーネルでも OS が 32bit のことがあるので、パッケージの種類で決める
+    try:
+        a = subprocess.run(["dpkg", "--print-architecture"], capture_output=True, text=True).stdout.strip()
+    except FileNotFoundError:
+        a = ""
+    a = a or os.uname().machine
+    return {"arm64": "aarch64", "aarch64": "aarch64", "amd64": "x86_64", "x86_64": "x86_64",
+            "armhf": "armv7-neon-hf", "armv7l": "armv7-neon-hf"}.get(a, a)
+
+
+def _download(url, dest):
+    req = urllib.request.Request(url, headers={"User-Agent": "multi-frost-server"})
+    with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
+        shutil.copyfileobj(r, f)
+
+
+def fetch_cores(job):
+    """NINTENDO64・PCエンジン・プレイステーション・NEOGEO・MAME のコアを libretro の配布元から入れる(更新も同じ)。"""
+    os.makedirs(USER_CORES, exist_ok=True)
+    arch, ok, ng = _arch(), [], []
+    tmp = os.path.join(HOME, ".dl")
+    os.makedirs(tmp, exist_ok=True)
+    for name, label in EXTRA_CORES:
+        so = f"{name}_libretro.so"
+        url = f"{BUILDBOT}/nightly/linux/{arch}/latest/{so}.zip"
+        z = os.path.join(tmp, so + ".zip")
+        try:
+            job.write(f"取得中: {label}({so})")
+            _download(url, z)
+            with zipfile.ZipFile(z) as zf:
+                member = next(n for n in zf.namelist() if n.endswith(so))
+                with zf.open(member) as src, open(os.path.join(USER_CORES, so + ".new"), "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+            os.replace(os.path.join(USER_CORES, so + ".new"), os.path.join(USER_CORES, so))
+            ok.append(label)
+        except Exception as e:  # noqa: BLE001
+            ng.append(f"{label}({e})")
+        finally:
+            if os.path.exists(z):
+                os.remove(z)
+    # コアの説明ファイル(.info)。無いと RetroArch がコアの名前や対応する拡張子を出せない
+    try:
+        z = os.path.join(tmp, "info.zip")
+        _download(f"{BUILDBOT}/assets/frontend/info.zip", z)
+        os.makedirs(USER_INFO, exist_ok=True)
+        with zipfile.ZipFile(z) as zf:
+            for n in zf.namelist():
+                if n.endswith(".info") and "/" not in n.strip("/"):
+                    with zf.open(n) as src, open(os.path.join(USER_INFO, os.path.basename(n)), "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+        os.remove(z)
+    except Exception as e:  # noqa: BLE001
+        job.write(f"コアの説明ファイルは取れませんでした({e})")
+    shutil.rmtree(tmp, ignore_errors=True)
+    subprocess.run(["chown", "-R", f"{USER}:{USER}", HOME], capture_output=True)
+    if ok:
+        job.write("入れたコア: " + "、".join(ok))
+    if ng:
+        job.write("WARN: 取れなかったコア: " + "、".join(ng))
+    if is_on():
+        job.write("いま電源が ON なので、新しいコアは電源を入れ直すと使えます")
+    return {"ok": ok, "ng": ng}
+
+
+def link_system_cores():
+    """Debian のコアも同じフォルダから見えるようにリンクする(RetroArch はコアのフォルダを 1 つしか持てない)。"""
+    os.makedirs(USER_CORES, exist_ok=True)
+    for d in SYS_CORE_DIRS:
+        for p in glob.glob(os.path.join(d, "*_libretro.so")):
+            dst = os.path.join(USER_CORES, os.path.basename(p))
+            if not os.path.exists(dst):
+                if os.path.islink(dst):
+                    os.remove(dst)
+                os.symlink(p, dst)
+    # 説明ファイルも同じく、取ってきたもの優先で Debian のものを足す
+    os.makedirs(USER_INFO, exist_ok=True)
+    for p in glob.glob("/usr/share/libretro/info/*.info"):
+        dst = os.path.join(USER_INFO, os.path.basename(p))
+        if not os.path.exists(dst):
+            if os.path.islink(dst):
+                os.remove(dst)
+            os.symlink(p, dst)
 
 
 def uninstall(job):
@@ -129,6 +232,8 @@ def uninstall(job):
     pkgs = [p for p in pkgs if p not in ("mesa-vulkan-drivers", "fonts-ipafont-gothic", "bluez")]
     run(["bash", "-c", "DEBIAN_FRONTEND=noninteractive apt-get purge -y " + " ".join(pkgs)], job, check=False)
     run("apt-get autoremove -y", job, check=False)
+    shutil.rmtree(USER_CORES, ignore_errors=True)
+    shutil.rmtree(USER_INFO, ignore_errors=True)
     if os.path.exists(UNIT_PATH):
         os.remove(UNIT_PATH)
         run("systemctl daemon-reload", job, check=False)
@@ -221,7 +326,8 @@ def write_config(cfg=None):
     cfg = cfg or load_config()
     s = module_cfg(cfg, "game")["settings"]
     root = game_root(cfg)
-    core_dir = next((d for d in CORE_DIRS if os.path.isdir(d)), CORE_DIRS[0])
+    link_system_cores()
+    core_dir = USER_CORES
     assets = SYS_ASSETS
     font = ja_font()
     has_assets = os.path.isdir(os.path.join(SYS_ASSETS, "ozone")) or os.path.isdir(os.path.join(SYS_ASSETS, "xmb"))
@@ -234,7 +340,7 @@ def write_config(cfg=None):
     # RGUI(素材なし)や日本語フォントが無いときは日本語を表示できないので、英語にする
     lang = "1" if (menu != "rgui" and font) else "0"
     keys = {
-        "libretro_directory": core_dir, "libretro_info_path": "/usr/share/libretro/info",
+        "libretro_directory": core_dir, "libretro_info_path": USER_INFO,
         "assets_directory": assets, "rgui_browser_directory": rom_dir(cfg=cfg),
         "system_directory": os.path.join(root, "bios"), "savefile_directory": os.path.join(root, "saves"),
         "savestate_directory": os.path.join(root, "states"), "playlist_directory": os.path.join(root, "playlists"),

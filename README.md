@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.21
+# Multi Frost Server v0.9.22
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -228,6 +228,7 @@ v0.2.11 の「外部 WebDAV」で登録したものは、自動でこの一覧�
 Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機です。Recalbox などは OS ごと入れ替える必要があり、サーバー機能と同時に使えないため、今の OS に入れられる RetroArch(Debian のパッケージ)を使います。
 
 - **機能の ON / OFF**:ON にすると、RetroArch と各機種のエミュレーター(Debian にあるもの)を入れます。OFF にすると外します。ROM・BIOS・セーブデータは残ります。
+- **追加のコア**:NINTENDO64(Mupen64Plus-Next)・PCエンジン(Beetle PCE FAST)・プレイステーション(PCSX ReARMed)・NEOGEO(FinalBurn Neo)・MAME(MAME 2003-Plus)は Debian に無いため、ON にしたときに libretro の配布元(buildbot.libretro.com)から取ってきます。カードの「ROM」の「追加のコアを取得・更新」で入れ直し・更新もできます。
 - **電源の ON / OFF**:入れた後は、カードの「電源」で TV への表示を切り替えます。ゲームのメニューから終了した場合も、電源 OFF になります。
 - **ラジオとの関係**:電源 ON の間は HDMI の音をゲームが使うため、ラジオの「Pi 本体で再生」は止まり、ブラウザで再生します。ラジオの画面にもその旨が出ます。電源を OFF にすると、元の再生先に戻ります。録音は影響を受けません。
 - **ROM の追加**:カードの「ROM」で機種を選び、「ファイルを追加」で送ります。保存先は「データの保存先/game/roms/<機種>」です。「保存先」で機能ごとに NAS のディスクを選ぶこともできます。追加した ROM は、次に電源を ON にしたとき、機種ごとの一覧に並びます。
@@ -339,7 +340,7 @@ VPN Frost Server 側で決めてほしいこと:
 2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
 3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.21 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.22 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -360,7 +361,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] レトロゲームの Bluetooth コントローラー(bluetoothctl でのペアリング・自動再接続、各社のコントローラーでのボタン配置)
 - [ ] 接続のしかた(自動 / 有線だけ / Wi-Fi だけ)と Wi-Fi の接続先の切り替え(WPA2 / WPA3、非公開のネットワーク)
 - [ ] IP アドレスの固定 / DHCP の切り替えと、2分で元に戻る動作(有線・Wi-Fi)
-- [ ] レトロゲーム:trixie の RetroArch・コアの導入、HDMI への表示(KMS / Vulkan / SDL2)、ゲームパッド、HDMI の音、電源 OFF 後のコンソール画面の復帰、メニューの日本語表示(素材の写しでフォントを IPA ゴシックに差し替え)
+- [ ] レトロゲーム:trixie の RetroArch・コアの導入、HDMI への表示(KMS / Vulkan / SDL2)、ゲームパッド、HDMI の音、電源 OFF 後のコンソール画面の復帰、メニューの日本語表示(素材の写しでフォントを IPA ゴシックに差し替え)、buildbot から取得したコア(N64 / PCE / PS / FBNeo / MAME 2003-Plus)の起動と速度
 - [ ] マイクラ:itzg/minecraft-server(Paper)の Pi 5 での起動と 10 人時の負荷、Geyser / Floodgate での統合版の参加(online-mode のまま、NetherNet 方式と playit.gg の NetherNet トンネル、Configuration help の Geyser 設定の自動書き込み)、`fwhitelist`、playit.gg エージェント(ghcr.io/playit-cloud/playit-agent)の arm64 版と Java / Bedrock トンネル、RCON での参加募集
 - [ ] ターミナル(`login -f` での一般ユーザーのログイン、sudo / su、Cloudflare Tunnel 経由の WebSocket)
 - [ ] Nextcloud:ログイン用 QR(`occ user:auth-tokens:add`)でのアプリのログインと、IP 変更時の trusted_domains の自動追加

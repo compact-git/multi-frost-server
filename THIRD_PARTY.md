@@ -16,6 +16,7 @@
 | メディア | Jellyfin | GPL-2.0 | Docker Hub jellyfin/jellyfin |
 | 外部公開 | cloudflared | Apache-2.0 | Docker Hub cloudflare/cloudflared |
 | レトロゲーム | RetroArch / libretro の各コア | GPL-3.0 ほか(コアごとに異なる) | Debian |
+| レトロゲーム(追加のコア) | Mupen64Plus-Next・Beetle PCE FAST・PCSX ReARMed・FinalBurn Neo・MAME 2003-Plus | GPL-2.0 ほか。FinalBurn Neo と MAME 2003-Plus は非営利に限る独自ライセンス | 導入時に buildbot.libretro.com から取得(キットには含まない) |
 | マイクラ | itzg/minecraft-server(Docker イメージ) | Apache-2.0 | Docker Hub |
 | マイクラ | Paper | GPL-3.0 | PaperMC(イメージが起動時に取得) |
 | マイクラ | Geyser / Floodgate | MIT | GeyserMC(起動時に取得) |

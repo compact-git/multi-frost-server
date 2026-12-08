@@ -541,6 +541,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(wifi.set_fallback_dns(bool(self.body_json().get("fallback"))))
         if p == "/api/game/power":
             return self.send_json(game.power(bool(self.body_json().get("on"))))
+        if p == "/api/game/cores":   # NINTENDO64・PS・NEOGEO・MAME などのコアを取得・更新
+            if not game.installed():
+                return self.err("先にレトロゲームを ON にして RetroArch を入れてください")
+            return self.send_json({"job": start_job("game:cores", game.fetch_cores).id})
         # ---- マイクラ
         if p == "/api/mc/cmd":
             c = (self.body_json().get("command") or "").strip().lstrip("/")
