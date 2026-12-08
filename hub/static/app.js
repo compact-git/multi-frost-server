@@ -1209,6 +1209,7 @@ async function termConnect() {
       try {
         const msg = JSON.parse(e.data);
         if (msg.t === "error") { TERM.write("\r\n\x1b[31m" + msg.msg + "\x1b[0m\r\n"); toast(msg.msg); }
+        if (msg.t === "info") TERM.write("\r\n\x1b[33m" + msg.msg + "\x1b[0m\r\n");
         if (msg.t === "exit" || msg.t === "error") ws.close();
       } catch (x) { /* 無視 */ }
       return;

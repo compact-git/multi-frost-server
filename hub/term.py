@@ -136,18 +136,51 @@ def _set_size(fd, cols, rows):
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
 
 
-def serve(ws, user, cols=100, rows=30):
+LOGIN_CMDS = [
+    ("login", lambda u: ["/bin/login", "-f", u]),        # ふつうのログイン(お知らせ表示など、SSH と同じ)
+    ("runuser", lambda u: ["/usr/sbin/runuser", "-l", u]),  # login が使えない環境の代わり
+    ("su", lambda u: ["/bin/su", "-", u]),
+]
+LAST = []   # 直近のうまくいかなかった理由(管理画面のログに出す)
+
+
+def _spawn(cmd):
     pid, fd = pty.fork()
     if pid == 0:   # 子: その一般ユーザーでログイン(パスワードは管理画面で確認済み)
         env = {"TERM": "xterm-256color", "LANG": os.environ.get("LANG", "C.UTF-8"), "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}
         try:
-            os.execve("/bin/login", ["login", "-f", user], env)
-        finally:
-            os._exit(127)
-    _set_size(fd, cols, rows)
+            os.execve(cmd[0], cmd, env)
+        except OSError as e:
+            os.write(2, f"exec {cmd[0]}: {e}\r\n".encode())
+        os._exit(127)
+    return pid, fd
 
-    def pump():   # 端末の出力 → ブラウザ
+
+def _reap(pid, wait=2.0):
+    end = time.time() + wait
+    while time.time() < end:
         try:
+            p, st = os.waitpid(pid, os.WNOHANG)
+        except ChildProcessError:
+            return None
+        if p:
+            return os.waitstatus_to_exitcode(st)
+        time.sleep(0.05)
+    return None
+
+
+def serve(ws, user, cols=100, rows=30):
+    cur = {"pid": None, "fd": None}
+    state = {"done": False}
+
+    def run_attempts():
+        for i, (name, mk) in enumerate(LOGIN_CMDS):
+            if ws.closed:
+                return
+            pid, fd = _spawn(mk(user))
+            cur.update(pid=pid, fd=fd)
+            _set_size(fd, cols, rows)
+            t0, got = time.time(), b""
             while not ws.closed:
                 r, _, _ = select.select([fd], [], [], 1.0)
                 if not r:
@@ -160,8 +193,34 @@ def serve(ws, user, cols=100, rows=30):
                     raise
                 if not data:
                     break
+                if len(got) < 4096:
+                    got += data
                 ws.send(data, 2)
+            code = _reap(pid)
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            quick = time.time() - t0 < 3
+            if ws.closed:
+                return
+            if quick and i + 1 < len(LOGIN_CMDS):   # すぐに終わった = ログインできなかった。次の方法を試す
+                why = f"{name} がすぐに終了しました(終了コード {code})"
+                LAST.append(f"{time.strftime('%H:%M:%S')} {user}: {why}: {got[-300:].decode('utf-8', 'replace').strip()}")
+                del LAST[:-20]
+                ws.send(json.dumps({"t": "info", "msg": why + "。別の方法でログインします"}, ensure_ascii=False), 1)
+                continue
+            if quick:
+                ws.send(json.dumps({"t": "error", "msg": f"ログインできませんでした({name} 終了コード {code})"}, ensure_ascii=False), 1)
+            return
+
+    def pump():
+        try:
+            run_attempts()
+        except Exception as e:  # noqa: BLE001
+            ws.send(json.dumps({"t": "error", "msg": f"端末の読み取りでエラー: {e}"}, ensure_ascii=False), 1)
         finally:
+            state["done"] = True
             ws.send(json.dumps({"t": "exit"}), 1)
             ws.close()
 
@@ -172,39 +231,38 @@ def serve(ws, user, cols=100, rows=30):
             op, data = ws.recv()
             if op == 8:
                 break
-            if op == 1:
-                try:
-                    m = json.loads(data.decode("utf-8", "replace"))
-                except json.JSONDecodeError:
-                    continue
-                if m.get("t") == "in":
-                    os.write(fd, m.get("d", "").encode("utf-8"))
-                elif m.get("t") == "resize":
-                    _set_size(fd, m.get("cols", 100), m.get("rows", 30))
-            else:
-                os.write(fd, data)
+            fd = cur["fd"]
+            if fd is None:
+                continue
+            try:
+                if op == 1:
+                    try:
+                        m = json.loads(data.decode("utf-8", "replace"))
+                    except json.JSONDecodeError:
+                        continue
+                    if m.get("t") == "in":
+                        os.write(fd, m.get("d", "").encode("utf-8"))
+                    elif m.get("t") == "resize":
+                        cols, rows = m.get("cols", 100), m.get("rows", 30)
+                        _set_size(fd, cols, rows)
+                else:
+                    os.write(fd, data)
+            except OSError:
+                pass     # 切り替え中など
     except (ConnectionError, OSError):
         pass
     finally:
         ws.closed = True
-        try:
-            os.killpg(os.getpgid(pid), signal.SIGHUP)
-        except OSError:
-            pass
-        for _ in range(20):
+        pid = cur["pid"]
+        if pid:
             try:
-                if os.waitpid(pid, os.WNOHANG)[0]:
-                    break
-            except ChildProcessError:
-                break
-            time.sleep(0.1)
-        else:
-            try:
-                os.kill(pid, signal.SIGKILL)
-                os.waitpid(pid, 0)
+                os.killpg(os.getpgid(pid), signal.SIGHUP)
             except OSError:
                 pass
-        try:
-            os.close(fd)
-        except OSError:
-            pass
+            if _reap(pid) is None:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                    os.waitpid(pid, 0)
+                except OSError:
+                    pass
+        th.join(timeout=3)
