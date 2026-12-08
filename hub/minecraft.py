@@ -20,6 +20,7 @@ import time
 import urllib.parse
 import urllib.request
 
+import yamlmerge
 from core import KIT_DIR, STATE_DIR, VERSIONS, data_root, load_config, module_cfg, save_config, sh
 
 CONTAINER = "mfs-minecraft"
@@ -106,7 +107,47 @@ def prepare(cfg):
     os.makedirs(backup_dir(cfg), exist_ok=True)
     os.makedirs(STATE, exist_ok=True)
     geyser_nethernet(d)
+    apply_playit_geyser(cfg, reload=False)
     _chown_tree(d)
+
+
+GEYSER_CFG = ("plugins", "Geyser-Spigot", "config.yml")
+
+
+def playit_geyser_values(cfg=None):
+    """設定に貼られた playit.gg の「Configuration help → Geyser」の内容を、書き込むキーと値にする。"""
+    s = settings(cfg)
+    if s.get("publish") != "playit":
+        return {}
+    v = yamlmerge.flatten(s.get("playit_geyser") or "")
+    if v and not any(k[0] in ("bedrock", "java", "remote") for k in v):
+        v = {("bedrock",) + k: x for k, x in v.items()}   # bedrock: の中身だけ貼られた場合
+    return v
+
+
+def apply_playit_geyser(cfg=None, reload=True):
+    """Geyser の設定に playit.gg の NetherNet 用設定(NXS シグナリングとトークン)を書き込む。
+    Geyser の設定ファイルは初回起動で作られるので、無ければ何もしない(後でまた呼ばれる)。"""
+    vals = playit_geyser_values(cfg)
+    if not vals:
+        return False
+    p = os.path.join(data_dir(cfg), *GEYSER_CFG)
+    try:
+        with open(p, encoding="utf-8") as f:
+            txt = f.read()
+    except OSError:
+        return False
+    new = yamlmerge.merge(txt, vals)
+    if new == txt:
+        return False
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(new)
+    if reload:
+        try:
+            rcon("geyser reload")
+        except RuntimeError:
+            pass   # 止まっていれば、次の起動で読み込まれる
+    return True
 
 
 def geyser_nethernet(d=None):
@@ -519,6 +560,10 @@ def start():
             try:
                 cfg = load_config()
                 if module_cfg(cfg, "minecraft")["enabled"]:
+                    try:
+                        apply_playit_geyser(cfg)   # 初回起動で Geyser の設定ができたら書き込んで読み直す
+                    except Exception:  # noqa: BLE001
+                        pass
                     d = _rload()
                     if d.get("open"):
                         if d.get("until") and time.time() >= d["until"]:

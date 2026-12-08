@@ -592,7 +592,7 @@ def status(mid, cfg):
     m = module_cfg(cfg, mid)
     d = mdef(mid)
     st = {"id": mid, "enabled": m["enabled"], "kind": d["kind"], "port": d["port"],
-          "settings": {k: ("********" if "password" in k or k in ("token", "playit_key") else v)
+          "settings": {k: ("********" if "password" in k or k in ("token", "playit_key", "playit_geyser") else v)
                        for k, v in m["settings"].items() if k not in ("db_password", "db_root_password")}}
     if d["kind"] == "compose":
         st["containers"] = project_containers(mid)

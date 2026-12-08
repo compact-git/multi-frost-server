@@ -527,6 +527,8 @@ function mcSettings(m) {
       <span>${t("mc_eula")} <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener">EULA ↗</a></span></label>
     <label>${t("mc_publish")}<select data-k="publish" data-mcpub>${opt("publish", [["playit", t("mc_pub_playit")], ["port", t("mc_pub_port")], ["lan", t("mc_pub_lan")]], "playit")}</select></label>
     <div data-pub="playit"><label>${t("mc_playit_key")}<input data-k="playit_key" type="password" value="${esc(S.playit_key || "")}" placeholder="SECRET_KEY"></label>
+      <label>${t("mc_playit_geyser")}<textarea data-k="playit_geyser" rows="4" spellcheck="false" placeholder="bedrock:&#10;  transport: nethernet&#10;  …">${esc(S.playit_geyser || "")}</textarea></label>
+      <p class="muted">${t("mc_playit_geyser_note")}</p>
       <label>${t("mc_addr_java")}<input data-k="addr_java" value="${esc(S.addr_java || "")}" placeholder="example.joinmc.link"></label>
       <label>${t("mc_addr_bedrock")}<input data-k="addr_bedrock" value="${esc(S.addr_bedrock || "")}" placeholder="123.ip.gl.ply.gg:12345"></label></div>
     <div data-pub="port"><label>${t("mc_public_name")}<input data-k="public_name" value="${esc(S.public_name || "")}" placeholder="myhome.mydns.jp"></label>

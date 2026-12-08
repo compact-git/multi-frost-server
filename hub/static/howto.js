@@ -15,7 +15,7 @@ howto_minecraft:`<p><b>はじめに(playit.gg を使う場合)</b>:自宅の IP 
 <li><b>中継プログラム(エージェント)の鍵をもらう</b>:playit.gg の設定の案内(セットアップウィザード)で、種類に <b>Docker</b> を選び、名前(例: multi-frost)を付けます。表示される <code>SECRET_KEY=</code> の後ろの長い文字列をコピーします。</li>
 <li><b>このカードに入れる</b>:「設定」で利用規約(EULA)に同意し、「公開のしかた」を playit.gg にして、SECRET_KEY を貼り付け、「保存」してからスイッチを ON にします(初回は数分かかります)。playit.gg の画面で、エージェントが接続済み(Online)になるのを確かめます。</li>
 <li><b>Java 版のトンネルを作る</b>:playit.gg の画面で「Tunnels」→「Create Tunnel(トンネルを作る)」を押し、種類に <b>Minecraft Java</b>、エージェントに 2 で作ったものを選び、つなぎ先(ローカル)を <code>127.0.0.1</code> の <code>25565</code> 番にして作ります。表示されたアドレス(例: <code>○○.joinmc.link</code>)を、カードの「参加アドレス(Java 版)」に貼って保存します。</li>
-<li><b>統合版のトンネルを作る</b>:同じように種類を <b>Minecraft Bedrock</b> にし、「How do you run your server?」では <b>With Geyser</b> を選びます(統合版は 2026年10月の更新から NetherNet という新しい方式でつなぐため。下の RakNet は古い方式で、今の統合版では入れません)。つなぎ先を <code>127.0.0.1</code> の <code>19132</code> 番にして作り、表示されたアドレスとポートを「参加アドレス(統合版)」に貼って保存します。</li>
+<li><b>統合版のトンネルを作る</b>:同じように種類を <b>Minecraft Bedrock</b> にし、「How do you run your server?」では <b>With Geyser</b> を選びます(統合版は 2026年10月の更新から NetherNet という新しい方式でつなぐため。下の RakNet は古い方式で、今の統合版では入れません)。つなぎ先を <code>127.0.0.1</code> の <code>19132</code> 番にして作ります。作ったトンネルの画面で「<b>Configuration help</b>」→「<b>Geyser</b>」タブ→「Copy」を押し、カードの「統合版用:playit.gg の Geyser 設定」に貼って保存します(これが無いと外から統合版で入れません)。トンネルのアドレスを「参加アドレス(統合版)」に貼ります。統合版の人は、そのアドレスとポート <code>19132</code> で入ります。</li>
 <li><b>視聴者に伝える</b>:カードの参加アドレスを伝えます。Java 版は「マルチプレイ → サーバーを追加」にアドレスを、統合版は「サーバー → サーバーを追加」にアドレスとポートを分けて入れます。</li></ol>
 <p class="muted">無料の中継は、経路が遠回りになって遅く感じることがあります(有料版は地域を選べます)。一部のプロバイダーから playit.gg のアドレスにつながらないことがあります。playit.gg の画面の名前や配置は変わることがあります。</p>
 <p><b>参加する人を決める</b></p>
@@ -142,7 +142,7 @@ net_table:`<table class="nettable"><tr><th>Feature</th><th>What becomes reachabl
 howto_minecraft:`<ol><li>Create a free account at <a href="https://playit.gg/" target="_blank" rel="noopener">playit.gg</a>.</li>
 <li>In the setup wizard choose Docker, name the agent, and copy the SECRET_KEY value.</li>
 <li>In Settings accept the EULA, choose playit.gg, paste the key, save and turn ON.</li>
-<li>In playit.gg create a "Minecraft Java" tunnel to 127.0.0.1:25565 and a "Minecraft Bedrock" tunnel (choose "With Geyser", the NetherNet option; RakNet no longer works with current Bedrock) to 127.0.0.1:19132; paste the shown addresses in Settings.</li>
+<li>In playit.gg create a "Minecraft Java" tunnel to 127.0.0.1:25565 and a "Minecraft Bedrock" tunnel (choose "With Geyser", the NetherNet option; RakNet no longer works with current Bedrock) to 127.0.0.1:19132. On that tunnel open Configuration help → Geyser → Copy and paste it into "Bedrock: playit.gg Geyser settings". Bedrock players join with the tunnel address and port 19132.</li>
 <li>Add players to the whitelist, or use Recruit during a stream. Run <code>op YOURNAME</code> in the console to become admin.</li>
 <li>Add plugins from Recommended, Modrinth search or a .jar, then Restart.</li></ol>`,
 howto_vpn:`<p>VPN runs in the separate "VPN Frost Server" kit. This card only shows whether it is installed and links to its page.</p>`,

@@ -45,7 +45,7 @@ SETTING_KEYS = {
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
     "game": {"audio_device"},
     "minecraft": {"eula", "version", "memory", "motd", "difficulty", "gamemode", "view_distance", "sim_distance",
-                  "max_players", "bedrock", "publish", "playit_key", "addr_java", "addr_bedrock", "public_name",
+                  "max_players", "bedrock", "publish", "playit_key", "playit_geyser", "addr_java", "addr_bedrock", "public_name",
                   "backup_daily", "backup_keep"},
 }
 
