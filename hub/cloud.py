@@ -51,6 +51,9 @@ PROVIDERS = {
                     "fields": ["url", "user", "password"], "map": {"url": "url", "user": "user", "password": "pass"}},
     "infinicloud": {"label": "InfiniCLOUD", "type": "webdav", "auth": "password", "opts": {"vendor": "other"},
                     "fields": ["url", "user", "password"], "map": {"url": "url", "user": "user", "password": "pass"}},
+    "smb":         {"label": "SMB(家の NAS・Windows の共有フォルダ)", "type": "smb", "auth": "password",
+                    "fields": ["host", "share", "user", "password", "domain"],
+                    "map": {"host": "host", "user": "user", "password": "pass", "domain": "domain"}},
     "webdav":      {"label": "その他の WebDAV", "type": "webdav", "auth": "password", "opts": {"vendor": "other"},
                     "fields": ["url", "user", "password"], "map": {"url": "url", "user": "user", "password": "pass"}},
 }
@@ -65,7 +68,7 @@ Wants=network-online.target
 Type=notify
 EnvironmentFile=/etc/multi-frost-server/cloud-%i.env
 ExecStartPre=/bin/mkdir -p ${MFS_MOUNT}
-ExecStart=/usr/bin/env rclone mount mfs-%i: ${MFS_MOUNT} --config /etc/multi-frost-server/rclone.conf \\
+ExecStart=/usr/bin/env rclone mount mfs-%i:${MFS_PATH} ${MFS_MOUNT} --config /etc/multi-frost-server/rclone.conf \\
   --allow-other --gid 33 --umask 0002 $MFS_RO --vfs-cache-mode full --vfs-cache-max-size ${MFS_CACHE}G --vfs-cache-max-age 168h \\
   --vfs-write-back 10s --dir-cache-time 1h --cache-dir /var/cache/mfs-cloud/%i --transfers 4 --checkers 8 \\
   --low-level-retries 10 --log-level NOTICE
@@ -370,15 +373,22 @@ def _write_env(e):
     os.makedirs(CONF_DIR, exist_ok=True)
     with open(os.path.join(CONF_DIR, f"cloud-{e['name']}.env"), "w", encoding="utf-8") as f:
         f.write(f"MFS_MOUNT={mount_path(e)}\n")
+        f.write(f"MFS_PATH={e.get('path', '')}\n")
         f.write(f"MFS_RO={'--read-only' if e.get('readonly') else ''}\n")
         f.write(f"MFS_CACHE={int(e.get('cache_gb') or 10)}\n")
 
 
-def _test(job, name):
-    rc, out = run([rclone_bin(), "lsd", f"mfs-{name}:", "--config", RCLONE_CONF, "--max-depth", "1",
+def _test(job, name, path=""):
+    rc, out = run([rclone_bin(), "lsd", f"mfs-{name}:{path}", "--config", RCLONE_CONF, "--max-depth", "1",
                    "--contimeout", "20s", "--timeout", "60s", "--low-level-retries", "2"], job, check=False)
     if rc != 0:
         low = out.lower()
+        if "logon_failure" in low or "access_denied" in low:
+            raise RuntimeError("NAS へのログインに失敗しました。ユーザー名・パスワードを確認してください")
+        if "bad_network_name" in low or "directory not found" in low:
+            raise RuntimeError("共有フォルダが見つかりません。共有フォルダ名を確認してください(空にすると、全部の共有フォルダが見えます)")
+        if "connection refused" in low or "i/o timeout" in low or "no route" in low:
+            raise RuntimeError("NAS につながりません。IP アドレスと、NAS の SMB(ファイル共有)が有効かを確認してください")
         if "401" in out or "unauthorized" in low or "invalid_grant" in low or "login" in low and "fail" in low:
             raise RuntimeError("認証に失敗しました。ID・パスワード(アプリパスワード)を確認してください")
         if "no such host" in low or "lookup" in low:
@@ -488,6 +498,10 @@ def add(job, data):
         fmap = p.get("map", {})
         for field, key in fmap.items():
             v = (data.get(field) or "").strip() if field != "password" else (data.get(field) or "")
+            if field == "host" and v:
+                v = re.sub(r"^(smb:|\\\\|//)+", "", v.replace("\\", "/")).strip("/").split("/")[0]
+                if not re.fullmatch(r"[A-Za-z0-9.\-_:\[\]]+", v):
+                    raise RuntimeError("NAS の IP アドレス(例: 192.168.1.20)か名前を入れてください")
             if field == "url" and v:
                 if not v.startswith(("https://", "http://")):
                     raise RuntimeError("接続先は https:// から始まるアドレスを入れてください")
@@ -495,7 +509,7 @@ def add(job, data):
                     v += "/"
             if key in SECRET_KEYS:
                 v = obscure(v) if v else prev.get(key)
-            if not v and key in ("url", "user", "pass"):
+            if not v and key in ("url", "host", "user", "pass"):
                 raise RuntimeError("接続先・ユーザー・パスワードを入れてください")
             if v:
                 values[key] = v
@@ -507,10 +521,16 @@ def add(job, data):
          "summary": summary or (old or {}).get("summary", "")}
     if old and old.get("mount"):
         e["mount"] = old["mount"]
+    if provider == "smb":
+        share = (data.get("share") or "").replace("\\", "/").strip().strip("/")
+        if share and not re.fullmatch(r"[^\x00-\x1f:*?\"<>|]+", share):
+            raise RuntimeError("共有フォルダ名に使えない文字があります")
+        e["path"] = share
+        e["summary"] = values.get("host", "") + ("/" + share if share else "")
     set_section(name, values)
     job.write(f"接続テスト: {p['label']}")
     try:
-        _test(job, name)
+        _test(job, name, e.get("path", ""))
     except RuntimeError:
         if prev:
             set_section(name, prev)   # 失敗したら元の設定に戻す

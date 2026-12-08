@@ -872,6 +872,9 @@ function pollDrive() { let n = 0; const iv = setInterval(async () => {
 // ------------------------------------------------------------ クラウドストレージ
 let CL = null;
 const CL_FIELD = {
+  host: () => `<label><span>${t("cl_host")}</span><input data-f="host" autocapitalize="off" autocomplete="off" placeholder="192.168.1.20"></label>`,
+  share: () => `<label><span>${t("cl_share")}</span><input data-f="share" autocapitalize="off" autocomplete="off" placeholder="${t("cl_share_ph")}"></label>`,
+  domain: () => `<details><summary class="muted">${t("cl_domain")}</summary><input data-f="domain" autocapitalize="off" autocomplete="off" placeholder="WORKGROUP"></details>`,
   url: () => `<label><span>${t("cl_url")}</span><input data-f="url" autocapitalize="off" placeholder="https://"></label>`,
   user: (p) => `<label><span>${t(["mega", "filen"].includes(p) ? "cl_email" : "cl_user")}</span><input data-f="user" autocapitalize="off" autocomplete="off"></label>`,
   password: () => `<label><span>${t("cl_pw")}</span><input data-f="password" type="password" autocomplete="new-password"></label>`,
