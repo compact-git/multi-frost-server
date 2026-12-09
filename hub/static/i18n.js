@@ -1,7 +1,7 @@
 // 日本語 / 英語(ブラウザの言語で自動切替、設定で手動選択)
 const I18N = {
 ja: {
-  tab_home:"ホーム", rd_dest:"録音の保存先", rd_dest_pi:"Pi の中だけ(データの保存先/radio)", rd_dest_where:"保存先", rd_dest_folder:"フォルダ名", rd_dest_d:"録音が終わるたびに、選んだ保存先のフォルダへ移します。移し終えるまで Pi の録音は消しません。保存先がつながっていないときは Pi に残し、つながったら自動で移します(5 分ごとに確認)。", rd_dest_none:"Google ドライブや家の NAS などに保存したいときは、先に「保存先 → クラウドストレージ」でつないでください(読み書き可能でつないだものが選べます)。", rd_on_pi:"Pi", rd_pending:"保存先へ送る前", rd_pending_n:"保存先へまだ移せていない録音が %n 件あります(つながったら自動で移します)。", back_home:"← ホームへ", tab_radio:"ラジオ", tab_storage:"保存先", tab_settings:"設定",
+  tab_home:"ホーム", rd_dest:"録音の保存先", rd_dest_pi:"Pi の中だけ(データの保存先/radio)", rd_dest_where:"保存先", rd_dest_folder:"フォルダ名", rd_dest_d:"録音が終わるたびに、選んだ保存先のフォルダへ移します。移し終えるまで Pi の録音は消しません。保存先がつながっていないときは Pi に残し、つながったら自動で移します(5 分ごとに確認)。", rd_dest_none:"Google ドライブや家の NAS などに保存したいときは、先に「保存先 → クラウドストレージ」でつないでください(読み書き可能でつないだものが選べます)。", rd_on_pi:"Pi", rd_pending:"保存先へ送る前", rd_pending_n:"保存先へまだ移せていない録音が %n 件あります(つながったら自動で移します)。", back_home:"← ホームへ", media_kodi:"テレビや PC の Kodi で見るときは、Kodi に「Jellyfin for Kodi」というアドオンを入れると、このメディアサーバーの動画や音楽を見られます。", tab_radio:"ラジオ", tab_storage:"保存先", tab_settings:"設定",
   setup_title:"はじめに管理パスワードを決めてください", setup_desc:"8文字以上。この画面にログインするときに使います。",
   login_title:"ログイン", login_desc:"管理パスワードを入力してください。", pw:"パスワード", pw2:"もう一度", go:"OK",
   pw_mismatch:"パスワードが一致しません",
@@ -190,7 +190,7 @@ ja: {
   play_fail:"再生できませんでした。ラジオの設定欄の「ログ」を確認してください。", play_pi:"Pi で再生",
 },
 en: {
-  tab_home:"Home", rd_dest:"Recording destination", rd_dest_pi:"Only on the Pi (data folder/radio)", rd_dest_where:"Destination", rd_dest_folder:"Folder name", rd_dest_d:"Each recording is moved to the chosen folder when it finishes. The Pi copy is kept until the move succeeds; if the destination is unavailable it stays on the Pi and is retried every 5 minutes.", rd_dest_none:"To save to Google Drive or a NAS, connect it first under Storage → Cloud storage (read-write).", rd_on_pi:"Pi", rd_pending:"Not moved yet", rd_pending_n:"%n recordings are waiting to be moved to the destination.", back_home:"← Home", tab_radio:"Radio", tab_storage:"Storage", tab_settings:"Settings",
+  tab_home:"Home", rd_dest:"Recording destination", rd_dest_pi:"Only on the Pi (data folder/radio)", rd_dest_where:"Destination", rd_dest_folder:"Folder name", rd_dest_d:"Each recording is moved to the chosen folder when it finishes. The Pi copy is kept until the move succeeds; if the destination is unavailable it stays on the Pi and is retried every 5 minutes.", rd_dest_none:"To save to Google Drive or a NAS, connect it first under Storage → Cloud storage (read-write).", rd_on_pi:"Pi", rd_pending:"Not moved yet", rd_pending_n:"%n recordings are waiting to be moved to the destination.", back_home:"← Home", media_kodi:"To watch in Kodi (TV or PC), install the \"Jellyfin for Kodi\" add-on in Kodi; it shows this media server's videos and music.", tab_radio:"Radio", tab_storage:"Storage", tab_settings:"Settings",
   setup_title:"Choose an admin password", setup_desc:"8 characters or more. You will use it to sign in here.",
   login_title:"Sign in", login_desc:"Enter the admin password.", pw:"Password", pw2:"Again", go:"OK",
   pw_mismatch:"Passwords do not match",

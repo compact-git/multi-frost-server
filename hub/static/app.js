@@ -277,7 +277,7 @@ function cardBody(m) {
     return h;
   }
   case "media":
-    return `<p class="muted">Kodi: 「Jellyfin for Kodi」 / WebDAV: Nextcloud</p>`;
+    return `<p class="muted">${t("media_kodi")}</p>`;
   case "game": return gameBody(m);
   case "minecraft": return mcBody(m);
   case "radio":
@@ -723,7 +723,7 @@ const TN_TARGETS = [["dash", 80], ["cloud", 8081], ["media", 8096], ["tv", 8888]
 function bindTunnelHosts(card, m) {
   const box = card.querySelector("[data-tnrows]"), hidden = card.querySelector('[data-k="hosts_json"]');
   if (!box) return;
-  let rows = (m.settings && Array.isArray(m.settings.hosts)) ? m.settings.hosts.map(r => ({...r})) : [];
+  let rows = (m.settings && Array.isArray(m.settings.hosts)) ? m.settings.hosts.map(r => ({...r, host: String(r.host || "").replace(/^[a-z]+:\/\//i, "").split("/")[0]})) : [];
   const sync = () => { hidden.value = JSON.stringify(rows.filter(r => r.host.trim())); };
   const draw = () => {
     box.innerHTML = rows.length ? `${rows.map((r, i) => {
@@ -732,7 +732,12 @@ function bindTunnelHosts(card, m) {
           <button data-tnx="${i}" title="${t("gm_del")}">×</button></div>
         <div class="row"><select data-tnt="${i}" style="flex:none;width:auto">${TN_TARGETS.map(([v]) => `<option value="${v}" ${r.target === v ? "selected" : ""}>${t("tn_t_" + v)}</option>`).join("")}</select>
           <span class="muted">${port ? `Service: <code>http://localhost:${port}</code>` : t("tn_t_other_d")}</span></div></div>`; }).join("")}` : `<p class="muted">${t("tn_none")}</p>`;
-    box.querySelectorAll("[data-tnh]").forEach(i => i.oninput = () => { rows[+i.dataset.tnh].host = i.value; sync(); });
+    // https:// や末尾の / を付けて貼られても、名前だけに直す(保存される形と同じにする)
+    const norm = v => v.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split("/")[0];
+    box.querySelectorAll("[data-tnh]").forEach(i => {
+      i.oninput = () => { rows[+i.dataset.tnh].host = norm(i.value); sync(); };
+      i.onchange = () => { const v = norm(i.value); if (v !== i.value) { i.value = v; rows[+i.dataset.tnh].host = v; sync(); } };
+    });
     box.querySelectorAll("[data-tnt]").forEach(s => s.onchange = () => { rows[+s.dataset.tnt].target = s.value; sync(); draw(); });
     box.querySelectorAll("[data-tnx]").forEach(b => b.onclick = () => { rows.splice(+b.dataset.tnx, 1); sync(); draw(); });
   };
