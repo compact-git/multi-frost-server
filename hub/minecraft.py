@@ -1,7 +1,7 @@
 """マイクラサーバー(Paper + Geyser/Floodgate、itzg/minecraft-server)。
 
 - 公開のしかた: playit.gg 中継(自宅の IP を隠す・既定)/ ポート開放 + DDNS / 家の中だけ
-- ホワイトリストを基本にし、配信中の「参加募集」で一時的に外せる(時間で自動で戻す・入った人を自動登録)
+- ホワイトリストを基本にし、配信中の「参加者受付」で一時的に外せる(時間で自動で戻す・入った人を自動登録)
 - プラグイン: .jar の追加、Modrinth からの検索・追加(サーバーの版に合うものだけ)
 - 操作は RCON(コンテナの 25575 番を Pi の中だけに公開)
 """
@@ -312,7 +312,7 @@ def wl_remove(name):
     return {"result": out}
 
 
-# ---------------------------------------------------------------- 参加募集(ホワイトリストを一時的に外す)
+# ---------------------------------------------------------------- 参加者受付(ホワイトリストを一時的に外す)
 def _rload():
     try:
         with open(RECRUIT_FILE, encoding="utf-8") as f:
@@ -337,7 +337,7 @@ def recruit_status():
 
 def recruit_open(minutes=60, autoadd=True):
     with _lock:
-        rcon("whitelist off", "say 参加募集を始めました(ホワイトリストを一時的に外しています)")
+        rcon("whitelist off", "say 参加者受付を始めました(ホワイトリストを一時的に外しています)")
         minutes = int(minutes or 0)
         _rsave({"open": True, "until": time.time() + minutes * 60 if minutes > 0 else 0,
                 "autoadd": bool(autoadd), "joined": [], "started": time.time()})
@@ -360,7 +360,7 @@ def recruit_close():
                         continue
                     cmds.append(f"fwhitelist add {n[1:]}" if n.startswith(".") else f"whitelist add {n}")
                     added.append(n)
-            cmds += ["whitelist reload", "say 参加募集を終えました"]
+            cmds += ["whitelist reload", "say 参加者受付を終了しました"]
             rcon(*cmds)
         except RuntimeError:
             pass   # サーバーが止まっていても、次の起動でホワイトリストは ON に戻る
@@ -381,7 +381,7 @@ def _wl_flag():
 
 
 def _ensure_wl_off():
-    """参加募集中なのにホワイトリストが ON に戻っていたら(サーバーの再起動や更新で戻る)、もう一度外す。"""
+    """参加者受付中なのにホワイトリストが ON に戻っていたら(サーバーの再起動や更新で戻る)、もう一度外す。"""
     if _wl_flag() is False:
         return False
     try:

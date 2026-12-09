@@ -575,7 +575,7 @@ function mcBody(m) {
       ${S.publish !== "lan" && !a.public_java ? `<tr><td>${t("mc_pub_java")}</td><td colspan="2"><span class="muted">${esc(pubJ)}</span></td></tr>` : ""}
       ${addr(t("mc_pub_java"), a.public_java)}${addr(t("mc_pub_bedrock"), a.public_bedrock, a.public_bedrock_port)}
       ${addr(t("mc_lan_java"), a.lan_java)}${(S.bedrock === undefined || S.bedrock) ? addr(t("mc_lan_bedrock"), a.lan_bedrock, a.lan_bedrock_port) : ""}</table>`;
-  // 参加募集
+  // 参加者受付
   h += `<div class="mc-recruit ${r.open ? "on" : ""}">
     <div class="row"><b>${t("mc_recruit")}</b><span class="chip ${r.open ? "warn" : ""}">${r.open ? t("mc_rec_open") : t("mc_rec_closed")}</span>
       ${r.open && r.left != null ? `<span class="muted">${t("mc_rec_left")} ${Math.ceil(r.left / 60)}${t("mc_min")}</span>` : ""}</div>
