@@ -324,6 +324,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(minecraft.modrinth_search(q.get("q", "")))
         if p == "/api/game/bt":
             return self.send_json(game.bt_status())
+        if p == "/api/tv/channels":
+            try:
+                return self.send_json(modules.tv_channels())
+            except Exception:  # noqa: BLE001
+                return self.err("EPGStation からチャンネルを取れませんでした。地デジを ON にして、チャンネルスキャンを済ませてください")
         if p == "/api/tv/vlc-windows.zip":   # Windows で「外部アプリで再生」を VLC で開く準備
             blob = modules.vlc_windows_zip()
             name = f"vlc-link-setup-v{core.VERSIONS.get('KIT_VERSION', '0')}.zip"
@@ -628,6 +633,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"job": start_job("nas:port-fix", lambda job: modules.omv_set_port(job, 8080)).id})
         if p == "/api/tv/firmware/fetch":
             return self.send_json({"job": start_job("tv:firmware", modules.fetch_firmware).id})
+        if p == "/api/tv/channel-order":
+            order = self.body_json().get("order") or []
+            if not isinstance(order, list) or not all(isinstance(x, int) for x in order):
+                return self.err("bad order")
+            job = start_job("tv:channel-order", modules.tv_set_channel_order, order)
+            return self.send_json({"job": job.id})
         if p == "/api/tv/cardtest":
             return self.send_json(modules.tv_card_test())
         if p == "/api/tv/scan":

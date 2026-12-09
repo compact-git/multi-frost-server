@@ -247,3 +247,9 @@ label.chk span{flex:1;min-width:0}
 .aiturn .ai-m{margin-top:6px;font-size:13px;color:var(--ok)}
 [data-aimail].ok{color:var(--ok)}
 a.btnlink{display:inline-block;margin:8px 0;padding:8px 14px;border:1px solid var(--line);border-radius:10px;text-decoration:none}
+ol.tvorder{list-style:none;padding:0;margin:8px 0;max-height:420px;overflow:auto}
+ol.tvorder li{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin:4px 0;background:rgba(255,255,255,.02)}
+ol.tvorder li .nm{flex:1;min-width:0}
+ol.tvorder li .grip{cursor:grab;color:var(--muted)}
+ol.tvorder li button{padding:2px 8px;font-size:12px}
+ol.tvorder li.dragging{opacity:.5}

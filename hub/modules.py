@@ -334,6 +334,9 @@ def render_epgstation_config(cfg):
     lines += ["    recorded:", "        ts:", "            webm: []", "            mp4: []", "            hls:"]
     for name, v in [("720p", v720), ("480p", v480)]:
         lines += [f"                - name: {name}", "                  cmd: " + q(rec_hls.format(a=a, v=v))]
+    order = [int(x) for x in (module_cfg(cfg, "tv")["settings"].get("channel_order") or []) if str(x).isdigit()]
+    if order:   # 番組表のチャンネル順(カードで並べ替えたもの)。書いていないチャンネルは、その後ろに元の順で並ぶ
+        lines += ["channelOrder:"] + [f"    - {x}" for x in order]
     path = os.path.join(TV_STATE, "epgstation", "config.yml")
     os.makedirs(os.path.join(TV_STATE, "epgstation", "data"), exist_ok=True)
     with open(os.path.join(TV_STATE, "epgstation", "data", "mfs-enc.cjs"), "w", encoding="utf-8") as f:
@@ -463,6 +466,27 @@ def _epg(path, body=None):
                                  method="GET" if body is None else "POST")
     with urllib.request.urlopen(req, timeout=20) as r:
         return json.loads(r.read().decode("utf-8") or "null")
+
+
+def tv_channels():
+    """番組表のチャンネル(EPGStation から)と、保存してある並び順。"""
+    order = [int(x) for x in (module_cfg(load_config(), "tv")["settings"].get("channel_order") or [])]
+    chs = _epg("/channels") or []
+    chs = [{"id": c["id"], "name": c.get("name", ""), "type": c.get("channelType", ""),
+            "key": c.get("remoteControlKeyId"), "service": c.get("serviceId")} for c in chs]
+    pos = {cid: i for i, cid in enumerate(order)}
+    chs.sort(key=lambda c: (pos.get(c["id"], len(pos)), ))   # 保存した順を先に(残りは EPGStation の順のまま)
+    return {"channels": chs, "custom": bool(order)}
+
+
+def tv_set_channel_order(job, order):
+    cfg = load_config()
+    module_cfg(cfg, "tv")["settings"]["channel_order"] = [int(x) for x in order]
+    save_config(cfg)
+    render_epgstation_config(cfg)
+    job.write("番組表のチャンネル順を書き込みました。EPGStation を再起動します(数十秒)")
+    run(["docker", "restart", "mfs-epgstation"], job, check=False)
+    job.write("完了しました。番組表を開き直すと、新しい順で並びます")
 
 
 def tv_auto_encode():

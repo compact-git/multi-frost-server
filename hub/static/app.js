@@ -356,6 +356,7 @@ function cardBody(m) {
         <label class="chk"><input type="checkbox" data-k="encode_delete_ts" ${S.encode_delete_ts ? "checked" : ""}><span>${t("tv_enc_del")}</span></label>
         <p class="muted">${t("tv_enc_del_d")}</p>
         <button data-act="save">${t("save")}</button></details>
+      ${m.enabled ? `<details data-tvorder><summary>${t("tv_order")}</summary><p class="muted">${t("tv_order_d")}</p><div data-tvchs class="muted">…</div></details>` : ""}
       <details><summary>${t("tv_vlc")}</summary><div class="muted">${t("tv_vlc_d")}</div>
         <a class="btnlink" href="/api/tv/vlc-windows.zip" download>⬇ ${t("tv_vlc_win")}</a></details>
       <details data-adv><summary>${t("tv_adv")}</summary>
@@ -559,6 +560,8 @@ function bindCard(m) {
     const r = await api("/api/tv/firmware", {method: "POST", raw: true, body: await f.arrayBuffer()}); showJob(r.job);
   };
   act("scan", async () => { const r = await post("/api/tv/scan"); showJob(r.job); });
+  const tvo = card.querySelector("[data-tvorder]");
+  if (tvo) tvo.addEventListener("toggle", () => { if (tvo.open) tvOrderLoad(card); });
   act("tv-card", async e => {
     const out = card.querySelector("[data-tvcard]"), b = e.target;
     b.disabled = true; out.className = "muted"; out.textContent = t("tv_cardtest_now");
@@ -611,6 +614,42 @@ function gameBody(m) {
       <button data-act="save">${t("save")}</button></details>
     <p class="muted">${t("gm_help")}</p>`;
 }
+// 番組表のチャンネル順(▲▼ かドラッグで並べ替えて保存。EPGStation の config.yml の channelOrder になる)
+async function tvOrderLoad(card) {
+  const box = card.querySelector("[data-tvchs]");
+  let r;
+  try { r = await api("/api/tv/channels"); } catch (e) { box.textContent = e.message; return; }
+  if (!r.channels.length) { box.textContent = t("tv_order_none"); return; }
+  box.classList.remove("muted");
+  const typeName = {GR: t("tv_gr"), BS: "BS", CS: "CS", SKY: "SKY"};
+  box.innerHTML = `<ol class="tvorder">${r.channels.map(c => `<li draggable="true" data-id="${c.id}">
+      <span class="grip">⋮⋮</span><span class="nm">${esc(c.name)}</span>
+      <span class="muted">${esc(typeName[c.type] || c.type || "")}${c.key ? " " + c.key : ""}</span>
+      <button data-up title="▲">▲</button><button data-down title="▼">▼</button></li>`).join("")}</ol>
+    <div class="row"><button class="primary" data-tvsave>${t("tv_order_save")}</button>
+      <button data-tvreset ${r.custom ? "" : "disabled"}>${t("tv_order_reset")}</button></div>`;
+  const ol = box.querySelector("ol");
+  ol.addEventListener("click", e => {
+    const li = e.target.closest("li"); if (!li) return;
+    if (e.target.matches("[data-up]") && li.previousElementSibling) ol.insertBefore(li, li.previousElementSibling);
+    if (e.target.matches("[data-down]") && li.nextElementSibling) ol.insertBefore(li.nextElementSibling, li);
+  });
+  let drag = null;
+  ol.addEventListener("dragstart", e => { drag = e.target.closest("li"); drag.classList.add("dragging"); });
+  ol.addEventListener("dragend", () => { if (drag) drag.classList.remove("dragging"); drag = null; });
+  ol.addEventListener("dragover", e => {
+    e.preventDefault();
+    const over = e.target.closest("li"); if (!drag || !over || over === drag) return;
+    const r2 = over.getBoundingClientRect();
+    ol.insertBefore(drag, e.clientY > r2.top + r2.height / 2 ? over.nextElementSibling : over);
+  });
+  const send = async order => {
+    try { const j = await post("/api/tv/channel-order", {order}); showJob(j.job); } catch (e) { toast(e.message); }
+  };
+  box.querySelector("[data-tvsave]").onclick = () => send([...ol.children].map(li => +li.dataset.id));
+  box.querySelector("[data-tvreset]").onclick = () => { if (confirm(t("tv_order_reset_q"))) send([]); };
+}
+
 // Bluetooth の登録(レトロゲームのコントローラーと AI アシスタントのヘッドセットで共通。表示する言葉だけ分ける)
 async function gameBt(card, kind = "controller", after) {
   const box = card.querySelector("[data-gbtbody]");
