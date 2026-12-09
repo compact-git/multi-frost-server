@@ -46,7 +46,7 @@ ja: {
   mc_pub_java:"参加アドレス(Java 版)", mc_pub_bedrock:"参加アドレス(統合版)", mc_lan_java:"家の中(Java 版)", mc_lan_bedrock:"家の中(統合版)",
   mc_addr_unset:"まだありません(「設定」に入れます)", mc_copy:"コピー",
   mc_recruit:"参加者受付", mc_rec_open:"受付中(誰でも入れる)", mc_rec_closed:"ホワイトリストのみ", mc_rec_left:"残り", mc_min:"分",
-  mc_rec_joined:"受付中に入った人", mc_rec_stop:"受付を終了する", mc_rec_start:"受付を始める", mc_rec_manual:"手動で受付終了",
+  mc_rec_joined:"受付中に入った人", mc_rec_stop:"受付を終了する", mc_rec_start:"受付を始める", mc_rec_manual:"手動で受付開始/終了",
   mc_rec_auto:"入った人をホワイトリストに自動で追加", mc_rec_added:"ホワイトリストに追加しました",
   mc_rec_d:"新規接続者を受け付けるときに使います。決めた時間が過ぎるか「受付を終了する」で、ホワイトリストに戻ります(サーバーを再起動したときも戻ります)。",
   mc_be:"統合版", mc_kick:"キック", mc_kick_q:"%s をキックしますか?", mc_ban_q:"%s を BAN しますか?(二度と入れなくなります。解除はコンソールで pardon 名前)",
