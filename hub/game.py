@@ -538,7 +538,9 @@ def _bt_info(mac):
     return {"mac": mac, "name": get("Name") or get("Alias") or mac, "paired": get("Paired") == "yes",
             "trusted": get("Trusted") == "yes", "connected": get("Connected") == "yes",
             "gamepad": icon == "input-gaming" or bool(re.search(r"controller|gamepad|joy-?con|pro controller|xbox|dualsense|dualshock|8bitdo",
-                                                                  get("Name"), re.I))}
+                                                                  get("Name"), re.I)),
+            "audio": icon.startswith("audio") or bool(re.search(r"headset|headphone|earbud|buds|airpods|hands-?free|speaker|イヤホン|ヘッドセット",
+                                                                 get("Name"), re.I))}
 
 
 def _bt_list(paired_only=False):
@@ -558,15 +560,16 @@ def bt_status():
     return {"available": True, "powered": powered, "devices": [d for d in _bt_list(True)]}
 
 
-def bt_scan(seconds=12):
+def bt_scan(seconds=12, kind="controller"):
     _bt_ready()
     _bt("--timeout", str(seconds), "scan", "on", timeout=seconds + 5)
     found = [d for d in _bt_list() if not d["paired"] and d["name"] != d["mac"] and not re.fullmatch(r"[0-9A-F-]{17}", d["name"])]
-    found.sort(key=lambda d: (not d["gamepad"], d["name"].lower()))
+    first = "audio" if kind == "headset" else "gamepad"
+    found.sort(key=lambda d: (not d[first], d["name"].lower()))
     return found
 
 
-def bt_pair(mac):
+def bt_pair(mac, kind="controller"):
     mac = (mac or "").upper()
     if not MAC_RE.match(mac):
         raise ValueError("bad address")
@@ -576,7 +579,8 @@ def bt_pair(mac):
     d = _bt_info(mac)
     if not d["paired"]:
         tail = [x for x in out.splitlines() if "Failed" in x or "Error" in x or "error" in x][-2:]
-        raise RuntimeError("ペアリングできませんでした。コントローラーをペアリングの状態(ランプが速く点滅)にして、もう一度お試しください。"
+        who = "ヘッドセット" if kind == "headset" else "コントローラー"
+        raise RuntimeError(f"ペアリングできませんでした。{who}をペアリングの状態(ランプが速く点滅)にして、もう一度お試しください。"
                            + (" (" + " / ".join(tail) + ")" if tail else ""))
     return d
 

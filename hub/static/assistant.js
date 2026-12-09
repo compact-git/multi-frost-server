@@ -5,7 +5,11 @@ const AI_OPEN = new Set();
 const AI_VOICES_JA = [["ja-JP-NanamiNeural", "Nanami(女性)"], ["ja-JP-KeitaNeural", "Keita(男性)"]];
 const AI_VOICES_EN = [["en-US-JennyNeural", "Jenny (US)"], ["en-US-AriaNeural", "Aria (US)"], ["en-US-GuyNeural", "Guy (US)"],
   ["en-US-AvaMultilingualNeural", "Ava (US)"], ["en-US-AndrewMultilingualNeural", "Andrew (US)"], ["en-GB-SoniaNeural", "Sonia (UK)"], ["en-GB-RyanNeural", "Ryan (UK)"]];
-const AI_LIMITS = {stt: 2000, llm: 250};   // Groq の無料枠の目安(1 日あたり。変わることがあります)
+const AI_LIMITS = {stt: 2000, llm: 1000};  // Groq の無料枠の目安(1 日あたり。変わることがあります)
+const AI_DEF = {groq_model: "openai/gpt-oss-120b", gemini_model: "gemini-flash-latest", stt_model: "whisper-large-v3-turbo"};
+let AI_MODELS = null;   // 各社から取ったモデルの一覧
+const AI_TALK = {state: "idle", stop: null, left: 0, audio: null, timer: null};
+const AI_LIVE = {on: false, ws: null, rec: null, stream: null, ctx: null, state: "", msg: ""};
 let AI_TIMER = null;
 
 function aiSecure() { return location.protocol === "https:" && !!(navigator.mediaDevices && window.MediaRecorder); }
@@ -28,9 +32,33 @@ function aiTurns(st) {
       ${x.error ? `<div class="err">${esc(x.error)}</div>` : ""}</div>`).join("");
 }
 
+// モデルの選択(自由入力ではなく、使えるものから選ぶ)
+function aiModelSel(k, kind, cur) {
+  const list = AI_MODELS ? AI_MODELS.models[kind] : [];
+  const rec = AI_DEF[k], fromApi = AI_MODELS && AI_MODELS.source[kind === "gemini" ? "gemini" : "groq"] === "api";
+  const ids = [...new Set([rec, ...list])];
+  const lab = id => id + (id === rec ? ` (${t("ai_recommended")})` : "") + (AI_MODELS && AI_MODELS.search.includes(id) ? ` — ${t("ai_with_search")}` : "");
+  let h = ids.map(id => `<option value="${esc(id)}" ${id === cur ? "selected" : ""}>${esc(lab(id))}</option>`).join("");
+  if (cur && !ids.includes(cur)) h = `<option value="${esc(cur)}" selected>⚠ ${esc(cur)} (${t(fromApi ? "ai_model_gone" : "ai_model_unknown")})</option>` + h;
+  return `<select data-k="${k}" data-aimodel="${kind}">${h}</select>`;
+}
+async function aiLoadModels(card, m) {
+  const out = card && card.querySelector("[data-aimodels]");
+  if (out) out.textContent = "…";
+  const body = {}; if (card) card.querySelectorAll('[data-k$="_key"]').forEach(i => body[i.dataset.k] = i.value);
+  try { AI_MODELS = await post("/api/assistant/models", body); } catch (e) { if (out) out.textContent = e.message; return; }
+  if (!card) return;
+  card.querySelectorAll("[data-aimodel]").forEach(sel => {
+    const cur = sel.value, tmp = document.createElement("div");
+    tmp.innerHTML = aiModelSel(sel.dataset.k, sel.dataset.aimodel, cur);
+    sel.innerHTML = tmp.firstElementChild.innerHTML; sel.value = cur;
+  });
+  if (out) out.textContent = t(AI_MODELS.source.groq === "api" ? "ai_models_api" : "ai_models_fb");
+}
+
 function aiBody(m) {
   const S = m.settings || {}, st = m.ai || {};
-  const v = (k, d) => S[k] != null && S[k] !== "" ? S[k] : d;
+  const v = (k, d) => S[k] != null && S[k] !== "" && !(k === "groq_model" && /^groq\/compound/.test(S[k])) ? S[k] : d;   // 終わったモデルはおすすめに置き換える
   const opt = (k, list, d) => list.map(([val, lab]) => `<option value="${esc(val)}" ${String(v(k, d)) === String(val) ? "selected" : ""}>${esc(lab)}</option>`).join("");
   const sec = (id, title, body, open) => `<details data-aisec="${id}" ${AI_OPEN.has(id) || open ? "open" : ""}><summary>${title}</summary>${body}</details>`;
   const u = st.usage || {};
@@ -39,16 +67,24 @@ function aiBody(m) {
     return `<div class="aimeter"><span>${label}</span><b>${n}${lim ? ` / ${lim}` : ""}</b>${lim ? `<div class="bar-meter"><i style="width:${Math.min(100, n / lim * 100)}%"></i></div>` : ""}</div>`;
   };
   let h = "";
-  if (!m.enabled || !st.installed) {
-    h += `<p class="muted">${t("ai_intro")}</p>`;
-  } else {
+  const ready = m.enabled && st.installed;
+  if (!ready) h += `<p class="muted">${t("ai_intro")}</p>`;
+  else {
     const tr = st.training;
     h += `<div class="row" data-aitop>${aiStateChip(st)}<span class="muted">${t("ai_ww")}: <b>${esc(st.wakeword_label || "—")}</b></span></div>
       ${st.error ? `<p class="err">${esc(st.error)}</p>` : ""}
       ${!st.keys.groq ? `<p class="err">${t("ai_need_key")}</p>` : ""}
-      ${tr ? `<p class="muted">🧠 ${t("ai_tr_now").replace("%s", esc(tr.name))} ${tr.running ? `${tr.percent || 0}%${tr.eta ? " / " + t("ai_eta") + " " + esc(tr.eta) : ""}` : t("ai_tr_sched")}</p>` : ""}
-      <div class="row">${aiSecure() ? `<button class="primary" data-act="ai-talk">🎙 ${t("ai_talk")}</button>` : `<span class="muted">${t("ai_talk_https")}</span>`}</div>
-      <div data-aiconv class="aiconv">${aiTurns(st)}</div>
+      ${tr ? `<p class="muted">🧠 ${t("ai_tr_now").replace("%s", esc(tr.name))} ${tr.running ? `${tr.percent || 0}%${tr.eta ? " / " + t("ai_eta") + " " + esc(tr.eta) : ""}` : t("ai_tr_sched")}</p>` : ""}`;
+  }
+  // ブラウザで話す(ON にする前や http で開いているときも、押せない表示で理由を出す)
+  const why = !ready ? t("ai_talk_need_on") : !aiSecure() ? t("ai_talk_https") : "";
+  h += `<div class="aitalk"><button class="primary" data-act="ai-talk" ${why ? "disabled data-why=1" : ""}>${aiTalkLabel()}</button>
+      <label class="row ailive"><input type="checkbox" data-ailive ${AI_LIVE.on ? "checked" : ""} ${why ? "disabled" : ""} style="width:auto;flex:none;min-width:0"> ${t("ai_live")}</label>
+      <span data-ailivest class="muted">${aiLiveText()}</span></div>
+    <p class="muted">${why || t("ai_talk_d")}</p>
+    ${why ? "" : `<details class="howto"><summary>${t("ai_live_what")}</summary><div>${t("ai_live_d")}</div></details>`}`;
+  if (ready) {
+    h += `<div data-aiconv class="aiconv">${aiTurns(st)}</div>
       <div class="row"><button data-act="ai-save">${t("ai_save_text")}</button><button data-act="ai-clear">${t("ai_clear")}</button></div>
       <p class="muted">${t("ai_conv_note")}</p>
       <div class="aimeters">${meter("stt", t("ai_u_stt"))}${meter("llm", t("ai_u_llm"))}${meter("tts", t("ai_u_tts"))}</div>
@@ -57,6 +93,8 @@ function aiBody(m) {
   }
   // 設定(保存ボタンでまとめて保存)
   h += sec("set", t("settings"), `
+    <label>${t("ai_lang")}<select data-k="lang">${opt("lang", [["ja", t("ai_lang_ja")], ["en", t("ai_lang_en")]], "ja")}</select></label>
+    <p class="muted">${t("ai_lang_d")}</p>
     <label>${t("ai_llm")}<select data-k="llm">${opt("llm", [["groq", t("ai_llm_groq")], ["gemini", t("ai_llm_gemini")]], "groq")}</select></label>
     <label>${t("ai_lang_llm")}<select data-k="lang_llm">${opt("lang_llm", [["same", t("ai_lang_same")], ["gemini", "Gemini"], ["groq", "Groq"]], "same")}</select></label>
     <p class="muted">${t("ai_lang_llm_d")}</p>
@@ -65,12 +103,14 @@ function aiBody(m) {
     <label>Gemini API ${t("ai_key")} (${t("ai_optional")})<input data-k="gemini_key" type="password" autocomplete="off" value="${esc(S.gemini_key)}"></label>
     <details class="howto"><summary>${t("ai_key_gemini_how")}</summary><div>${t("ai_key_gemini_steps")}</div></details>
     <div class="row"><button data-act="ai-keys">${t("ai_key_check")}</button><span data-aikeys class="muted"></span></div>
+    <label>${t("ai_web_reply")}<select data-k="web_reply">${opt("web_reply", [["browser", t("ai_wr_browser")], ["pi", t("ai_wr_pi")], ["both", t("ai_wr_both")]], "browser")}</select></label>
     <label>${t("ai_voice_ja")}<select data-k="voice_ja">${opt("voice_ja", AI_VOICES_JA, "ja-JP-NanamiNeural")}</select></label>
     <label>${t("ai_voice_en")}<select data-k="voice_en">${opt("voice_en", AI_VOICES_EN, "en-US-JennyNeural")}</select></label>
     <details><summary>${t("ai_adv")}</summary>
-      <label>${t("ai_groq_model")}<input data-k="groq_model" value="${esc(v("groq_model", "groq/compound"))}"></label>
-      <label>${t("ai_gemini_model")}<input data-k="gemini_model" value="${esc(v("gemini_model", "gemini-flash-latest"))}"></label>
-      <label>${t("ai_stt_model")}<input data-k="stt_model" value="${esc(v("stt_model", "whisper-large-v3-turbo"))}"></label>
+      <label>${t("ai_groq_model")}${aiModelSel("groq_model", "groq_chat", v("groq_model", AI_DEF.groq_model))}</label>
+      <label>${t("ai_gemini_model")}${aiModelSel("gemini_model", "gemini", v("gemini_model", AI_DEF.gemini_model))}</label>
+      <label>${t("ai_stt_model")}${aiModelSel("stt_model", "groq_stt", v("stt_model", AI_DEF.stt_model))}</label>
+      <div class="row"><button data-act="ai-models">${t("ai_models_reload")}</button><span data-aimodels class="muted">${t(AI_MODELS ? (AI_MODELS.source.groq === "api" ? "ai_models_api" : "ai_models_fb") : "ai_models_fb")}</span></div>
       <label>${t("ai_threshold")}<input data-k="threshold" type="number" min="0.2" max="0.95" step="0.05" value="${esc(v("threshold", 0.6))}"></label>
       <p class="muted">${t("ai_threshold_d")}</p>
       <label class="row" style="margin:6px 0"><input type="checkbox" data-k="duck_radio" ${S.duck_radio === false ? "" : "checked"} style="width:auto;flex:none;min-width:0"> ${t("ai_duck")}</label>
@@ -82,17 +122,15 @@ function aiBody(m) {
   const devSel = (k, list) => `<select data-k="${k}" data-aidev="${k}"><option value="">${t("ai_dev_default")}</option>
       ${cur(k, list).map(d => `<option value="${esc(d.id)}" ${S[k] === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>`;
   h += sec("dev", t("ai_devices"), `
-    <p class="muted">${t("ai_devices_d")}</p>
+    <p class="muted">${t("ai_devices_d")}</p><p class="muted">${t("ai_devices_browser")}</p>
     <label>${t("ai_mic")}${devSel("mic", [])}</label>
     <div class="row"><button data-act="ai-test-mic">${t("ai_test_mic")}</button><span data-aimic class="muted"></span></div>
     <label>${t("ai_speaker")}${devSel("speaker", [])}</label>
     <div class="row"><button data-act="ai-test-spk">${t("ai_test_spk")}</button><button data-act="ai-dev-reload">${t("ai_dev_reload")}</button></div>
     <p class="muted">${t("ai_devices_usb")}</p>
     <button data-act="save">${t("save")}</button>`);
-  if (m.enabled && st.installed) {
-    h += sec("ww", t("ai_ww_title"), `<div data-aiww class="muted">…</div>`);
-    h += sec("bt", t("ai_bt"), `<p class="muted">${t("ai_bt_d")}</p><div data-gbtbody class="muted">…</div>`);
-  }
+  if (ready) h += sec("ww", t("ai_ww_title"), `<div data-aiww class="muted">…</div>`);
+  h += sec("bt", t("ai_bt"), ready ? `<div data-gbtbody class="muted">…</div>` : `<p class="muted">${t("ai_bt_need_on")}</p><p class="muted">${t("ai_bt_shared")}</p>`);
   return h;
 }
 
@@ -237,10 +275,13 @@ function bindAi(card, m) {
   card.querySelectorAll("[data-aisec]").forEach(d => d.addEventListener("toggle", () => {
     d.open ? AI_OPEN.add(d.dataset.aisec) : AI_OPEN.delete(d.dataset.aisec);
     if (d.open && ["ww", "dev"].includes(d.dataset.aisec)) aiLoad(card, m);
-    if (d.open && d.dataset.aisec === "bt") gameBt(card);
+    if (d.open && d.dataset.aisec === "bt" && card.querySelector("[data-gbtbody]")) gameBt(card, "headset", () => aiLoad(card, m));
+    if (d.open && d.dataset.aisec === "set") aiLoadModels(card, m);
   }));
   if (AI_OPEN.has("ww") || AI_OPEN.has("dev")) aiLoad(card, m);
-  if (AI_OPEN.has("bt") && card.querySelector("[data-gbtbody]")) gameBt(card);
+  if (AI_OPEN.has("bt") && card.querySelector("[data-gbtbody]")) gameBt(card, "headset", () => aiLoad(card, m));
+  if (AI_OPEN.has("set")) aiLoadModels(card, m);
+
   const act = (name, fn) => { const b = card.querySelector(`[data-act="${name}"]`); if (b) b.onclick = fn; };
   act("ai-keys", async () => {
     const out = card.querySelector("[data-aikeys]"); out.textContent = "…";
@@ -248,7 +289,8 @@ function bindAi(card, m) {
     try {
       const r = await post("/api/assistant/keys", body);
       const lab = x => ({ok: "✅ " + t("ai_key_ok"), bad: "❌ " + t("ai_key_bad"), none: "— " + t("ai_key_none"), net: "⚠ " + t("ai_key_net")}[x] || "⚠ " + x);
-      out.textContent = `Groq: ${lab(r.groq)} / Gemini: ${lab(r.gemini)}`;
+      out.textContent = `Groq: ${lab(r.groq)} / Gemini: ${lab(r.gemini)}` + ((r.bad_models || []).length ? `\n⚠ ${t("ai_model_bad")}: ${r.bad_models.join(", ")}` : "");
+      out.style.whiteSpace = "pre-wrap";
     } catch (e) { out.textContent = e.message; }
   });
   act("ai-test-mic", async e => {
@@ -268,7 +310,11 @@ function bindAi(card, m) {
   act("ai-dev-reload", () => aiLoad(card, m));
   act("ai-save", async () => { try { const r = await post("/api/assistant/save"); toast(t("ai_saved_to") + "\n" + r.path); } catch (e) { toast(e.message); } });
   act("ai-clear", async () => { if (!confirm(t("ai_clear_q"))) return; await post("/api/assistant/clear"); card.querySelector("[data-aiconv]").innerHTML = aiTurns({turns: []}); });
-  act("ai-talk", e => aiTalk(card, e.target));
+  act("ai-models", () => aiLoadModels(card, m));
+  const live = card.querySelector("[data-ailive]");
+  if (live) live.onchange = () => live.checked ? aiLiveStart() : aiLiveStop();
+  act("ai-talk", () => aiTalk());
+  aiTalkUi();
   // 状態と会話だけ、こまめに描き直す(カード全体は描き直さない)
   clearInterval(AI_TIMER);
   if (m.enabled && (m.ai || {}).installed) AI_TIMER = setInterval(async () => {
@@ -282,26 +328,137 @@ function bindAi(card, m) {
   }, 4000);
 }
 
-// 「話す」:押して話し、もう一度押すと送る(最長 15 秒)
-async function aiTalk(card, btn) {
-  if (btn._stop) { btn._stop(); return; }
+// 「ブラウザで話す」:1 回押して話し始め、もう 1 回押すと送る(最長 15 秒で自動で送る)
+function aiTalkLabel() {
+  switch (AI_TALK.state) {
+    case "rec": return `📤 ${t("ai_talk_send")} (${AI_TALK.left}${t("ip_sec")})`;
+    case "think": return `… ${t("ai_st_think")}`;
+    case "play": return `🔊 ${t("ai_talk_playing")}`;
+    default: return `🎙 ${t("ai_talk")}`;
+  }
+}
+function aiTalkUi() {
+  const b = document.querySelector('[data-act="ai-talk"]');
+  if (!b) return;
+  b.textContent = aiTalkLabel();
+  b.classList.toggle("recording", AI_TALK.state === "rec");
+  if (!b.dataset.why) b.disabled = AI_TALK.state === "think" || (AI_LIVE.on && AI_TALK.state === "idle");
+}
+async function aiTalk() {
+  if (AI_TALK.state === "rec") { AI_TALK.stop && AI_TALK.stop(); return; }
+  if (AI_TALK.state === "play") { if (AI_TALK.audio) { AI_TALK.audio.pause(); AI_TALK.audio.onended && AI_TALK.audio.onended(); } AI_TALK.skip = true; return; }
+  if (AI_TALK.state !== "idle") return;
   let blob;
   try {
-    btn.textContent = "⏹ " + t("ai_talk_stop"); btn.classList.add("warn");
-    blob = await aiRecord(15000, stop => btn._stop = stop);
-  } catch (e) { toast(t("ai_mic_denied") + "\n" + e.message); btn._stop = null; btn.textContent = "🎙 " + t("ai_talk"); btn.classList.remove("warn"); return; }
-  btn._stop = null; btn.classList.remove("warn"); btn.textContent = "… " + t("ai_st_think"); btn.disabled = true;
+    AI_TALK.state = "rec"; AI_TALK.left = 15; aiTalkUi();
+    AI_TALK.timer = setInterval(() => { AI_TALK.left = Math.max(0, AI_TALK.left - 1); aiTalkUi(); }, 1000);
+    blob = await aiRecord(15000, stop => AI_TALK.stop = stop);
+  } catch (e) {
+    toast(t("ai_mic_denied") + "\n" + e.message);
+    clearInterval(AI_TALK.timer); AI_TALK.state = "idle"; AI_TALK.stop = null; aiTalkUi(); return;
+  }
+  clearInterval(AI_TALK.timer); AI_TALK.stop = null; AI_TALK.state = "think"; aiTalkUi();
   try {
     const r = await fetch("/api/assistant/talk", {method: "POST", credentials: "same-origin", headers: {"X-MFS": "1", "Content-Type": blob.type || "audio/webm"}, body: blob});
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || r.statusText);
-    const conv = card.querySelector("[data-aiconv]");
-    if (j.heard && conv) { conv.innerHTML += aiTurns({turns: [j]}); conv.scrollTop = conv.scrollHeight; }
-    for (const n of j.audio || []) {
-      await new Promise(res => { const a = new Audio("/api/assistant/audio/" + n); a.onended = a.onerror = res; a.play().catch(res); });
-    }
+    await aiShowAndPlay(j);
   } catch (e) { toast(e.message); }
-  btn.disabled = false; btn.textContent = "🎙 " + t("ai_talk");
+  AI_TALK.state = "idle"; aiTalkUi();
+}
+// 答えを会話に足して、ブラウザで鳴らす(鳴らす設定のときだけ)
+async function aiShowAndPlay(j) {
+  const conv = document.querySelector("[data-aiconv]");
+  if (j.heard && conv) { conv.innerHTML += aiTurns({turns: [j]}); conv._h = null; conv.scrollTop = conv.scrollHeight; }
+  if (j.heard && !j.audio.length && j.pi && !AI_LIVE.on) toast(t("ai_wr_pi_note"));
+  AI_TALK.skip = false;
+  if ((j.audio || []).length) { AI_TALK.state = "play"; aiTalkUi(); }
+  for (const n of j.audio || []) {
+    if (AI_TALK.skip) break;
+    await new Promise(res => { const a = new Audio("/api/assistant/audio/" + n); AI_TALK.audio = a; a.onended = a.onerror = res; a.play().catch(res); });
+  }
+  AI_TALK.audio = null;
+  if (AI_TALK.state === "play") AI_TALK.state = "idle";
+  aiTalkUi();
+}
+
+// ------------------------------------------------------------ ブラウザで聞き取りを続ける
+// 画面を開いている間だけ、マイクの音を Pi に送り続ける。呼びかけ言葉は Pi の中で聞き取る(AI の無料枠は使わない)
+function aiLiveText() {
+  if (!AI_LIVE.on) return "";
+  return {connecting: t("ai_live_conn"), ready: t("ai_live_ready").replace("%s", AI_LIVE.msg || ""), hit: t("ai_st_listen"),
+    think: t("ai_st_think"), play: t("ai_st_speak")}[AI_LIVE.state] || "";
+}
+function aiLiveUi() {
+  const st = document.querySelector("[data-ailivest]"); if (st) st.textContent = aiLiveText();
+  const cb = document.querySelector("[data-ailive]"); if (cb) cb.checked = AI_LIVE.on;
+  aiTalkUi();
+}
+function aiBeep() {
+  try {
+    const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain();
+    o.frequency.setValueAtTime(880, c.currentTime); o.frequency.setValueAtTime(1320, c.currentTime + 0.12);
+    g.gain.value = 0.15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + 0.24); o.onended = () => c.close();
+  } catch (e) { /* 音が出せなくても続ける */ }
+}
+async function aiLiveStart() {
+  if (AI_LIVE.on) return;
+  AI_LIVE.on = true; AI_LIVE.state = "connecting"; aiLiveUi();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}}); }
+  catch (e) { toast(t("ai_mic_denied") + "\n" + e.message); AI_LIVE.on = false; aiLiveUi(); return; }
+  AI_LIVE.stream = stream;
+  const mime = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus"].find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x));
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/assistant/ws?fmt=${mime ? "webm" : "mulaw"}`);
+  ws.binaryType = "arraybuffer";
+  AI_LIVE.ws = ws;
+  ws.onopen = () => {
+    if (mime) {   // Opus で小さくして送る(1 時間で約 20MB)
+      const rec = new MediaRecorder(stream, {mimeType: mime, audioBitsPerSecond: 32000});
+      rec.ondataavailable = e => { if (e.data.size && ws.readyState === 1) e.data.arrayBuffer().then(b => ws.send(b)); };
+      rec.start(250); AI_LIVE.rec = rec;
+    } else {      // Opus で録れないブラウザ:16kHz の μ-law で送る(1 時間で約 60MB)
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
+      const ratio = ctx.sampleRate / 16000;
+      proc.onaudioprocess = e => {
+        const x = e.inputBuffer.getChannelData(0), n = Math.floor(x.length / ratio), out = new Uint8Array(n);
+        for (let i = 0; i < n; i++) out[i] = aiMulaw(Math.max(-1, Math.min(1, x[Math.floor(i * ratio)])) * 32767);
+        if (ws.readyState === 1) ws.send(out.buffer);
+      };
+      src.connect(proc); proc.connect(ctx.destination); AI_LIVE.ctx = ctx;
+    }
+  };
+  ws.onmessage = async ev => {
+    let j; try { j = JSON.parse(ev.data); } catch (e) { return; }
+    if (j.t === "ready") { AI_LIVE.state = "ready"; AI_LIVE.msg = j.label; }
+    else if (j.t === "hit") { AI_LIVE.state = "hit"; aiBeep(); }
+    else if (j.t === "none") AI_LIVE.state = "ready";
+    else if (j.t === "think") AI_LIVE.state = "think";
+    else if (j.t === "answer") {
+      AI_LIVE.state = "play"; aiLiveUi();
+      await aiShowAndPlay(j);
+      AI_LIVE.state = "ready";
+      if (ws.readyState === 1) ws.send("resume");
+    } else if (j.t === "error") { toast(j.msg); AI_LIVE.state = "ready"; if (ws.readyState === 1) ws.send("resume"); }
+    aiLiveUi();
+  };
+  ws.onclose = () => { if (AI_LIVE.ws === ws) aiLiveStop(); };
+}
+function aiMulaw(v) {
+  let s = v < 0 ? 0x80 : 0; v = Math.min(32635, Math.abs(v)) + 0x84;
+  let e = 7; for (let m = 0x4000; (v & m) === 0 && e > 0; m >>= 1) e--;
+  return ~(s | (e << 4) | ((v >> (e + 3)) & 0x0F)) & 0xFF;
+}
+function aiLiveStop() {
+  const L = AI_LIVE;
+  L.on = false; L.state = "";
+  try { L.rec && L.rec.state !== "inactive" && L.rec.stop(); } catch (e) { /* 止まっている */ }
+  try { L.ctx && L.ctx.close(); } catch (e) { /* 同上 */ }
+  if (L.stream) L.stream.getTracks().forEach(x => x.stop());
+  const ws = L.ws; L.ws = L.rec = L.ctx = L.stream = null;
+  try { ws && ws.close(); } catch (e) { /* 同上 */ }
+  aiLiveUi();
 }
 
 // ------------------------------------------------------------ 実行中の作業(画面上部の帯)

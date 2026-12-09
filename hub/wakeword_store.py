@@ -14,7 +14,7 @@ import uuid
 
 from core import KIT_DIR, data_root, load_config, save_config
 
-PRESETS = ["フロスト", "ジャービス", "キット", "セバスチャン", "アスラーダ"]
+PRESETS = ["フロスト", "キット", "セバスチャン", "アスラーダ"]   # 「ジャービス」は英語の Hey Jarvis があるので外した
 BUILTIN = [{"id": "builtin:hey_jarvis", "name": "Hey Jarvis(英語・すぐ使える)", "phrase": "Hey Jarvis", "kind": "builtin"}]
 UNIT = "mfs-ww-train"
 TRAIN = os.path.join(KIT_DIR, "tools", "mfs-ww-train")
@@ -33,10 +33,28 @@ def model_dir(ident, cfg=None):
 
 def _list(cfg):
     lst = cfg.setdefault("assistant_wakewords", [])
+    # 候補から外した言葉:学習済み・録音ありなら自分で登録した言葉として残し、何もなければ一覧から外す
+    for w in [x for x in lst if x.get("preset") and x.get("phrase") not in PRESETS]:
+        d = model_dir(w["id"], cfg)
+        if os.path.exists(os.path.join(d, "model.npz")) or os.path.isdir(os.path.join(d, "user")):
+            w.pop("preset", None)
+        else:
+            lst.remove(w)
+            st = cfg.get("modules", {}).get("assistant", {}).get("settings", {})
+            if st.get("wakeword") == w["id"]:
+                st["wakeword"] = "builtin:hey_jarvis"
     have = {x.get("phrase") for x in lst if x.get("preset")}
+    ids = {x.get("id") for x in lst}
     for i, p in enumerate(PRESETS):
         if p not in have:
-            lst.append({"id": f"preset-{i + 1}", "name": p, "phrase": p, "preset": True})
+            pid = f"preset-{i + 1}"
+            while pid in ids:
+                pid += "x"
+            lst.append({"id": pid, "name": p, "phrase": p, "preset": True})
+            ids.add(pid)
+    # 候補は決まった順に、自分で登録した言葉はその後に
+    order = {p: i for i, p in enumerate(PRESETS)}
+    lst.sort(key=lambda x: (0, order[x["phrase"]]) if x.get("preset") else (1, 0))
     return lst
 
 

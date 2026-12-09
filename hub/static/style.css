@@ -214,3 +214,7 @@ table.aiww td{vertical-align:top}
 .activity{position:sticky;top:0;z-index:8;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 14px;
   background:rgba(255,207,110,.12);border-bottom:1px solid rgba(255,207,110,.4);font-size:13px}
 .activity .actitem button{padding:2px 10px;font-size:12px;margin-left:6px}
+.aitalk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:10px 0 4px}
+.aitalk .ailive{margin:0;gap:6px}
+button.recording{background:#c0392b;border-color:#c0392b;color:#fff;animation:aiblink 1s infinite}
+@keyframes aiblink{50%{opacity:.6}}

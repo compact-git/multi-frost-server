@@ -1,0 +1,130 @@
+#!/opt/mfs-assistant/bin/python
+"""ブラウザのマイクの音(管理画面が WebSocket で受けて標準入力に流す)から、呼びかけ言葉を聞き取る。
+
+画面を開いている間だけ動く(管理画面が起動・終了する)。標準出力に 1 行ずつ JSON で知らせる:
+  {"e":"ready"} / {"e":"hit"} / {"e":"utt","path":…} / {"e":"none"}
+--fmt webm: Opus 入りの webm / ogg(FFmpeg で 16kHz に戻す)。--fmt mulaw: 16kHz の μ-law。
+答えを話している間(--pause のファイルがある間)は、聞き取りを休む(自分の声に反応しないように)。
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import wave
+
+KIT = os.environ.get("MFS_KIT_DIR", "/opt/multi-frost-server")
+sys.path.insert(0, os.path.join(KIT, "hub"))
+
+import numpy as np  # noqa: E402
+import webrtcvad  # noqa: E402
+
+import wakeword  # noqa: E402
+
+RATE, FRAME = 16000, 1280
+
+
+def say(**kw):
+    sys.stdout.write(json.dumps(kw) + "\n")
+    sys.stdout.flush()
+
+
+def mulaw_table():
+    u = np.arange(256, dtype=np.int32) ^ 0xFF
+    sign, exp, man = u & 0x80, (u >> 4) & 0x07, u & 0x0F
+    mag = (((man << 3) + 0x84) << exp) - 0x84
+    return np.where(sign, -mag, mag).astype(np.int16)
+
+
+def pcm_source(fmt):
+    """16kHz・16bit の音を 80ms ずつ返す。"""
+    if fmt == "webm":
+        ff = subprocess.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", "-fflags", "+nobuffer", "-i", "pipe:0",
+                               "-f", "s16le", "-ar", str(RATE), "-ac", "1", "pipe:1"],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+        def feed():
+            try:
+                while True:
+                    b = sys.stdin.buffer.read1(65536)
+                    if not b:
+                        break
+                    ff.stdin.write(b)
+                    ff.stdin.flush()
+            except (OSError, ValueError):
+                pass
+            try:
+                ff.stdin.close()
+            except OSError:
+                pass
+        threading.Thread(target=feed, daemon=True).start()
+        while True:
+            b = ff.stdout.read(FRAME * 2)
+            if not b or len(b) < FRAME * 2:
+                return
+            yield b
+    else:
+        table, buf = mulaw_table(), b""
+        while True:
+            chunk = sys.stdin.buffer.read1(65536)
+            if not chunk:
+                return
+            buf += chunk
+            while len(buf) >= FRAME:
+                yield table[np.frombuffer(buf[:FRAME], dtype=np.uint8)].tobytes()
+                buf = buf[FRAME:]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--fmt", default="webm")
+    ap.add_argument("--ident", default="builtin:hey_jarvis")
+    ap.add_argument("--threshold", type=float, default=0.6)
+    ap.add_argument("--pause", required=True)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    det = wakeword.Detector(a.ident, a.threshold)
+    vad = webrtcvad.Vad(2)
+    say(e="ready", label=det.label)
+    mode, out, speaking, silent, waited, n = "wait", bytearray(), False, 0, 0, 0
+    for b in pcm_source(a.fmt):
+        if os.path.exists(a.pause):
+            mode = "wait"
+            det.reset()
+            continue
+        if mode == "wait":
+            if det.hit(np.frombuffer(b, dtype=np.int16)):
+                say(e="hit")
+                mode, out, speaking, silent, waited, n = "listen", bytearray(), False, 0, 0, 0
+            continue
+        n += 1
+        voiced = sum(vad.is_speech(b[i:i + 640], RATE) for i in range(0, len(b), 640))
+        if voiced >= 2:
+            speaking, silent = True, 0
+            out += b
+        elif speaking:
+            out += b
+            silent += 1
+        else:
+            waited += 1
+        done = (speaking and silent >= 11) or n * FRAME / RATE > 12 or (not speaking and waited * FRAME / RATE > 5)
+        if done:
+            det.reset()
+            mode = "wait"
+            if not speaking:
+                say(e="none")
+                continue
+            path = os.path.join(a.out, f"utt-{int(time.time() * 1000)}.wav")
+            with wave.open(path, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(RATE)
+                w.writeframes(bytes(out))
+            open(a.pause, "w").close()      # 答え終わるまで休む
+            say(e="utt", path=path)
+
+
+if __name__ == "__main__":
+    main()

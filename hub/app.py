@@ -47,7 +47,7 @@ SETTING_KEYS = {
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
     "game": {"audio_device"},
     "assistant": {"llm", "groq_key", "gemini_key", "groq_model", "gemini_model", "lang_llm", "stt_model",
-                  "voice_ja", "voice_en", "mic", "speaker", "wakeword", "threshold", "duck_radio"},
+                  "voice_ja", "voice_en", "mic", "speaker", "wakeword", "threshold", "duck_radio", "lang", "web_reply"},
     "minecraft": {"eula", "version", "memory", "motd", "difficulty", "gamemode", "view_distance", "sim_distance",
                   "max_players", "bedrock", "publish", "playit_key", "playit_geyser", "addr_java", "addr_bedrock", "public_name",
                   "backup_daily", "backup_keep", "via"},
@@ -185,6 +185,20 @@ class Handler(BaseHTTPRequestHandler):
             ws.send(json.dumps({"t": "error", "msg": f"端末を開けませんでした: {e}"}, ensure_ascii=False), 1)
             ws.close()
 
+    def assistant_ws(self, q):
+        if self.headers.get("Upgrade", "").lower() != "websocket" or not self.headers.get("Sec-WebSocket-Key"):
+            return self.err("websocket only", 400)
+        if urlparse(self.headers.get("Origin", "")).netloc != self.headers.get("Host", ""):
+            return self.err("forbidden", 403)
+        self.send_response(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", term.WS.accept_key(self.headers["Sec-WebSocket-Key"]))
+        self.end_headers()
+        self.wfile.flush()
+        self.close_connection = True
+        assistant.stream_session(term.WS(self.rfile, self.wfile), q.get("fmt", "webm"))
+
     # ------------------------------------------------------------ GET
     def do_GET(self):
         u = urlparse(self.path)
@@ -310,6 +324,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(game.bt_status())
         if p == "/api/assistant":
             return self.send_json(assistant.status(cfg, full=not q.get("lite")))
+        if p == "/api/assistant/ws":    # ブラウザで聞き取りを続ける
+            return self.assistant_ws(q)
+        if p == "/api/assistant/models":
+            return self.send_json(assistant_core.list_models())
         m = re.fullmatch(r"/api/assistant/audio/([\w.-]+)", p)
         if m:
             f = assistant.web_audio_path(m.group(1))
@@ -427,6 +445,13 @@ class Handler(BaseHTTPRequestHandler):
                 if v and v != "********":
                     s[k] = v
             return self.send_json(assistant_core.check_keys(s))
+        if p == "/api/assistant/models":
+            s = assistant_core.settings()
+            for k in ("groq_key", "gemini_key"):
+                v = (d.get(k) or "").strip()
+                if v and v != "********":
+                    s[k] = v
+            return self.send_json(assistant_core.list_models(s))
         if p == "/api/assistant/test":
             if d.get("kind") == "mic":
                 return self.send_json(assistant.test_mic(d.get("dev", "")))
@@ -675,10 +700,11 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/game/bt":
             d = self.body_json()
             act = d.get("action")
+            kind = "headset" if d.get("kind") == "headset" else "controller"
             if act == "scan":
-                return self.send_json({"found": game.bt_scan()})
+                return self.send_json({"found": game.bt_scan(kind=kind)})
             if act == "pair":
-                return self.send_json(game.bt_pair(d.get("mac", "")))
+                return self.send_json(game.bt_pair(d.get("mac", ""), kind))
             if act == "connect":
                 return self.send_json(game.bt_connect(d.get("mac", "")))
             if act == "remove":

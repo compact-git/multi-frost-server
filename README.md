@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.40
+# Multi Frost Server v0.9.41
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -266,12 +266,12 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 
 - **必要なもの**:USB マイク(またはマイクとスピーカーが一体の USB スピーカーフォン・USB ヘッドセット)、音を出す先(HDMI のテレビ・USB スピーカー・3.5mm)、無料の Groq の API キー。Bluetooth ヘッドセットも通話用の方式(HFP)で使えます(bluez-alsa)。
 - **ドライバー**:USB のマイク・スピーカーは USB オーディオの標準(UAC)なので、Pi OS に入っているドライバー(snd-usb-audio)でそのまま動きます。ON にすると、録音・再生の道具(alsa-utils)、FFmpeg、Bluetooth の音声(bluez-alsa-utils)を入れます。
-- **しくみ**:呼びかけ言葉の聞き取り(openWakeWord)と話し終わりの判定(webrtcvad)は Pi の中だけで動きます。呼びかけのあと、声を Groq(whisper-large-v3-turbo)で文字にし、AI(初期値は Groq の groq/compound。Gemini も選べ、語学の質問だけ別の AI にもできます)が答え、Edge-TTS で読み上げます(日本語と英語は別の声)。
-- **答え方**:3〜4 文の声だけ。「画面に出して」と頼んだときや、声だけでは説明しきれないときだけ、カードに文字で詳しく出します。話した言語で答えます。
+- **しくみ**:呼びかけ言葉の聞き取り(openWakeWord)と話し終わりの判定(webrtcvad)は Pi の中だけで動きます。呼びかけのあと、声を Groq(whisper-large-v3-turbo)で文字にし、AI(初期値は Groq の openai/gpt-oss-120b に Groq の組み込み検索を付けて使います。Gemini も選べ、語学の質問だけ別の AI にもできます。モデルは API キーで取った「いま使えるもの」の一覧から選びます)が答え、Edge-TTS で読み上げます(日本語と英語は別の声)。
+- **答え方**:3〜4 文の声だけ。「画面に出して」と頼んだときや、声だけでは説明しきれないときだけ、カードに文字で詳しく出します。ふだんは設定の「ふだん話す言語」(初期値は日本語)で答え、反対の言語ではっきり話しかけたときだけ切り替えます。
 - **会話の扱い**:Pi のメモリーの中だけ(再起動・「会話を消す」で消えます)。声は残しません。「文字で保存」を押したときだけ「保存先/assistant/conversations」に文字で保存します。
 - **マイク・スピーカー**:このカードだけの設定です(ラジオやゲームの出力先とは別)。テストボタンで確かめられます。
-- **ブラウザから話す**:Cloudflare Tunnel(https)で管理画面を開いたときだけ、カードの「話す」でスマホなどのマイクを使えます。
-- **呼びかけ言葉**:英語の「Hey Jarvis」はすぐ使えます。日本語の候補(フロスト・ジャービス・キット・セバスチャン・アスラーダ)と自由な言葉は、Pi の中で学習してから使います。学習は別のサービス(`mfs-ww-train`)で動き、ブラウザを閉じても続き、止めるのは「中断」だけです。再起動しても続きから再開します。Pi 5 で約 30〜60 分、Pi 4 はその約 2 倍。数 GB の作業用データを使うので、保存先は microSD 以外(USB の SSD/HDD・キットの NAS)がおすすめです。
+- **ブラウザから話す**:Cloudflare Tunnel(https)で管理画面を開いたときだけ、カードの「ブラウザで話す」でスマホなどのマイク・スピーカーを使えます(答えを Pi のスピーカーで鳴らすこともできます)。「ブラウザで聞き取りを続ける」を ON にすると、画面を開いている間はマイクの音を Pi に送り続け、呼びかけ言葉で話しかけられます(呼びかけの聞き取りは Pi の中。通信量は 1 時間で約 20MB)。
+- **呼びかけ言葉**:英語の「Hey Jarvis」はすぐ使えます。日本語の候補(フロスト・キット・セバスチャン・アスラーダ)と自由な言葉は、Pi の中で学習してから使います。学習は別のサービス(`mfs-ww-train`)で動き、ブラウザを閉じても続き、止めるのは「中断」だけです。再起動しても続きから再開します。Pi 5 で約 30〜60 分、Pi 4 はその約 2 倍。数 GB の作業用データを使うので、保存先は microSD 以外(USB の SSD/HDD・キットの NAS)がおすすめです。
 - 学習用の声は Edge-TTS で作り、聞き間違いを減らすためのデータ(openWakeWord の公開データ)をダウンロードします。自分の声を録っておくと、その声に強く反応します。
 - 話している間は、ラジオの Pi 再生を一時停止します(生放送は終わったら再開)。
 - 聞き取り・答え・読み上げには Groq・Google・Microsoft のサービスを使うため、話した内容はそれらに送られます。
@@ -365,7 +365,7 @@ VPN Frost Server 側で決めてほしいこと:
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.40 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.41 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -389,7 +389,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] マイクラ:itzg/minecraft-server(Paper)の Pi 5 での起動と 10 人時の負荷、Geyser / Floodgate での統合版の参加(online-mode のまま、NetherNet 方式と playit.gg の NetherNet トンネル、Configuration help の Geyser 設定の自動書き込み)、`fwhitelist`、playit.gg エージェント(ghcr.io/playit-cloud/playit-agent)の arm64 版と Java / Bedrock トンネル、RCON での参加者受付
 - [ ] ターミナル(`login -f` での一般ユーザーのログイン、sudo / su、Cloudflare Tunnel 経由の WebSocket)
 - [ ] Nextcloud:ログイン用 QR(`occ user:auth-tokens:add`)でのアプリのログインと、IP 変更時の trusted_domains の自動追加
-- [ ] AI アシスタント:venv への openWakeWord(onnxruntime)の導入、USB マイク・スピーカーでの呼びかけ・聞き取り・読み上げ、Bluetooth ヘッドセット(bluez-alsa の HFP)、Pi 5 / Pi 4 での呼びかけ言葉の学習時間と精度、再起動後の学習の再開、ラジオの一時停止と再開
+- [ ] AI アシスタント:venv への openWakeWord(onnxruntime)の導入、USB マイク・スピーカーでの呼びかけ・聞き取り・読み上げ、Bluetooth ヘッドセット(bluez-alsa の HFP)、Pi 5 / Pi 4 での呼びかけ言葉の学習時間と精度、再起動後の学習の再開、ラジオの一時停止と再開、ブラウザで聞き取りを続ける(WebSocket・Opus / μ-law)、Groq の gpt-oss-120b と組み込みの検索
 
 ## 8. 名前・場所の一覧
 

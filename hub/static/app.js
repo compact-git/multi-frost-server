@@ -134,7 +134,7 @@ async function refresh() {
     <div><span>${t("sys_model")}</span><b style="font-size:14px">${esc(s.model)}</b></div>
     <div><span>${t("sys_temp")}</span><b>${s.temp ?? "-"}℃</b></div>
     <div><span>${t("sys_load")}</span><b>${s.load != null ? s.load.toFixed(2) : "-"}</b></div>
-    <div><span>${t("sys_mem")}</span><b>${memPct}%</b><div class="bar-meter"><i style="width:${memPct}%"></i></div></div>
+    <div><span>${t("sys_mem")}</span><b>${gb(s.mem_used)} / ${gb(s.mem_total)} GB</b> <small class="muted">(${memPct}%)</small><div class="bar-meter"><i style="width:${memPct}%"></i></div></div>
     <div><span>${t("sys_disk")} (${esc(STATUS.data_root)})</span><b>${fmtBytes(s.disk_total - s.disk_used)}</b><div class="bar-meter"><i style="width:${diskPct}%"></i></div></div>
     <div><span>${t("sys_ip")}</span><b style="font-size:14px">${esc((s.ips || []).slice(0, 2).join(" "))}</b></div>
     ${s.boot_sd ? `<div style="grid-column:1/-1" class="muted">⚠ ${t("sd_warn")}</div>` : ""}`;
@@ -158,6 +158,7 @@ async function refresh() {
   $("#root-path").value = STATUS.data_root;
 }
 
+const gb = n => n == null ? "-" : (n / 1073741824).toFixed(1);   // GB(小数 1 桁)
 function link(port, path = "") { return `${location.protocol}//${host}:${port}${path}`; }
 // 開き方の判断:IP アドレスや .local で開いているときは「家の中」、ドメイン名(Cloudflare Tunnel など)のときは「外から」
 const IS_LAN_HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[?[0-9a-f:]+\]?|localhost|[^.]+|.+\.local|.+\.lan|.+\.home\.arpa)$/i.test(host);
@@ -197,20 +198,35 @@ function saveUi(part) { Object.assign(UI, part); post("/api/ui", part).catch(e =
 function cardFolded(m) { return REORDER || (UI.fold_off && !m.enabled && !UNFOLD.has(m.id)); }
 // 詰めて並べる: カードを、いちばん短い列へ順に入れていく(左上から読む順は保つ)
 function applyCardLayout() {
+  // 並べ直すとブラウザは入力中の欄からフォーカスを外すので、覚えておいて戻す
+  const fe = document.activeElement, inMods = fe && fe.closest && fe.closest("#mods");
+  let sel = null;
+  try { if (inMods && fe.selectionStart != null) sel = [fe.selectionStart, fe.selectionEnd]; } catch (e) { /* 選択のない欄 */ }
+  layoutCards();
+  if (inMods && document.activeElement !== fe) {
+    fe.focus({preventScroll: true});
+    try { if (sel) fe.setSelectionRange(sel[0], sel[1]); } catch (e) { /* 同上 */ }
+  }
+}
+function layoutCards() {
   const box = $("#mods");
+  LAST_COLS = colCount();
   const cards = [...box.querySelectorAll(".card")];
   box.querySelectorAll(".mcol").forEach(c => c.remove());
   cards.forEach(c => box.appendChild(c));
   const packed = UI.packed && !REORDER;
   box.classList.toggle("packed", packed);
   if (!packed) return;
-  const n = Math.max(1, Math.floor((box.clientWidth + 16) / (320 + 16)));
+  const n = LAST_COLS;
   if (n === 1) { box.classList.remove("packed"); return; }
   const cols = Array.from({length: n}, () => { const d = document.createElement("div"); d.className = "mcol"; box.appendChild(d); return d; });
   cards.forEach(c => { cols.reduce((a, b) => (b.offsetHeight < a.offsetHeight ? b : a)).appendChild(c); });
 }
 let layoutTimer = null;
-window.addEventListener("resize", () => { clearTimeout(layoutTimer); layoutTimer = setTimeout(applyCardLayout, 200); });
+// 幅が変わって列の数が変わるときだけ並べ直す(スマホでキーボードが出たときなどは並べ直さない)
+const colCount = () => Math.max(1, Math.floor(($("#mods").clientWidth + 16) / (320 + 16)));
+let LAST_COLS = 0;
+window.addEventListener("resize", () => { clearTimeout(layoutTimer); layoutTimer = setTimeout(() => { if (colCount() !== LAST_COLS) applyCardLayout(); }, 200); });
 function moveCard(id, delta) {
   const order = sortedModules().map(m => m.id);
   const i = order.indexOf(id), j = i + delta;
@@ -436,7 +452,7 @@ function bindCard(m) {
       bar.innerHTML = `<span>⚠ ${t("unsaved")}</span><button data-dbcancel>${t("discard")}</button><button data-dbsave>${t("save")}</button>`;
       bar.querySelector("[data-dbsave]").onclick = doSave;
       bar.querySelector("[data-dbcancel]").onclick = () => { if (confirm(t("discard_q"))) resetCard(m.id); };
-      card.appendChild(bar); applyCardLayout && setTimeout(applyCardLayout, 0);
+      card.appendChild(bar);   // 並べ直さない(入力中の欄からフォーカスが外れるため)
     } else if (!d && bar) { bar.remove(); bar = null; }
   };
   card._setDirty = setDirty;
@@ -517,40 +533,43 @@ function gameBody(m) {
       <button data-act="save">${t("save")}</button></details>
     <p class="muted">${t("gm_help")}</p>`;
 }
-async function gameBt(card) {
+// Bluetooth の登録(レトロゲームのコントローラーと AI アシスタントのヘッドセットで共通。表示する言葉だけ分ける)
+async function gameBt(card, kind = "controller", after) {
   const box = card.querySelector("[data-gbtbody]");
+  const hs = kind === "headset", k = x => t((hs ? "ai_bt_" : "gm_bt_") + x);
+  const ico = d => hs ? (d.audio ? "🎧 " : d.gamepad ? "🎮 " : "") : (d.gamepad ? "🎮 " : d.audio ? "🎧 " : "");
   let st;
   try { st = await api("/api/game/bt"); } catch (e) { box.textContent = e.message; return; }
   if (!st.available) { box.textContent = t("gm_bt_none"); return; }
   box.classList.remove("muted");
-  box.innerHTML = `<table>${st.devices.map(d => `<tr><td>${d.gamepad ? "🎮 " : ""}${esc(d.name)}</td>
+  box.innerHTML = `<table>${st.devices.map(d => `<tr><td>${ico(d)}${esc(d.name)}</td>
       <td><span class="chip ${d.connected ? "ok" : ""}">${t(d.connected ? "gm_bt_on" : "gm_bt_off")}</span></td>
       <td>${d.connected ? "" : `<button data-btc="${d.mac}">${t("gm_bt_connect")}</button>`} <button data-btr="${d.mac}">${t("gm_del")}</button></td></tr>`).join("")
       || `<tr><td class="muted">${t("gm_bt_empty")}</td></tr>`}</table>
-    <div class="row"><button data-act="bt-scan">${t("gm_bt_scan")}</button></div><div data-btfound></div>
-    <p class="muted">${t("gm_bt_d")}</p>`;
+    <div class="row"><button data-act="bt-scan">${k("scan")}</button></div><div data-btfound></div>
+    <p class="muted">${k("d")}</p><p class="muted">${t(hs ? "ai_bt_shared" : "gm_bt_shared")}</p>`;
   const run = async (body, btn) => { if (btn) { btn.disabled = true; btn.textContent = "…"; }
-    try { return await post("/api/game/bt", body); } catch (e) { toast(e.message); } finally { gameBt(card); } };
-  box.querySelectorAll("[data-btc]").forEach(b => b.onclick = () => run({action: "connect", mac: b.dataset.btc}, b));
-  box.querySelectorAll("[data-btr]").forEach(b => b.onclick = () => { if (confirm(t("gm_bt_rm_q"))) run({action: "remove", mac: b.dataset.btr}, b); });
+    try { return await post("/api/game/bt", {...body, kind}); } catch (e) { toast(e.message); } finally { gameBt(card, kind, after); } };
+  box.querySelectorAll("[data-btc]").forEach(b => b.onclick = async () => { await run({action: "connect", mac: b.dataset.btc}, b); after && after(); });
+  box.querySelectorAll("[data-btr]").forEach(b => b.onclick = () => { if (confirm(k("rm_q"))) run({action: "remove", mac: b.dataset.btr}, b); });
   box.querySelector('[data-act="bt-scan"]').onclick = async e => {
     const btn = e.target, out = box.querySelector("[data-btfound]");
     btn.disabled = true; out.innerHTML = `<p class="muted">${t("gm_bt_scanning")}</p>`;
     let r;
-    try { r = await post("/api/game/bt", {action: "scan"}); } catch (x) { out.innerHTML = `<p class="err">${esc(x.message)}</p>`; btn.disabled = false; return; }
+    try { r = await post("/api/game/bt", {action: "scan", kind}); } catch (x) { out.innerHTML = `<p class="err">${esc(x.message)}</p>`; btn.disabled = false; return; }
     btn.disabled = false;
-    out.innerHTML = `<table>${r.found.map(d => `<tr><td>${d.gamepad ? "🎮 " : ""}${esc(d.name)} <span class="muted">${d.mac}</span></td>
-      <td><button data-btp="${d.mac}">${t("gm_bt_pair")}</button></td></tr>`).join("") || `<tr><td class="muted">${t("gm_bt_nofound")}</td></tr>`}</table>`;
+    out.innerHTML = `<table>${r.found.map(d => `<tr><td>${ico(d)}${esc(d.name)} <span class="muted">${d.mac}</span></td>
+      <td><button data-btp="${d.mac}">${t("gm_bt_pair")}</button></td></tr>`).join("") || `<tr><td class="muted">${k("nofound")}</td></tr>`}</table>`;
     out.querySelectorAll("[data-btp]").forEach(b => b.onclick = async () => {
       b.disabled = true; b.textContent = t("gm_bt_pairing");
       const d = await run({action: "pair", mac: b.dataset.btp});
-      if (d && d.paired) toast(`${d.name}: ${t("gm_bt_paired")}`);
+      if (d && d.paired) { toast(`${d.name}: ${t("gm_bt_paired")}${hs ? "\n" + t("ai_bt_after") : ""}`); after && after(); }
     });
   };
 }
 function bindGame(card, m) {
   const bt = card.querySelector("[data-gbt]");
-  if (bt) { bt.ontoggle = () => { if (bt.open) gameBt(card); }; if (GAME_BT_OPEN) { bt.open = true; } bt.addEventListener("toggle", () => GAME_BT_OPEN = bt.open); }
+  if (bt) { bt.ontoggle = () => { if (bt.open) gameBt(card, "controller"); }; if (GAME_BT_OPEN) { bt.open = true; } bt.addEventListener("toggle", () => GAME_BT_OPEN = bt.open); }
   const pw = card.querySelector("[data-gpower]");
   if (!pw) return;
   pw.onchange = async () => {

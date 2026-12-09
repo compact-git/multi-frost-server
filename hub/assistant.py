@@ -298,7 +298,7 @@ WEB_AUDIO = os.path.join(RUN, "web")
 
 def talk(audio, mime="audio/webm"):
     s = ac.settings()
-    ext = "webm" if "webm" in mime else ("ogg" if "ogg" in mime else "wav")
+    ext = "webm" if "webm" in mime else ("ogg" if "ogg" in mime else ("mp4" if "mp4" in mime else "wav"))
     text, _ = ac.stt(audio, f"voice.{ext}", s)
     if not text:
         return {"heard": "", "reply": "", "screen": "", "audio": []}
@@ -308,21 +308,135 @@ def talk(audio, mime="audio/webm"):
     WEB_TURNS.append({"t": time.time(), "heard": text, "reply": speech, "screen": screen, "web": True})
     del WEB_TURNS[:-10]
     os.makedirs(WEB_AUDIO, exist_ok=True)
-    for f in os.listdir(WEB_AUDIO):      # 古い読み上げは消す
+    for f in os.listdir(WEB_AUDIO):      # 古い読み上げ・録音は消す
         p = os.path.join(WEB_AUDIO, f)
-        if time.time() - os.path.getmtime(p) > 600:
-            os.remove(p)
+        try:
+            if time.time() - os.path.getmtime(p) > 600:
+                shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        except OSError:
+            pass
+    where = s.get("web_reply") or "browser"
     tid = uuid.uuid4().hex[:10]
-    tmp = os.path.join(WEB_AUDIO, tid)
+    tmp = os.path.join(WEB_AUDIO, "mfs-say-" + tid)   # 「mfs-say-」はラジオの後片付けの対象外の印
     os.makedirs(tmp)
     files = ac.tts_files(speech, tmp, s)
     names = []
-    for i, f in enumerate(files):
-        n = f"{tid}-{i}.mp3"
-        os.replace(f, os.path.join(WEB_AUDIO, n))
-        names.append(n)
-    shutil.rmtree(tmp, ignore_errors=True)
-    return {"heard": text, "reply": speech, "screen": screen, "audio": names}
+    if where in ("browser", "both"):
+        for i, f in enumerate(files):
+            n = f"{tid}-{i}.mp3"
+            shutil.copy(f, os.path.join(WEB_AUDIO, n))
+            names.append(n)
+    if where in ("pi", "both"):
+        threading.Thread(target=play_on_pi, args=(files, s, tmp), daemon=True).start()
+    else:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return {"heard": text, "reply": speech, "screen": screen, "audio": names, "pi": where in ("pi", "both")}
+
+
+_PI_PLAY = threading.Lock()
+
+
+def play_on_pi(files, s, tmp=None):
+    """ブラウザで聞いた答えを、Pi のスピーカー(このカードの設定)で鳴らす。"""
+    import radio
+    with _PI_PLAY:
+        duck = s.get("duck_radio", True)
+        if duck:
+            radio.duck(True)
+        try:
+            for f in files:
+                subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", f, "-ac", "2", "-ar", "48000",
+                                "-f", "alsa", s.get("speaker") or "default"], timeout=180, capture_output=True)
+        finally:
+            if duck:
+                radio.duck(False)
+            if tmp:
+                shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- ブラウザで聞き取りを続ける(画面を開いている間だけ)
+STREAM = os.path.join(KIT_DIR, "tools", "mfs-ww-stream")
+
+
+def stream_session(ws, fmt):
+    """ws: term.WS。ブラウザのマイクの音を受けて、呼びかけ → 質問 → 答えを返す。"""
+    if not installed():
+        ws.send(json.dumps({"t": "error", "msg": "先に AI アシスタントを ON にしてください"}), 1)
+        return ws.close()
+    s = ac.settings()
+    os.makedirs(WEB_AUDIO, exist_ok=True)
+    sid = uuid.uuid4().hex[:8]
+    pause = os.path.join(RUN, f"ws-{sid}.pause")
+    proc = subprocess.Popen([os.path.join(VENV, "bin", "python"), STREAM, "--fmt", "webm" if fmt == "webm" else "mulaw",
+                             "--ident", s.get("wakeword") or "builtin:hey_jarvis", "--threshold", str(s.get("threshold") or 0.6),
+                             "--pause", pause, "--out", WEB_AUDIO],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            env={**os.environ, "MFS_KIT_DIR": KIT_DIR})
+
+    def events():
+        for line in proc.stdout:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            e = ev.get("e")
+            if e in ("ready", "hit", "none"):
+                ws.send(json.dumps({"t": e, "label": ev.get("label", "")}, ensure_ascii=False), 1)
+            elif e == "utt":
+                ws.send(json.dumps({"t": "think"}), 1)
+                try:
+                    with open(ev["path"], "rb") as f:
+                        r = talk(f.read(), "audio/wav")
+                    ws.send(json.dumps({"t": "answer", **r}, ensure_ascii=False), 1)
+                    if not r.get("audio"):        # ブラウザで鳴らさないときは、すぐ聞き取りに戻る
+                        _unpause(pause)
+                except Exception as x:  # noqa: BLE001
+                    ws.send(json.dumps({"t": "error", "msg": str(x)}, ensure_ascii=False), 1)
+                    _unpause(pause)
+                finally:
+                    try:
+                        os.remove(ev["path"])
+                    except OSError:
+                        pass
+        err = proc.stderr.read().decode("utf-8", "replace")[-300:]
+        if proc.wait() != 0 and err:
+            ws.send(json.dumps({"t": "error", "msg": "聞き取りが止まりました: " + err}, ensure_ascii=False), 1)
+        ws.close()
+    threading.Thread(target=events, daemon=True).start()
+    try:
+        while not ws.closed:
+            op, data = ws.recv()
+            if op == 8:
+                break
+            if op == 1:                 # 文字:操作
+                if data == b"resume":
+                    _unpause(pause)
+                continue
+            try:
+                proc.stdin.write(data)
+                proc.stdin.flush()
+            except OSError:
+                break
+    except ConnectionError:
+        pass
+    finally:
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        _unpause(pause)
+        ws.closed = True
+
+
+def _unpause(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def web_audio_path(name):
