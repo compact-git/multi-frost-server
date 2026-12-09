@@ -515,7 +515,7 @@ def backups():
             for p in sorted(glob.glob(os.path.join(d, "*.tar.gz")), reverse=True)]
 
 
-def backup(job=None):
+def backup(job=None, prune=True, suffix=""):
     def w(msg):
         if job:
             job.write(msg)
@@ -527,7 +527,7 @@ def backup(job=None):
         time.sleep(3)
     except RuntimeError:
         live = False   # 止まっていればそのまま固める
-    name = time.strftime("%Y%m%d-%H%M%S") + ".tar.gz"
+    name = time.strftime("%Y%m%d-%H%M%S") + suffix + ".tar.gz"
     path = os.path.join(backup_dir(), name)
     try:
         with tarfile.open(path + ".part", "w:gz") as t:
@@ -542,11 +542,64 @@ def backup(job=None):
                 rcon("save-on")
             except RuntimeError:
                 pass
-    keep = int(settings().get("backup_keep") or 7)
-    for old in [b["name"] for b in backups()][keep:]:
-        os.remove(os.path.join(backup_dir(), old))
+    if prune:
+        keep = int(settings().get("backup_keep") or 7)
+        for old in [b["name"] for b in backups()][keep:]:
+            os.remove(os.path.join(backup_dir(), old))
     w(f"バックアップしました: {path}")
     return {"ok": True, "name": name}
+
+
+RESTORE_TOP = set(WORLD_DIRS) | {"whitelist.json", "ops.json", "banned-players.json", "server.properties"}
+
+
+def restore(job, name):
+    """バックアップからワールド(とホワイトリストなど)を戻す。戻す前の状態も念のためバックアップしておく。"""
+    name = os.path.basename(name or "")
+    path = os.path.join(backup_dir(), name)
+    if not name.endswith(".tar.gz") or not os.path.isfile(path):
+        raise RuntimeError("そのバックアップは見つかりません")
+    with tarfile.open(path, "r:gz") as t:
+        members = t.getmembers()
+    for m in members:   # 中身を確かめる(想定外の場所へ書き出さない)
+        top = m.name.split("/")[0]
+        if m.name.startswith("/") or ".." in m.name.split("/") or top not in RESTORE_TOP \
+                or not (m.isfile() or m.isdir()):
+            raise RuntimeError(f"このバックアップには戻せないものが入っています({m.name})")
+    tops = {m.name.split("/")[0] for m in members}
+    if not tops & set(WORLD_DIRS):
+        raise RuntimeError("このバックアップにはワールドが入っていません")
+    try:
+        if _rload().get("open"):
+            recruit_close()
+    except Exception:  # noqa: BLE001
+        pass
+    job.write("サーバーを止めています(遊んでいる人は切断されます)")
+    try:
+        rcon("say 1分以内にサーバーを止めて、バックアップから戻します", "save-all flush")
+        time.sleep(5)
+    except RuntimeError:
+        pass
+    subprocess.run(["docker", "stop", "-t", "60", CONTAINER], capture_output=True)
+    job.write("念のため、戻す前の状態もバックアップします")
+    backup(job, prune=False, suffix="-before-restore")
+    d = data_dir()
+    for top in tops:
+        p = os.path.join(d, top)
+        if os.path.isdir(p) and not os.path.islink(p):
+            shutil.rmtree(p)
+        elif os.path.lexists(p):
+            os.remove(p)
+    job.write(f"戻しています: {name}")
+    with tarfile.open(path, "r:gz") as t:
+        try:
+            t.extractall(d, members=members, filter="data")
+        except TypeError:   # 古い Python
+            t.extractall(d, members=members)
+    _chown_tree(d)
+    subprocess.run(["docker", "start", CONTAINER], capture_output=True)
+    job.write("戻しました。サーバーを起動しています(1〜2分かかります)")
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- 状態・見張り

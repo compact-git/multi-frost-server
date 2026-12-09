@@ -651,8 +651,13 @@ async function mcPlugins(card) {
 async function mcBackups(card) {
   const box = card.querySelector("[data-mcbkbody]");
   const b = await api("/api/mc/backups");
-  box.innerHTML = `<table>${b.map(x => `<tr><td>${esc(x.name)}</td><td>${fmtBytes(x.size)}</td></tr>`).join("") || `<tr><td class="muted">${t("gm_empty")}</td></tr>`}</table>
-    <p class="muted">${t("mc_backup_d")}</p>`;
+  box.innerHTML = `<table>${b.map(x => `<tr><td>${esc(x.name)}</td><td>${fmtBytes(x.size)}</td><td><button data-mcrestore="${esc(x.name)}">${t("mc_restore")}</button></td></tr>`).join("") || `<tr><td class="muted">${t("gm_empty")}</td></tr>`}</table>
+    <p class="muted">${t("mc_backup_d")}</p><p class="muted">${t("mc_restore_d")}</p>`;
+  box.querySelectorAll("[data-mcrestore]").forEach(btn => btn.onclick = async () => {
+    if (!confirm(t("mc_restore_confirm").replace("{name}", btn.dataset.mcrestore))) return;
+    try { const r = await post("/api/mc/restore", {name: btn.dataset.mcrestore}); showJob(r.job, () => mcBackups(card)); }
+    catch (e) { toast(e.message); }
+  });
 }
 function bindMc(card, m) {
   const auto = card.querySelector("[data-mcauto]");

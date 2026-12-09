@@ -591,6 +591,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(minecraft.modrinth_install(self.body_json().get("slug", "")))
         if p == "/api/mc/backup":
             return self.send_json({"job": start_job("minecraft:backup", minecraft.backup).id})
+        if p == "/api/mc/restore":
+            name = self.body_json().get("name", "")
+            return self.send_json({"job": start_job("minecraft:restore", minecraft.restore, name).id})
         if p == "/api/mc/restart":
             return self.send_json({"job": start_job("minecraft:restart", minecraft.restart).id})
         if p == "/api/game/bt":
