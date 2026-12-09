@@ -176,3 +176,21 @@ button.warn{border-color:var(--warn);color:var(--warn)}
   font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .dirtybar span{flex:1}
 .dirtybar button,button.dirty{background:linear-gradient(135deg,#ffb84d,#ffcf6e);color:#1d1400;border:none;font-weight:700}
+
+/* ネットワークアダプタ:全体を 1 つのまとまりに、アダプタごとに 1 枚のカード */
+.adgroup{border:1px solid var(--line);border-radius:14px;padding:12px;background:rgba(255,255,255,.02)}
+.adhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:6px}
+.adhead .muted{font-size:12px}
+.adgroup .ln-modes{margin:4px 0 6px}
+.adgroup .ln-mode{padding:6px 10px}
+.adgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin:8px 0}
+.adcard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel2,rgba(255,255,255,.03));min-width:0}
+.adcard.adoff{opacity:.55}
+.adtitle{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px}
+.adtitle b{margin-right:auto}
+.adicon{font-size:16px}
+.adsum{margin:6px 0 4px;font-size:13px;line-height:1.7;word-break:break-all}
+.adcard details{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+.adcard details>summary{cursor:pointer;font-size:13px;color:var(--muted,#9ab)}
+.adcard details[open]>summary{margin-bottom:6px}
+.adcard table.compact td{padding:3px 6px;font-size:13px}

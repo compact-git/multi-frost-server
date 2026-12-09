@@ -1051,10 +1051,15 @@ async function loadLink() {
   try { d = await api("/api/link"); } catch (e) { $("#link").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   const eth = d.devices.eth, wifi = d.devices.wifi;
   const st = (x, k) => !x ? `<span class="muted">${t("ln_none")}</span>`
-    : x.ip ? `<span class="chip ok">${t("ln_on")}</span> ${esc(x.ip)}${k === "wifi" && x.connection ? " · " + esc(x.connection) : ""}`
+    : x.ip ? `<span class="chip ok">${t("ln_on")}</span>`
     : `<span class="chip">${k === "eth" && !x.carrier ? t("ln_nocable") : t("ln_off")}</span>`;
   const modes = [["auto", t("ln_auto"), t("ln_auto_d")], ["wired", t("ln_wired"), t("ln_wired_d")], ["wifi", t("ln_wifi"), t("ln_wifi_d")]];
-  $("#link").innerHTML = `<table><tr><td>${t("ip_wired")}</td><td>${st(eth, "eth")}</td></tr><tr><td>${t("ip_wifi")}</td><td>${st(wifi, "wifi")}${d.radio ? "" : ` <span class="chip">${t("ln_radio_off")}</span>`}</td></tr></table>
+  // アダプタごとのカードの見出し(状態)
+  $("#ad-eth-st").innerHTML = st(eth, "eth");
+  $("#ad-wifi-st").innerHTML = st(wifi, "wifi") + (wifi && !d.radio ? ` <span class="chip">${t("ln_radio_off")}</span>` : "");
+  $("#ad-wifi").classList.toggle("adoff", !wifi);
+  $("#ad-eth").classList.toggle("adoff", !eth);
+  $("#link").innerHTML = `
     <div class="ln-modes">${modes.map(([v, l, h]) => `<label class="ln-mode ${d.mode === v ? "on" : ""}"><input type="radio" name="lnmode" value="${v}" ${d.mode === v ? "checked" : ""}>
       <b>${l}</b><span class="muted">${h}</span></label>`).join("")}</div>
     <div class="row"><button id="ln-apply">${t("ip_apply")}</button></div>
@@ -1068,9 +1073,9 @@ async function loadLink() {
     try { showPending(await post("/api/link/mode", {mode: m}), "#ln-pending"); } catch (e) { toast(e.message); }
   };
   // Wi-Fi の接続先
-  if (!wifi) { $("#wlist").innerHTML = ""; return; }
+  if (!wifi) { $("#wlist").innerHTML = `<p class="muted">${t("ln_none")}</p>`; return; }
   const saved = d.profiles.filter(p => p.type === "wifi");
-  $("#wlist").innerHTML = `<h3 style="margin-top:14px">${t("ln_wl_title")}</h3>
+  $("#wlist").innerHTML = `
     <table>${saved.map(p => `<tr><td>${p.active ? "✓ " : ""}<b>${esc(p.ssid || p.name)}</b> <span class="muted">${esc(p.name)}</span></td>
       <td>${p.active ? `<span class="chip ok">${t("ln_on")}</span>` : `<button data-lnup="${esc(p.ssid)}">${t("ln_use")}</button>`}
       <button data-lnrm="${esc(p.name)}">${t("gm_del")}</button></td></tr>`).join("") || `<tr><td class="muted">${t("gm_empty")}</td></tr>`}</table>
@@ -1114,9 +1119,14 @@ async function loadLink() {
 // ------------------------------------------------------------ IP アドレス(DHCP / 固定)
 async function loadIp() {
   const d = await api("/api/net");
-  $("#ipcfg").innerHTML = d.connections.map((c, i) => `
-    <div class="item" style="flex-direction:column;align-items:stretch">
-      <div class="row"><b>${t(c.type === "wifi" ? "ip_wifi" : "ip_wired")}</b><span class="muted">${esc(c.name)} · ${t("ip_now")} ${esc(c.address)}/${c.prefix}</span></div>
+  const box = {wired: $("#ipcfg-eth"), wifi: $("#ipcfg-wifi")};
+  const sum = {wired: $("#ad-eth-sum"), wifi: $("#ad-wifi-sum")};
+  for (const k of ["wired", "wifi"]) { box[k].innerHTML = `<p class="muted">${t("ad_ip_none")}</p>`; sum[k].innerHTML = ""; }
+  d.connections.forEach((c, i) => {
+    const k = c.type === "wifi" ? "wifi" : "wired";
+    sum[k].innerHTML = `<code>${esc(c.address)}/${c.prefix}</code> <span class="chip">${t(c.method === "manual" ? "ip_manual" : "ip_auto")}</span>
+      <span class="muted">${esc(c.name)}${c.gateway ? " · GW " + esc(c.gateway) : ""}</span>`;
+    box[k].innerHTML = `<div data-ipbox="${i}">
       <label>${t("ip_mode")}<select data-ip="mode" data-i2="${i}"><option value="auto" ${c.method === "auto" ? "selected" : ""}>${t("ip_auto")}</option>
         <option value="manual" ${c.method === "manual" ? "selected" : ""}>${t("ip_manual")}</option></select></label>
       <div data-ipman="${i}" class="${c.method === "manual" ? "" : "hidden"}">
@@ -1125,12 +1135,12 @@ async function loadIp() {
           <label>${t("ip_gw")}<input data-ip="gateway" value="${esc(c.gateway)}" inputmode="decimal" autocomplete="off"></label>
           <label>${t("ip_dns")}<input data-ip="dns" value="${esc(c.dns.filter(x => !["1.1.1.1", "8.8.8.8"].includes(x)).join(" "))}"></label></div>
       </div>
-      <div class="row"><button data-ipgo="${i}">${t("ip_apply")}</button></div></div>`).join("") +
-    `<p class="muted">${t("ip_hint")}</p><div id="ip-pending"></div>`;
-  $("#ipcfg").querySelectorAll("[data-ip=mode]").forEach(sel => sel.onchange = () =>
+      <div class="row"><button data-ipgo="${i}">${t("ip_apply")}</button></div></div>`;
+  });
+  document.querySelectorAll("[data-ip=mode]").forEach(sel => sel.onchange = () =>
     $(`[data-ipman="${sel.dataset.i2}"]`).classList.toggle("hidden", sel.value !== "manual"));
-  $("#ipcfg").querySelectorAll("[data-ipgo]").forEach(b => b.onclick = async () => {
-    const box = b.closest(".item"), c = d.connections[+b.dataset.ipgo];
+  document.querySelectorAll("[data-ipgo]").forEach(b => b.onclick = async () => {
+    const box = b.closest("[data-ipbox]"), c = d.connections[+b.dataset.ipgo];
     const v = k => box.querySelector(`[data-ip="${k}"]`).value;
     if (!confirm(t("ip_confirm"))) return;
     try {
@@ -1168,10 +1178,11 @@ async function loadDns() {
 async function loadWifi() {
   const w = await api("/api/wifi");
   if (!w.iface) { $("#wifi").innerHTML = `<p class="muted">${t("wf_none")}</p>`; return; }
+
   const c = w.counts || {};
   $("#wifi").innerHTML = `
     ${w.wired ? `<p class="muted">${t("wf_wired")}</p>` : ""}
-    <table><tr><td>${t("wf_conn")}</td><td>${esc(w.ssid || "—")} ${w.security ? `<span class="chip">${esc(w.security)}</span>` : ""}</td></tr>
+    <table class="compact"><tr><td>${t("wf_conn")}</td><td>${esc(w.ssid || "—")} ${w.security ? `<span class="chip">${esc(w.security)}</span>` : ""}</td></tr>
       <tr><td>${t("wf_signal")}</td><td>${esc(w.signal ?? "—")}</td></tr>
       <tr><td>${t("wf_ps")}</td><td>${esc(w.powersave || "—")}</td></tr>
       <tr><td>${t("wf_counts")}</td><td>${c.reconnects || 0} / ${c.nm_restarts || 0} / ${c.driver_reloads || 0} ${c.last_time ? "(" + esc(c.last_action) + " " + esc(c.last_time) + ")" : ""}</td></tr></table>
