@@ -7,7 +7,7 @@ const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", 
 let STATUS = null;
 
 async function api(path, opt = {}) {
-  const o = {method: opt.method || "GET", headers: {"X-MFS": "1"}, credentials: "same-origin"};
+  const o = {method: opt.method || "GET", headers: {"X-MFS": "1"}, credentials: "same-origin", cache: "no-store"};
   if (opt.body !== undefined) {
     if (opt.raw) { o.body = opt.body; o.headers["Content-Type"] = "application/octet-stream"; }
     else { o.body = JSON.stringify(opt.body); o.headers["Content-Type"] = "application/json"; }
@@ -48,6 +48,7 @@ async function boot() {
   pickLang(me.lang);
   if (!new URLSearchParams(location.search).get("netconfirm")) showNetBar(me.net_pending);
   $("#ver").textContent = "Multi Frost Server v" + (me.kit || "?") + " — © compact";
+  BOOT_KIT = BOOT_KIT || me.kit;
   if (me.logged_in) {
     $("#auth").classList.add("hidden"); $("#main").classList.remove("hidden"); $("#tabs").classList.remove("hidden");
     await refresh(); startActivity(); if (location.hash === "#radio") showPage("radio");
@@ -86,8 +87,19 @@ function showPage(name) {
 }
 $("#radio-back").onclick = () => showPage("home");
 window.addEventListener("hashchange", () => { if (location.hash === "#radio") showPage("radio"); });
-document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+let BOOT_KIT = null;
+// タブを開くたびに、最新の状態で描き直す(キットが更新されていたら、画面のファイルごと読み直す)
+async function freshTab(name) {
+  try {
+    const me = await api("/api/me");
+    if (BOOT_KIT && me.kit && me.kit !== BOOT_KIT) { location.reload(); return false; }
+  } catch (e) { /* そのまま */ }
+  if (name === "home") refresh().catch(() => {});
+  return true;
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = async () => {
   showPage(b.dataset.tab);
+  if (!(await freshTab(b.dataset.tab))) return;
   if (b.dataset.tab === "storage") { loadStorageFeatures(); loadStorage(); loadCloud(); }
   if (b.dataset.tab === "settings") { loadLink(); loadIp(); loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initTerm(); } }
 });
@@ -128,14 +140,49 @@ async function refresh() {
     ${s.boot_sd ? `<div style="grid-column:1/-1" class="muted">⚠ ${t("sd_warn")}</div>` : ""}`;
   UI = Object.assign({packed: true, fold_off: false, order: []}, STATUS.ui || {});
   const mods = sortedModules();
+  // 描き直しても、保存していない変更があるカードはそのまま残し、ほかのカードは開いていた欄を開いたままにする
+  const keep = {}, opens = {};
+  document.querySelectorAll("#mods .card").forEach(c => {
+    if (c.querySelector(".dirtybar")) keep[c.dataset.id] = c;
+    else opens[c.dataset.id] = [...c.querySelectorAll("details")].map(d => d.open);
+  });
   $("#mods").innerHTML = mods.map(cardHtml).join("");
-  mods.forEach(bindCard);
+  mods.forEach(m => {
+    if (keep[m.id]) { $("#card-" + m.id).replaceWith(keep[m.id]); return; }
+    bindCard(m);
+    const o = opens[m.id], ds = [...$("#card-" + m.id).querySelectorAll("details")];
+    if (o && o.length === ds.length) ds.forEach((d, i) => { if (o[i] && !d.open) d.open = true; });
+  });
   $("#ui-packed").checked = !!UI.packed; $("#ui-fold").checked = !!UI.fold_off;
   applyCardLayout();
   $("#root-path").value = STATUS.data_root;
 }
 
 function link(port, path = "") { return `${location.protocol}//${host}:${port}${path}`; }
+// 開き方の判断:IP アドレスや .local で開いているときは「家の中」、ドメイン名(Cloudflare Tunnel など)のときは「外から」
+const IS_LAN_HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[?[0-9a-f:]+\]?|localhost|[^.]+|.+\.local|.+\.lan|.+\.home\.arpa)$/i.test(host);
+const MOD_TARGET = {cloud: "cloud", media: "media", tv: "tv"};   // 機能 → Tunnel の行き先
+function lanIp() {
+  const ips = ((STATUS && STATUS.system && STATUS.system.ips) || []).filter(x => /^\d+\.\d+\.\d+\.\d+$/.test(x));
+  return ips.find(x => /^(192\.168|10)\./.test(x)) || ips.find(x => !/^172\.(1[6-9]|2\d|3[01])\./.test(x)) || ips[0] || "";
+}
+function tunnelHostFor(mid) {
+  const tn = STATUS && STATUS.modules.find(x => x.id === "tunnel");
+  const rows = (tn && tn.settings && Array.isArray(tn.settings.hosts)) ? tn.settings.hosts : [];
+  const r = rows.find(x => x.target === MOD_TARGET[mid]);
+  return r ? r.host : "";
+}
+// カードの「開く」:家の中では IP:ポート、外からは Tunnel の公開ホスト名。外から開けない機能は押せない表示にして、家の中用のリンクを添える
+function openLinks(m) {
+  if (!m.enabled || !m.port) return "";
+  const path = m.path || "";
+  if (IS_LAN_HOST) return `<a href="${link(m.port, path)}" target="_blank" rel="noopener">${t("open")} ↗</a>`;
+  const th = tunnelHostFor(m.id), ip = lanIp();
+  const home = ip ? `<a href="http://${ip}:${m.port}${path}" target="_blank" rel="noopener" class="muted" title="${t("open_home_d")}">${t("open_home")} ↗</a>` : "";
+  if (th) return `<a href="https://${th}${path}" target="_blank" rel="noopener">${t("open")} ↗</a>${home}`;
+  const why = t(MOD_TARGET[m.id] ? "open_no_tunnel" : "open_lan_only");
+  return `<button disabled title="${esc(why)}">${t("open")}</button>${home}<span class="muted" style="font-size:12px;flex-basis:100%">${why}</span>`;
+}
 
 // ------------------------------------------------------------ カードの並び順・詰め方
 let UI = {packed: true, fold_off: false, order: []};
@@ -193,7 +240,7 @@ function cardHtml(m) {
   let chip = m.enabled ? `<span class="chip ok">${t("on")}</span>` : `<span class="chip">${t("off")}</span>`;
   if (m.enabled && total && running < total) chip = `<span class="chip warn">${running}/${total}</span>`;
   const open = m.id === "radio" ? (m.enabled ? `<button data-act="radio-open" class="primary">${t("open")}</button>` : "")
-    : m.enabled && m.port ? `<a href="${link(m.port, m.path || "")}" target="_blank" rel="noopener">${t("open")} ↗</a>` : "";
+    : openLinks(m);
   const kind = m.kind === "compose"
     ? `<span class="chip kind docker" title="${t("kind_docker_d")}">Docker</span>`
     : `<span class="chip kind system" title="${t("kind_system_d")}">System</span>`;
