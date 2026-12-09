@@ -250,6 +250,46 @@ $("#ui-order").onclick = () => {
   redrawCards();
 };
 
+// カードの高さをそろえる:長いカードは途中までにして「すべて表示」で 1 枚ずつ広げる(広げるのは同時に 1 枚だけ)
+let EXPANDED = null;
+const CLAMP_PX = 150;   // 広げたカードを「長い」とみなす本文の高さ(カードの高さは CSS の --cardh)
+const clampObs = new ResizeObserver(ents => ents.forEach(e => updateClamp(e.target.closest(".card"))));
+function updateClamp(card) {
+  if (!card) return;
+  const body = card.querySelector(".body"), btn = card.querySelector("[data-more]");
+  if (!body || !btn) return;
+  const exp = EXPANDED === card.dataset.id;
+  // 決まった高さに入りきらないか(広げている間は、たたんだときの高さで考える)
+  const long = exp ? card.classList.contains("clampable") || body.querySelector(".bin").scrollHeight > CLAMP_PX
+    : body.querySelector(".bin").scrollHeight > body.clientHeight + 4;
+  card.classList.toggle("clampable", long && !REORDER);
+  card.classList.toggle("expanded", exp);
+  btn.classList.toggle("hidden", !long || REORDER || card.classList.contains("folded"));
+  btn.textContent = exp ? "▴ " + t("card_less") : "▾ " + t("card_more");
+}
+function setExpanded(id) {
+  EXPANDED = id;
+  document.querySelectorAll("#mods .card").forEach(updateClamp);
+}
+function bindClamp(card) {
+  const id = card.dataset.id, btn = card.querySelector("[data-more]");
+  if (!btn) return;
+  btn.onclick = () => {
+    const was = EXPANDED === id;
+    setExpanded(was ? null : id);
+    if (was) card.scrollIntoView({block: "nearest"});
+  };
+  // たたんだカードの中で欄を開いたり、入力欄に移ったりしたら、そのカードを広げる
+  // (描いたときに最初から開いている欄では広げない。押して開いたときだけ)
+  card.addEventListener("click", e => {
+    const sum = e.target.closest("summary"), d = sum && sum.parentElement;
+    if (d && !d.open && card.classList.contains("clampable") && EXPANDED !== id) setExpanded(id);
+  });
+  card.addEventListener("focusin", e => { if (card.classList.contains("clampable") && EXPANDED !== id && e.target.closest(".body")) setExpanded(id); });
+  clampObs.observe(card.querySelector(".bin"));
+  updateClamp(card);
+}
+
 function cardHtml(m) {
   const running = (m.containers || []).filter(c => c.state === "running").length;
   const total = (m.containers || []).length;
@@ -264,11 +304,12 @@ function cardHtml(m) {
   const ctl = REORDER ? `<span class="reorder"><span class="grip" title="${t("ui_drag")}">⠿</span>
       <button data-mv="-1" title="${t("ui_prev")}">◀</button><button data-mv="1" title="${t("ui_next")}">▶</button></span>`
     : (UI.fold_off && !m.enabled ? `<button class="fold" data-fold title="${t(folded ? "ui_unfold" : "ui_refold")}">${folded ? "▸" : "▾"}</button>` : "");
-  return `<div class="panel card ${folded ? "folded" : ""} ${REORDER ? "reordering" : ""}" id="card-${m.id}" data-id="${m.id}" ${REORDER ? 'draggable="true"' : ""}>${kind}
+  return `<div class="panel card ${folded ? "folded" : ""} ${REORDER ? "reordering" : ""} ${EXPANDED === m.id ? "expanded" : ""}" id="card-${m.id}" data-id="${m.id}" ${REORDER ? 'draggable="true"' : ""}>${kind}
     <div class="head"><div class="ico">${ICONS[m.id]}</div>
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
       ${REORDER ? ctl : `${ctl}${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label>`}</div>
-    <div class="body">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${["tunnel", "ddns", "vpn"].includes(m.id) ? mcExplain() : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}</div>
+    <div class="body"><div class="bin">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${["tunnel", "ddns", "vpn", "minecraft"].includes(m.id) ? mcExplain() : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}</div></div>
+    <button class="more hidden" data-more></button>
     <div class="row">${open}${m.kind === "compose" && m.enabled ? `<span style="flex:1"></span><button data-act="clogs" class="${total && running < total ? "warn" : ""}">${t("c_logs")}</button>` : ""}</div>
     <pre data-clogs class="hidden clogs"></pre></div>`;
 }
@@ -384,6 +425,7 @@ function resetCard(id) {
 }
 function bindCard(m) {
   const card = $("#card-" + m.id);
+  bindClamp(card);
   if (REORDER) {
     card.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => moveCard(m.id, +b.dataset.mv));
     card.ondragstart = e => { DRAG_ID = m.id; card.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", m.id); };
@@ -657,7 +699,7 @@ function mcSettings(m) {
 function mcBody(m) {
   const mc = m.mc || {}, a = mc.addresses || {}, o = mc.online, r = mc.recruit || {};
   const S = m.settings || {};
-  if (!m.enabled) return `<p class="muted">${t("mc_intro")}</p>${mcExplain()}${mcSettings(m)}`;
+  if (!m.enabled) return `<p class="muted">${t("mc_intro")}</p>${mcSettings(m)}`;
   // 統合版はアドレスとポートを別の欄に入れるので、コピーはアドレスだけにしてポートは横に添える
   const addr = (label, val, port) => val ? `<tr><td>${label}</td><td><code>${esc(val)}</code>${port ? `<br><span class="muted">${t("mc_port")} <code>${esc(port)}</code></span>` : ""}</td><td><button data-copy="${esc(val)}">${t("mc_copy")}</button></td></tr>` : "";
   const pubJ = a.public_java || (S.publish === "lan" ? "" : t("mc_addr_unset"));
@@ -694,7 +736,7 @@ function mcBody(m) {
   // バックアップ
   h += `<details data-mcsec="bk" data-mcbk><summary>${t("mc_backup")}</summary><div class="row"><button data-act="mc-backup">${t("mc_backup_now")}</button>
     <button data-act="mc-restart">${t("mc_restart")}</button></div><div data-mcbkbody></div></details>`;
-  return h + mcExplain() + mcSettings(m);
+  return h + mcSettings(m);
 }
 function mcExplain() { return `<details class="howto"><summary>${t("net_explain")}</summary><div>${t("net_table")}</div></details>`; }
 async function mcPlugins(card) {

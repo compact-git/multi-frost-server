@@ -218,3 +218,12 @@ table.aiww td{vertical-align:top}
 .aitalk .ailive{margin:0;gap:6px}
 button.recording{background:#c0392b;border-color:#c0392b;color:#fff;animation:aiblink 1s infinite}
 @keyframes aiblink{50%{opacity:.6}}
+/* カードの高さをそろえる(長いものは途中まで) */
+/* たたんだカードは同じ高さ(メディアサーバーのカードくらい)。本文が伸び縮みし、「開く」の行はいつも見える */
+#mods{--cardh:300px}
+.card:not(.expanded):not(.folded):not(.reordering):not(:has(.dirtybar)){height:var(--cardh)}
+.card:not(.expanded):not(.folded) .body{flex:1 1 auto;min-height:0;overflow:hidden}
+.card.clampable:not(.expanded):not(:has(.dirtybar)) .body{
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 44px),transparent);mask-image:linear-gradient(#000 calc(100% - 44px),transparent)}
+.card .more{align-self:flex-start;background:transparent;border:none;color:var(--accent);padding:2px 0;font-size:13px;cursor:pointer}
+.card.expanded{outline:1px solid rgba(127,211,255,.35)}
