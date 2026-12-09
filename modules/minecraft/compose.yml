@@ -28,6 +28,8 @@ services:
       ENABLE_RCON: "true"
       RCON_PASSWORD: ${MC_RCON_PASSWORD}
       PLUGINS: ${MC_PLUGINS}
+      MODRINTH_PROJECTS: ${MC_MODRINTH}      # ViaVersion / ViaBackwards(版が違うマイクラからも入れる)
+      MODRINTH_ALLOWED_VERSION_TYPE: beta    # 新しい版への対応は beta で先に出ることがある
       TZ: ${TZ}
     volumes:
       - ${MFS_DATA}/minecraft:/data

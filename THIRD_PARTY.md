@@ -20,6 +20,7 @@
 | マイクラ | itzg/minecraft-server(Docker イメージ) | Apache-2.0 | Docker Hub |
 | マイクラ | Paper | GPL-3.0 | PaperMC(イメージが起動時に取得) |
 | マイクラ | Geyser / Floodgate | MIT | GeyserMC(起動時に取得) |
+| マイクラ | ViaVersion / ViaBackwards | GPL-3.0 | Modrinth(起動時に取得、設定で外せる) |
 | マイクラ | playit.gg エージェント | BSD-2-Clause | ghcr.io/playit-cloud/playit-agent |
 | マイクラ | Minecraft サーバー本体 | Minecraft EULA(利用者が同意) | Mojang |
 | 基盤 | Docker / Python / Raspberry Pi OS | 各ライセンス | Debian / Raspberry Pi |

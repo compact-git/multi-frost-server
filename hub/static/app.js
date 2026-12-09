@@ -543,6 +543,8 @@ function mcSettings(m) {
     <div data-pub="port"><label>${t("mc_public_name")}<input data-k="public_name" value="${esc(S.public_name || "")}" placeholder="myhome.mydns.jp"></label>
       <p class="muted">${t("mc_port_note")}</p></div>
     <label class="row" style="margin:6px 0"><input type="checkbox" data-k="bedrock" ${chk("bedrock", true)} style="width:auto;flex:none;min-width:0"> ${t("mc_bedrock")}</label>
+    <label class="row" style="margin:6px 0"><input type="checkbox" data-k="via" ${chk("via", true)} style="width:auto;flex:none;min-width:0"> ${t("mc_via")}</label>
+    <p class="muted">${t("mc_via_d")}</p>
     ${(() => { const ver = v("version", "LATEST"), auto = !ver || ver.toUpperCase() === "LATEST";
       return `<label class="row" style="margin:6px 0"><input type="checkbox" data-mcauto ${auto ? "checked" : ""} style="width:auto;flex:none;min-width:0"> ${t("mc_auto_update")}</label>
       <div data-mcpin class="${auto ? "hidden" : ""}"><label>${t("mc_pin_version")}<input data-k="version" value="${esc(auto ? (mc.version || "") : ver)}" placeholder="26.3"></label></div>

@@ -36,7 +36,10 @@ RECOMMENDED = [("luckperms", "LuckPerms", "権限の管理"), ("coreprotect", "C
                ("chunky", "Chunky", "ワールドの事前生成(軽くなる)")]
 DEFAULTS = {"version": "LATEST", "difficulty": "normal", "gamemode": "survival", "view_distance": 8,
             "sim_distance": 6, "max_players": 10, "bedrock": True, "publish": "playit",
-            "motd": "Multi Frost Server", "backup_daily": True, "backup_keep": 7}
+            "motd": "Multi Frost Server", "backup_daily": True, "backup_keep": 7, "via": True}
+# 新しい版のマイクラ(ViaVersion)・古い版のマイクラ(ViaBackwards)からも入れるようにするプラグイン。
+# Modrinth からサーバーの版に合うものを起動のたびに取ってくる(外したときは自動で消える)
+VIA_PROJECTS = ["viaversion", "viabackwards"]
 _lock = threading.Lock()
 
 
@@ -83,6 +86,7 @@ def env_values(cfg):
         "MC_VIEW": int(s["view_distance"]), "MC_SIM": int(s["sim_distance"]), "MC_MAX": int(s["max_players"]),
         "MC_PLUGINS": _q(",".join(plugins)), "MC_RCON_PASSWORD": _q(m["rcon_password"]),
         "PLAYIT_SECRET": _q((s.get("playit_key") or "").strip()),
+        "MC_MODRINTH": _q(",".join(VIA_PROJECTS if s.get("via", True) else [])),
     }
 
 

@@ -46,7 +46,7 @@ SETTING_KEYS = {
     "game": {"audio_device"},
     "minecraft": {"eula", "version", "memory", "motd", "difficulty", "gamemode", "view_distance", "sim_distance",
                   "max_players", "bedrock", "publish", "playit_key", "playit_geyser", "addr_java", "addr_bedrock", "public_name",
-                  "backup_daily", "backup_keep"},
+                  "backup_daily", "backup_keep", "via"},
 }
 
 
