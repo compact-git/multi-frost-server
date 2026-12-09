@@ -106,6 +106,7 @@ def prepare(cfg):
     os.makedirs(os.path.join(d, "plugins"), exist_ok=True)
     os.makedirs(backup_dir(cfg), exist_ok=True)
     os.makedirs(STATE, exist_ok=True)
+    _check_version(cfg)
     geyser_nethernet(d)
     apply_playit_geyser(cfg, reload=False)
     _chown_tree(d)
@@ -246,6 +247,24 @@ def online():
         return {"count": 0, "max": 0, "players": []}
     names = [n.strip() for n in m.group(3).split(",") if n.strip()]
     return {"count": int(m.group(1)), "max": int(m.group(2)), "players": names}
+
+
+def _vtuple(v):
+    m = re.fullmatch(r"(\d+(?:\.\d+)*)", (v or "").strip())
+    return tuple(int(x) for x in m.group(1).split(".")) if m else None
+
+
+def _check_version(cfg=None):
+    """版を止めるとき、今のワールドより古い版は指定できない(起動しなくなる)。"""
+    want = (settings(cfg).get("version") or "LATEST").strip()
+    if want.upper() == "LATEST":
+        return
+    if not re.fullmatch(r"[0-9A-Za-z.\-_]{2,32}", want):
+        raise RuntimeError("版の書き方が正しくありません(例: 26.3)")
+    cur = server_version(cfg)
+    a, b = _vtuple(want), _vtuple(cur if cur and cur != want else "")
+    if a and b and a < b:
+        raise RuntimeError(f"今のワールドは {cur} です。それより古い {want} には戻せません(戻すときはバックアップから)")
 
 
 def server_version(cfg=None):
@@ -616,5 +635,10 @@ def restart(job):
             recruit_close()
     except Exception:  # noqa: BLE001
         pass
-    subprocess.run(["docker", "restart", "-t", "60", CONTAINER], capture_output=True)
-    job.write("再起動しました(起動まで1〜2分かかります)")
+    # 設定(版・メモリなど)の変更も反映させるため、設定を書き直してから作り直す(ワールドやプラグインはそのまま)
+    import modules
+    cfg = load_config()
+    prepare(cfg)
+    modules.write_env("minecraft", {**modules.common_env(cfg, "minecraft"), **env_values(load_config())})
+    modules.compose(job, "minecraft", "up", "-d", "--remove-orphans", "--force-recreate")
+    job.write("再起動しました(起動まで1〜2分かかります。版を上げたときは、ダウンロードでもう少しかかります)")

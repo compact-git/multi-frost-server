@@ -543,8 +543,11 @@ function mcSettings(m) {
     <div data-pub="port"><label>${t("mc_public_name")}<input data-k="public_name" value="${esc(S.public_name || "")}" placeholder="myhome.mydns.jp"></label>
       <p class="muted">${t("mc_port_note")}</p></div>
     <label class="row" style="margin:6px 0"><input type="checkbox" data-k="bedrock" ${chk("bedrock", true)} style="width:auto;flex:none;min-width:0"> ${t("mc_bedrock")}</label>
+    ${(() => { const ver = v("version", "LATEST"), auto = !ver || ver.toUpperCase() === "LATEST";
+      return `<label class="row" style="margin:6px 0"><input type="checkbox" data-mcauto ${auto ? "checked" : ""} style="width:auto;flex:none;min-width:0"> ${t("mc_auto_update")}</label>
+      <div data-mcpin class="${auto ? "hidden" : ""}"><label>${t("mc_pin_version")}<input data-k="version" value="${esc(auto ? (mc.version || "") : ver)}" placeholder="26.3"></label></div>
+      <p class="muted">${t("mc_ver_now")}: <b>${esc(mc.version || "—")}</b>。${t(auto ? "mc_auto_note" : "mc_pin_note")}</p>`; })()}
     <div class="ipgrid">
-      <label>${t("mc_version")}<input data-k="version" value="${esc(v("version", "LATEST"))}"></label>
       <label>${t("mc_memory")}<input data-k="memory" value="${esc(S.memory || "")}" placeholder="${esc(mc.memory_default || "4G")}"></label>
       <label>${t("mc_motd")}<input data-k="motd" value="${esc(v("motd", "Multi Frost Server"))}"></label>
       <label>${t("mc_max")}<input data-k="max_players" type="number" min="1" max="50" value="${esc(v("max_players", 10))}"></label>
@@ -650,6 +653,15 @@ async function mcBackups(card) {
     <p class="muted">${t("mc_backup_d")}</p>`;
 }
 function bindMc(card, m) {
+  const auto = card.querySelector("[data-mcauto]");
+  if (auto) auto.onchange = () => {
+    const pin = card.querySelector("[data-mcpin]"), inp = pin.querySelector("[data-k=version]");
+    pin.classList.toggle("hidden", auto.checked);
+    // 自動なら LATEST、止めるなら今の版をそのまま入れておく
+    inp.value = auto.checked ? "LATEST" : ((m.mc && m.mc.version) || "");
+    if (card._setDirty) card._setDirty(true);
+  };
+  if (auto && auto.checked) card.querySelector("[data-mcpin] [data-k=version]").value = "LATEST";
   card.querySelectorAll("[data-mcsec]").forEach(d => {
     if (MC_OPEN.has(d.dataset.mcsec)) d.open = true;
     d.addEventListener("toggle", () => { d.open ? MC_OPEN.add(d.dataset.mcsec) : MC_OPEN.delete(d.dataset.mcsec);
