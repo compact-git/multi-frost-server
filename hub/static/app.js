@@ -49,7 +49,8 @@ async function boot() {
   if (!new URLSearchParams(location.search).get("netconfirm")) showNetBar(me.net_pending);
   $("#ver").textContent = "Multi Frost Server v" + (me.kit || "?") + " — © compact";
   if (me.logged_in) {
-    $("#auth").classList.add("hidden"); $("#main").classList.remove("hidden"); $("#tabs").classList.remove("hidden"); refresh();
+    $("#auth").classList.add("hidden"); $("#main").classList.remove("hidden"); $("#tabs").classList.remove("hidden");
+    await refresh(); if (location.hash === "#radio") showPage("radio");
     const jid = new URLSearchParams(location.search).get("job"); if (jid) showJob(jid);
     return;
   }
@@ -76,10 +77,17 @@ async function boot() {
 }
 
 // ------------------------------------------------------------ タブ
+// ラジオはタブではなく、ホームのラジオのカードの「開く」から開く(#radio で直接開ける)
+function showPage(name) {
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === name));
+  document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== name));
+  if (name === "radio") { if (location.hash !== "#radio") history.replaceState(null, "", "#radio"); loadRadio(); window.scrollTo(0, 0); }
+  else { clearInterval(piTimer); clearInterval(gameTimer); if (location.hash === "#radio") history.replaceState(null, "", location.pathname + location.search); }
+}
+$("#radio-back").onclick = () => showPage("home");
+window.addEventListener("hashchange", () => { if (location.hash === "#radio") showPage("radio"); });
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
-  document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== b.dataset.tab));
-  if (b.dataset.tab === "radio") loadRadio(); else { clearInterval(piTimer); clearInterval(gameTimer); }
+  showPage(b.dataset.tab);
   if (b.dataset.tab === "storage") { loadStorageFeatures(); loadStorage(); loadCloud(); }
   if (b.dataset.tab === "settings") { loadLink(); loadIp(); loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initTerm(); } }
 });
@@ -184,7 +192,8 @@ function cardHtml(m) {
   const total = (m.containers || []).length;
   let chip = m.enabled ? `<span class="chip ok">${t("on")}</span>` : `<span class="chip">${t("off")}</span>`;
   if (m.enabled && total && running < total) chip = `<span class="chip warn">${running}/${total}</span>`;
-  const open = m.enabled && m.port ? `<a href="${link(m.port, m.path || "")}" target="_blank" rel="noopener">${t("open")} ↗</a>` : "";
+  const open = m.id === "radio" ? (m.enabled ? `<button data-act="radio-open" class="primary">${t("open")}</button>` : "")
+    : m.enabled && m.port ? `<a href="${link(m.port, m.path || "")}" target="_blank" rel="noopener">${t("open")} ↗</a>` : "";
   const kind = m.kind === "compose"
     ? `<span class="chip kind docker" title="${t("kind_docker_d")}">Docker</span>`
     : `<span class="chip kind system" title="${t("kind_system_d")}">System</span>`;
@@ -379,6 +388,7 @@ function bindCard(m) {
     card.addEventListener("click", e => { if (e.target.matches('[data-tnx], [data-act="tn-add"]')) setDirty(true); });
   }
   saveBtns.forEach(b => b.onclick = doSave);
+  act("radio-open", () => showPage("radio"));
   act("gm-cores", async () => {
     try { const r = await post("/api/game/cores"); showJob(r.job); } catch (e) { toast(e.message); }
   });
@@ -821,7 +831,7 @@ async function loadRadio() {
   checkGame(); clearInterval(gameTimer); gameTimer = setInterval(checkGame, 5000);
   $("#r-buffer").value = String((mod.settings || {}).buffer_sec || 30);
   $("#kw").value = (await api("/api/radio/keywords")).join("\n");
-  loadPrograms(); loadRes(); loadRecs(); loadDrive();
+  loadPrograms(); loadRes(); loadRecs(); loadRecDest();
   $("#radio-log").textContent = (await api("/api/radio/log")).join("\n");
 }
 
@@ -849,10 +859,9 @@ async function loadRes() {
 async function loadRecs() {
   const recs = await api("/api/radio/recordings");
   $("#recordings").innerHTML = recs.map((r, i) =>
-    `<div class="item"><div class="t"><b>${esc(r.name)}</b><span>${fmtBytes(r.size)}</span></div>
+    `<div class="item"><div class="t"><b>${esc(r.name)}</b><span>${fmtBytes(r.size)} · ${r.where === "dest" ? "📁 " + esc(r.dest || "") : t("rd_on_pi")}${r.pending ? ` <span class="chip warn">${t("rd_pending")}</span>` : ""}</span></div>
      <button data-a="play" data-i="${i}">${t("play")}</button>
      <a href="/api/radio/file/${encodeURIComponent(r.name)}?dl=1"><button>${t("dl")}</button></a>
-     <button data-a="drive" data-i="${i}">${t("upload_drive")}</button>
      <button data-a="del" data-i="${i}" class="danger">${t("del")}</button></div>`).join("");
   $("#recordings").querySelectorAll("button[data-a]").forEach(b => b.onclick = async () => {
     const r = recs[+b.dataset.i];
@@ -860,33 +869,24 @@ async function loadRecs() {
       if (outMode() === "pi") { await piPlay("file", r.name); return; }
       const p = $("#player"); p.src = "/api/radio/file/" + encodeURIComponent(r.name); p.play().catch(() => {});
     }
-    if (b.dataset.a === "drive") { try { const j = await post("/api/radio/upload", {name: r.name}); showJob(j.job); } catch (e) { toast(e.message); } }
     if (b.dataset.a === "del" && confirm(t("confirm_del"))) { await api("/api/radio/recordings", {method: "DELETE", body: {name: r.name}}); loadRecs(); }
   });
 }
 
-async function loadDrive() {
-  const d = await api("/api/drive");
-  const S = (STATUS.modules.find(m => m.id === "radio").settings) || {};
-  let h = `<h3 style="margin-top:12px">${t("drive")}</h3>`;
-  if (!d.configured) h += `<p class="muted">${t("drive_cfg_missing")}</p>`;
-  else if (d.connected) h += `<p><span class="chip ok">${t("drive_connected")}</span> <button id="dr-unlink">${t("drive_unlink")}</button></p>`;
-  else if (d.pending) h += `<p>${t("drive_code")} <b style="font-size:20px;letter-spacing:.1em">${esc(d.pending.user_code)}</b><br>
-      <a href="${esc(d.pending.url)}" target="_blank" rel="noopener">${esc(d.pending.url)}</a></p>`;
-  else h += `<button id="dr-link">${t("drive_link")}</button>`;
-  h += `<label><input type="checkbox" id="dr-auto" style="width:auto" ${S.drive_upload ? "checked" : ""}> ${t("drive_auto")}</label>
-        <label><input type="checkbox" id="dr-del" style="width:auto" ${S.drive_delete_local ? "checked" : ""}> ${t("drive_del")}</label>
-        <label>${t("drive_folder")}<input id="dr-folder" value="${esc(S.drive_folder || "Radi Frost")}"></label>
-        <button id="dr-save">${t("save")}</button>`;
-  $("#drive-box").innerHTML = h;
-  const b = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
-  b("#dr-link", async () => { try { await post("/api/drive/link"); loadDrive(); pollDrive(); } catch (e) { toast(e.message); } });
-  b("#dr-unlink", async () => { await post("/api/drive/disconnect"); loadDrive(); });
-  b("#dr-save", async () => { await post("/api/module/radio/settings", {drive_upload: $("#dr-auto").checked,
-    drive_delete_local: $("#dr-del").checked, drive_folder: $("#dr-folder").value}); await refresh(); toast(t("saved")); });
+async function loadRecDest() {
+  const d = await api("/api/radio/dest");
+  const opts = [["", t("rd_dest_pi")], ...d.choices.map(c => [c.name, `${c.name} (${c.label})${c.mounted ? "" : " — " + t("cl_unmounted")}`])];
+  $("#rec-dest-box").innerHTML = `<h3 style="margin-top:12px">${t("rd_dest")}</h3>
+    <label>${t("rd_dest_where")}<select id="rd-dest">${opts.map(([v, l]) => `<option value="${esc(v)}" ${d.dest === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+    <label>${t("rd_dest_folder")}<input id="rd-folder" value="${esc(d.folder)}"></label>
+    <p class="muted">${t(d.choices.length ? "rd_dest_d" : "rd_dest_none")}</p>
+    ${d.pending ? `<p class="muted">⚠ ${t("rd_pending_n").replace("%n", d.pending)}</p>` : ""}
+    <div class="row"><button id="rd-dest-save">${t("save")}</button></div>`;
+  $("#rd-dest-save").onclick = async () => {
+    try { await post("/api/radio/dest", {dest: $("#rd-dest").value, folder: $("#rd-folder").value}); toast(t("saved")); loadRecDest(); loadRecs(); }
+    catch (e) { toast(e.message); }
+  };
 }
-function pollDrive() { let n = 0; const iv = setInterval(async () => {
-  const d = await api("/api/drive"); if (!d.pending || ++n > 360) { clearInterval(iv); loadDrive(); } }, 5000); }
 
 // ------------------------------------------------------------ クラウドストレージ
 let CL = null;

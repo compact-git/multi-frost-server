@@ -1,5 +1,0 @@
-{
-  "_note": "配布者(compact)が Google Cloud で作る「テレビと入力が限られたデバイス」用 OAuth クライアント。範囲は drive.file のみ。利用者は触らない。",
-  "google_client_id": "",
-  "google_client_secret": ""
-}

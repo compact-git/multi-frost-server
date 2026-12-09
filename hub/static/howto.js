@@ -93,11 +93,11 @@ iPhone はアプリを長く閉じていると送るのが止まるので、と�
 <li>送り先のフォルダーは、アプリの自動アップロードの設定で確認・変更できます。</li></ol>`,
 
 howto_radio:`<ol>
-<li>スイッチを ON にし、上の「ラジオ」タブを開きます。</li>
+<li>スイッチを ON にし、カードの「開く」を押します(スマホなら、開いた画面をホーム画面に追加しておくと便利です)。</li>
 <li><b>聴く</b>:「再生先」で「このブラウザ」か「Pi 本体」(HDMI の TV や USB スピーカー)を選び、局を押します。</li>
 <li><b>予約する</b>:「番組表」で局と日付を選び、番組の「予約」を押します。「キーワード自動予約」に出演者名などを1行ずつ書くと、見つかった番組を自動で予約します。</li>
 <li><b>録音を聴く</b>:「録音済み」から、ブラウザで再生・ダウンロード、または Pi 本体で再生できます。</li>
-<li><b>Google ドライブに保存</b>:ラジオの設定の「Google ドライブに接続」を押し、表示されたコードを google.com/device に入れます。</li></ol>
+<li><b>録音をクラウドや NAS に保存</b>:先に「保存先 → クラウドストレージ」で Google ドライブや家の NAS をつなぎ、ラジオ画面の「録音の保存先」でそれを選びます。録音が終わるたびに、そこのフォルダへ移します。</li></ol>
 <p class="muted">レトロゲームの電源が ON の間は、Pi 本体では再生できません(ブラウザで再生します)。</p>`,
 
 howto_game:`<ol>
@@ -176,8 +176,8 @@ howto_cloud:`<ol><li>Set the admin user and password, save, turn ON (first start
 <li>iPhone: More → Settings → Auto upload ON; enable Background App Refresh; open the app now and then.</li>
 <li>Android: menu → Auto upload, turn on the camera folder; exclude Nextcloud from battery optimization.</li>
 <li>The destination folder is shown in the app's auto upload settings.</li></ol>`,
-howto_radio:`<ol><li>Turn ON and open the Radio tab.</li><li>Choose where to play and press a station.</li>
-<li>Reserve from the guide or by keywords.</li><li>Play or download recordings; connect Google Drive to save there.</li></ol>`,
+howto_radio:`<ol><li>Turn ON and press Open on the card.</li><li>Choose where to play and press a station.</li>
+<li>Reserve from the guide or by keywords.</li><li>Play or download recordings. To keep them in the cloud or on a NAS, connect it under Storage → Cloud storage and choose it as the recording destination.</li></ol>`,
 howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cores automatically. N64, PC Engine, PlayStation, NEOGEO and MAME (arcade) cores are downloaded from libretro (button "Get / update extra cores" under ROMs). NEOGEO needs <code>neogeo.zip</code> in the NEOGEO ROM folder; MAME uses MAME 2003-Plus (0.78) ROM sets.</li>
 <li>Use ROMs dumped from software you own; upload them under ROMs (zip is OK).</li>
 <li>BIOS (dumped from your own console): PlayStation <code>scph5500/5501/5502.bin</code> (required), PC Engine CD <code>syscard3.pce</code>, Disk System <code>disksys.rom</code>, optional GBA <code>gba_bios.bin</code>, DS <code>bios7.bin</code> <code>bios9.bin</code> <code>firmware.bin</code>.</li>

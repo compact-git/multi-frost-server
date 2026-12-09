@@ -14,7 +14,6 @@
     <div class="brand"><span class="logo">❄</span><span>Multi Frost <b>Server</b></span></div>
     <nav id="tabs" class="tabs hidden">
       <button data-tab="home" class="on" data-i="tab_home"></button>
-      <button data-tab="radio" data-i="tab_radio"></button>
       <button data-tab="storage" data-i="tab_storage"></button>
       <button data-tab="settings" data-i="tab_settings"></button>
     </nav>
@@ -46,6 +45,7 @@
 
     <!-- ラジオ -->
     <section data-page="radio" class="hidden">
+      <div class="row" style="margin-bottom:8px"><button id="radio-back" data-i="back_home"></button></div>
       <div id="radio-off" class="panel hidden"><p data-i="radio_off"></p></div>
       <div id="radio-on">
         <div class="panel">
@@ -86,7 +86,7 @@
           <h3 data-i="radio_set"></h3>
           <label><span data-i="radio_buffer"></span>
             <select id="r-buffer"><option>15</option><option>30</option><option>60</option><option>180</option></select></label>
-          <div id="drive-box"></div>
+          <div id="rec-dest-box"></div>
           <details><summary data-i="log"></summary><pre id="radio-log"></pre></details>
         </div>
       </div>

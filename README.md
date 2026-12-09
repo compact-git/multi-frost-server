@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.34
+# Multi Frost Server v0.9.35
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -11,7 +11,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 | 地デジ | Mirakurun + EPGStation(PX-S1UD + B-CAS カードリーダー) | `http://<Pi>:8888` |
 | メディアサーバー | Jellyfin | `http://<Pi>:8096` |
 | オンラインストレージ | Nextcloud(WebDAV 対応) | `http://<Pi>:8081` |
-| ラジオ | Radi Frost の Pi サーバー版(radiko 聴取・予約録音・Google ドライブ保存) | 管理画面の「ラジオ」 |
+| ラジオ | Radi Frost の Pi サーバー版(radiko 聴取・予約録音・録音をクラウドストレージや NAS へ保存) | ラジオのカードの「開く」 |
 | レトロゲーム | RetroArch(Pi の HDMI につないだ TV で遊ぶ) | TV の画面 |
 | マイクラサーバー | Paper(プラグイン対応)+ Geyser / Floodgate(統合版からも参加)、playit.gg 中継 | マイクラから参加 |
 | Cloudflare Tunnel | cloudflared | — |
@@ -252,8 +252,9 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
   - 再生できないときは、原因がラジオ設定欄の「ログ」に出ます。
 - 予約:番組表から選んで予約します。キーワードでの自動予約もでき、6時間ごとに1週間分の番組表を確認します。同じ番組の重複予約はできません(先に登録した方が残ります)。
 - 録音が途中で切れた場合は、放送終了後にタイムフリーで取り直します。
-- 保存先は「データの保存先/radio」です。NAS・Nextcloud・Jellyfin からも見えます。
-- **Google ドライブ保存は GAS 不要です。** 「接続」を押して表示されたコードを google.com/device に入力するだけで使えます。保存範囲は「このアプリが作ったファイルだけ」(drive.file)なので、ドライブの他のファイルには触れません。
+- 録音はまず「データの保存先/radio」に保存します。NAS・Nextcloud・Jellyfin からも見えます。
+- **録音の保存先**:ラジオ画面の「録音の保存先」で、「保存先 → クラウドストレージ」でつないだもの(Google ドライブ・Dropbox・家の NAS など)を選ぶと、録音が終わるたびにそこのフォルダへ移します。移し終えるまで Pi の録音は消しません。保存先がつながっていないときは Pi に残し、5分ごとに送り直します。
+- ラジオ画面は、ホームのラジオのカードの「開く」から開きます(`http://<Pi>/#radio` で直接も開けます)。
 
 ### マイクラサーバー(配信者が少人数の視聴者と遊ぶ)
 
@@ -342,10 +343,9 @@ VPN Frost Server 側で決めてほしいこと:
 ## 6. 配布者(compact)が一度だけやること
 
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
-2. Google Cloud で「テレビと入力が限定されたデバイス」用の OAuth クライアントを作ります。スコープは `drive.file` だけにします。作った ID とシークレットを `hub/brand.json` に書きます。利用者側の作業は不要です。
-3. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
+2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.34 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.35 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -362,7 +362,6 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] Nextcloud と Cloudflare Tunnel を組み合わせたときの https 判定
 - [x] radiko の認証と再生リストの取得(v0.2.7 の診断で、Pi から HTTP 200 の再生リストが返ることを確認)
 - [ ] radiko のライブ(ブラウザ / Pi 本体)・予約録音・タイムフリーでの取り直し
-- [ ] Google ドライブのデバイスコード接続(クライアント ID の設定後)
 - [ ] レトロゲームの Bluetooth コントローラー(bluetoothctl でのペアリング・自動再接続、各社のコントローラーでのボタン配置)
 - [ ] 接続のしかた(自動 / 有線だけ / Wi-Fi だけ)と Wi-Fi の接続先の切り替え(WPA2 / WPA3、非公開のネットワーク)
 - [ ] IP アドレスの固定 / DHCP の切り替えと、2分で元に戻る動作(有線・Wi-Fi)
@@ -392,7 +391,7 @@ VPN Frost Server 側で決めてほしいこと:
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py hlspull.py gdrive.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py netlink.py game.py nccloud.py minecraft.py term.py brand.json static/
+  app.py core.py modules.py radio.py hlspull.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py netlink.py game.py nccloud.py minecraft.py term.py brand.json static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品

@@ -19,7 +19,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import core  # noqa: E402
 import ddns  # noqa: E402
-import gdrive  # noqa: E402
 import modules  # noqa: E402
 import netcfg  # noqa: E402
 import netlink  # noqa: E402
@@ -40,7 +39,7 @@ COOKIE = "mfs_session"
 SETTING_KEYS = {
     "cloud": {"admin_user", "admin_password", "public_host", "show_clouds"},
     "tunnel": {"token", "hosts_json"},
-    "radio": {"buffer_sec", "drive_upload", "drive_folder", "drive_delete_local"},
+    "radio": {"buffer_sec"},
     "ddns": {"mydns_id", "mydns_password", "mydns_ipv6", "custom_urls", "interval_min"},
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
     "game": {"audio_device"},
@@ -264,12 +263,12 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/radio/file/(.+)", p)
         if m:
             name = os.path.basename(unquote(m.group(1)))
-            f = os.path.join(radio.rec_dir(), name)
-            if not os.path.isfile(f):
+            f = radio.find_rec(name)
+            if not f:
                 return self.err("not found", 404)
             return self.send_file(f, "audio/mp4", name if q.get("dl") else None)
-        if p == "/api/drive":
-            return self.send_json(gdrive.status())
+        if p == "/api/radio/dest":
+            return self.send_json(radio.dest_status())
         if p == "/api/ddns":
             return self.send_json(ddns.LAST)
         if p == "/api/wifi":
@@ -513,20 +512,13 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=radio.apply_keywords, daemon=True).start()
             return self.send_json({"ok": True})
         if p == "/api/radio/recordings" and method == "DELETE":
-            name = os.path.basename(self.body_json().get("name", ""))
-            f = os.path.join(radio.rec_dir(), name)
-            if name.endswith(".m4a") and os.path.isfile(f):
+            f = radio.find_rec(self.body_json().get("name", ""))
+            if f:
                 os.remove(f)
             return self.send_json({"ok": True})
-        if p == "/api/radio/upload":
-            name = os.path.basename(self.body_json().get("name", ""))
-            f = os.path.join(radio.rec_dir(), name)
-
-            def up(job):
-                job.write("Google ドライブへ保存中: " + name)
-                gdrive.upload(f, folder=radio.settings().get("drive_folder") or "Radi Frost")
-                job.write("保存しました")
-            return self.send_json({"job": start_job("drive:upload", up).id})
+        if p == "/api/radio/dest":
+            d = self.body_json()
+            return self.send_json(radio.set_dest(d.get("dest", ""), d.get("folder", "")))
         if p == "/api/radio/local":
             d = self.body_json()
             if d.get("action") == "stop":
@@ -541,12 +533,6 @@ class Handler(BaseHTTPRequestHandler):
                 time.sleep(1)
                 return self.err("管理パスワードが違います", 403)
             return self.send_json({"token": term.issue(d.get("user", ""))})
-        # ---- Google ドライブ
-        if p == "/api/drive/link":
-            return self.send_json(gdrive.start_link())
-        if p == "/api/drive/disconnect":
-            gdrive.disconnect()
-            return self.send_json({"ok": True})
         # ---- DDNS
         if p == "/api/ddns/test":
             return self.send_json(ddns.update_once())

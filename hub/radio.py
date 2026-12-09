@@ -4,7 +4,7 @@
 - ライブ聴取: Pi が受信した AAC をそのままブラウザへ中継(再エンコードなし)
 - 予約録音: 番組表から選択/キーワード自動予約。同じ番組の重複予約は不可(登録順優先)
 - 録音失敗時は放送終了後にタイムフリーで取り直す
-- 保存先: データ保存先/radio(NAS・Nextcloud・メディアサーバーから見える)+ 任意で Google ドライブ
+- 保存先: データ保存先/radio(NAS・Nextcloud・メディアサーバーから見える)。録音の保存先(クラウドストレージ・NAS)を選ぶと、終わるたびにそこへ移す
 """
 import base64
 import datetime as dt
@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 import subprocess
+import shutil
 import threading
 import time
 import urllib.error
@@ -20,7 +21,6 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-import gdrive
 import hlspull
 from core import STATE_DIR, data_root, load_config, module_cfg
 
@@ -432,8 +432,8 @@ def _local_play(kind, target, device, volume):
         url = target
         proc = Feed(make_puller(target), out, f"Pi 再生 {target}", stdout=subprocess.DEVNULL)
     else:
-        path = os.path.join(rec_dir(), os.path.basename(target))
-        if not os.path.isfile(path):
+        path = find_rec(target)
+        if not path:
             raise RuntimeError("ファイルがありません")
         proc = subprocess.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", path, *out],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -547,6 +547,7 @@ def _record(r):
     tail = int(s.get("buffer_sec") or 30)
     ft, to = _ts(r["ft"]), _ts(r["to"])
     out = os.path.join(rec_dir(), f"{r['ft'][:8]}_{r['ft'][8:12]}_{r['station']}_{_safe(r['title'])}.m4a")
+    _RECORDING_NOW.add(out)
     _update(r["id"], state="recording", file=os.path.basename(out))
     log(f"録音開始: {r['station']} {r['title']}")
     # 開始が遅れても、radiko の窓(最大 300 秒)の範囲で番組の頭から取る
@@ -573,33 +574,155 @@ def _record(r):
         rc = feed.finish(timeout=120)
         ok = rc == 0 and os.path.exists(out) and os.path.getsize(out) > 0
     if not ok:
+        _RECORDING_NOW.discard(out)
         _update(r["id"], state="failed")
         log(f"録音失敗: {r['title']}")
         return
     _update(r["id"], state="done")
     log(f"録音完了: {os.path.basename(out)}")
-    if s.get("drive_upload") and gdrive.status()["connected"]:
+    _RECORDING_NOW.discard(out)
+    if dest_info()[1]:
         try:
-            gdrive.upload(out, folder=s.get("drive_folder") or "Radi Frost")
-            log("Google ドライブへ保存しました")
-            if s.get("drive_delete_local"):
-                os.remove(out)
+            if _deliver(out):
+                log(f"保存先へ移しました: {os.path.basename(out)}")
+            else:
+                log("保存先がつながっていないため、Pi に残しました(つながったら自動で移します)")
         except Exception as e:  # noqa: BLE001
-            log(f"Google ドライブ保存失敗: {e}")
+            log(f"保存先へ移せませんでした(Pi に残し、あとでもう一度試します): {e}")
+
+
+# ---------------------------------------------------------------- 録音の保存先(クラウドストレージ・NAS など)
+# 録音はまず Pi に書き、終わったら選んだ保存先へ移す。移し終えるまで Pi の録音は消さない。
+# 移せなかったもの(保存先が外れている・通信が切れたなど)は、見張りが後で送り直す。
+_RECORDING_NOW = set()
+_DELIVER_LOCK = threading.Lock()
+
+
+def dest_info():
+    import cloud
+    s = settings()
+    name = s.get("rec_dest") or ""
+    e = next((x for x in cloud.entries() if x["name"] == name), None) if name else None
+    folder = _safe(s.get("rec_folder") or s.get("drive_folder") or "Radi Frost")
+    return name, e, folder
+
+
+def dest_dir():
+    """保存先のフォルダ(つながっていなければ None)。"""
+    import cloud
+    name, e, folder = dest_info()
+    if not e or e.get("readonly") or not cloud.mounted(e):
+        return None
+    return os.path.join(cloud.mount_path(e), folder)
+
+
+def dest_status():
+    import cloud
+    name, e, folder = dest_info()
+    choices = [{"name": x["name"], "label": cloud.PROVIDERS.get(x["provider"], {}).get("label", x["provider"]),
+                "mounted": cloud.mounted(x)} for x in cloud.entries() if not x.get("readonly")]
+    return {"dest": name if e else "", "folder": folder, "choices": choices,
+            "pending": len(_pending_files()) if e else 0}
+
+
+def set_dest(dest, folder):
+    import cloud
+    dest = (dest or "").strip()
+    if dest and not any(x["name"] == dest and not x.get("readonly") for x in cloud.entries()):
+        raise RuntimeError("その保存先は見つからないか、読み取り専用です")
+    folder = _safe(folder or "Radi Frost")
+    cfg = load_config()
+    st = module_cfg(cfg, "radio")["settings"]
+    st["rec_dest"], st["rec_folder"] = dest, folder
+    for k in ("drive_upload", "drive_delete_local"):   # 以前の Google ドライブ保存は使わない
+        st.pop(k, None)
+    save_config(cfg)
+    threading.Thread(target=deliver_pending, daemon=True).start()
+    return dest_status()
+
+
+def _pending_files():
+    d = rec_dir()
+    return [os.path.join(d, n) for n in sorted(os.listdir(d))
+            if n.endswith(".m4a") and os.path.join(d, n) not in _RECORDING_NOW]
+
+
+def _deliver(path):
+    """1 つの録音を保存先へ移す。うまくいけば Pi の録音を消して True。"""
+    dd = dest_dir()
+    if not dd:
+        return False
+    os.makedirs(dd, exist_ok=True)
+    dst = os.path.join(dd, os.path.basename(path))
+    tmp = dst + ".part"
+    shutil.copyfile(path, tmp)
+    if os.path.getsize(tmp) != os.path.getsize(path):
+        os.remove(tmp)
+        raise OSError("コピーの大きさが合いません")
+    os.replace(tmp, dst)
+    os.remove(path)
+    return True
+
+
+def deliver_pending():
+    """Pi に残っている録音を保存先へ移す(見張りから定期的に呼ぶ)。"""
+    name, e, folder = dest_info()
+    if not e or not _DELIVER_LOCK.acquire(blocking=False):
+        return
+    try:
+        for p in _pending_files():
+            try:
+                if time.time() - os.path.getmtime(p) < 30:
+                    continue   # 書き終わったばかり
+                if _deliver(p):
+                    log(f"保存先({name}/{folder})へ移しました: {os.path.basename(p)}")
+                else:
+                    break      # 保存先がつながっていない
+            except Exception as ex:  # noqa: BLE001
+                log(f"保存先へ移せませんでした(あとでもう一度試します): {os.path.basename(p)}: {ex}")
+                break
+    finally:
+        _DELIVER_LOCK.release()
+
+
+def find_rec(name):
+    """録音ファイルの場所(Pi か保存先)。"""
+    name = os.path.basename(name or "")
+    if not name.endswith(".m4a"):
+        return None
+    for d in (rec_dir(), dest_dir()):
+        if d:
+            p = os.path.join(d, name)
+            if os.path.isfile(p):
+                return p
+    return None
 
 
 def recordings():
+    name, e, folder = dest_info()
+    files = {}
+    dd = dest_dir()
+    if dd and os.path.isdir(dd):
+        for n in os.listdir(dd):
+            if n.endswith(".m4a"):
+                p = os.path.join(dd, n)
+                try:
+                    files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p),
+                                "where": "dest", "dest": f"{name}/{folder}"}
+                except OSError:
+                    pass
     d = rec_dir()
-    files = []
-    for name in sorted(os.listdir(d), reverse=True):
-        if name.endswith(".m4a"):
-            p = os.path.join(d, name)
-            files.append({"name": name, "size": os.path.getsize(p), "mtime": os.path.getmtime(p)})
-    return files
+    for n in os.listdir(d):
+        if n.endswith(".m4a"):
+            p = os.path.join(d, n)
+            files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p), "where": "pi",
+                        "pending": bool(e) and p not in _RECORDING_NOW}
+    return [files[k] for k in sorted(files, reverse=True)]
 
 
 def scheduler():
     last_kw = 0
+    last_deliver = 0
     while True:
         try:
             m = module_cfg(load_config(), "radio")
@@ -620,6 +743,9 @@ def scheduler():
                     keep = [r for r in res if r["state"] in ("waiting", "recording") or r["to"] > limit]
                     if len(keep) != len(res):
                         _save(RES_PATH, keep)
+                if time.time() - last_deliver > 300:   # Pi に残った録音を保存先へ送り直す
+                    last_deliver = time.time()
+                    threading.Thread(target=deliver_pending, daemon=True).start()
                 if time.time() - last_kw > 6 * 3600:
                     last_kw = time.time()
                     threading.Thread(target=apply_keywords, daemon=True).start()
