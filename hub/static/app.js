@@ -1055,10 +1055,10 @@ async function loadLink() {
     : `<span class="chip">${k === "eth" && !x.carrier ? t("ln_nocable") : t("ln_off")}</span>`;
   const modes = [["auto", t("ln_auto"), t("ln_auto_d")], ["wired", t("ln_wired"), t("ln_wired_d")], ["wifi", t("ln_wifi"), t("ln_wifi_d")]];
   // アダプタごとのカードの見出し(状態)
-  $("#ad-eth-st").innerHTML = st(eth, "eth");
-  $("#ad-wifi-st").innerHTML = st(wifi, "wifi") + (wifi && !d.radio ? ` <span class="chip">${t("ln_radio_off")}</span>` : "");
-  $("#ad-wifi").classList.toggle("adoff", !wifi);
-  $("#ad-eth").classList.toggle("adoff", !eth);
+  $("#nic-eth-st").innerHTML = st(eth, "eth");
+  $("#nic-wifi-st").innerHTML = st(wifi, "wifi") + (wifi && !d.radio ? ` <span class="chip">${t("ln_radio_off")}</span>` : "");
+  $("#nic-wifi").classList.toggle("nicoff", !wifi);
+  $("#nic-eth").classList.toggle("nicoff", !eth);
   $("#link").innerHTML = `
     <div class="ln-modes">${modes.map(([v, l, h]) => `<label class="ln-mode ${d.mode === v ? "on" : ""}"><input type="radio" name="lnmode" value="${v}" ${d.mode === v ? "checked" : ""}>
       <b>${l}</b><span class="muted">${h}</span></label>`).join("")}</div>
@@ -1120,7 +1120,7 @@ async function loadLink() {
 async function loadIp() {
   const d = await api("/api/net");
   const box = {wired: $("#ipcfg-eth"), wifi: $("#ipcfg-wifi")};
-  const sum = {wired: $("#ad-eth-sum"), wifi: $("#ad-wifi-sum")};
+  const sum = {wired: $("#nic-eth-sum"), wifi: $("#nic-wifi-sum")};
   for (const k of ["wired", "wifi"]) { box[k].innerHTML = `<p class="muted">${t("ad_ip_none")}</p>`; sum[k].innerHTML = ""; }
   d.connections.forEach((c, i) => {
     const k = c.type === "wifi" ? "wifi" : "wired";

@@ -140,21 +140,21 @@
       <div class="panel">
         <h3 data-i="net_title"></h3>
         <!-- ネットワークアダプタ(有線 LAN・Wi-Fi)を 1 つのまとまりにし、アダプタごとに 1 枚のカードで見せる -->
-        <div class="adgroup">
-          <div class="adhead"><b data-i="ad_group"></b><span class="muted" data-i="ln_title"></span></div>
+        <div class="nicgroup">
+          <div class="nichead"><b data-i="ad_group"></b><span class="muted" data-i="ln_title"></span></div>
           <div id="link"></div>
-          <div class="adgrid">
-            <div class="adcard" id="ad-eth">
-              <div class="adtitle"><span class="adicon">🔌</span><b data-i="ip_wired"></b><span id="ad-eth-st"></span></div>
-              <div class="adsum" id="ad-eth-sum"></div>
-              <details data-adsec="eth-ip"><summary data-i="ip_title"></summary><div id="ipcfg-eth"></div></details>
+          <div class="nicgrid">
+            <div class="niccard" id="nic-eth">
+              <div class="nictitle"><span class="nicicon">🔌</span><b data-i="ip_wired"></b><span id="nic-eth-st"></span></div>
+              <div class="nicsum" id="nic-eth-sum"></div>
+              <details data-nicsec="eth-ip"><summary data-i="ip_title"></summary><div id="ipcfg-eth"></div></details>
             </div>
-            <div class="adcard" id="ad-wifi">
-              <div class="adtitle"><span class="adicon">📶</span><b data-i="ip_wifi"></b><span id="ad-wifi-st"></span></div>
-              <div class="adsum" id="ad-wifi-sum"></div>
-              <details data-adsec="wifi-net"><summary data-i="ln_wl_title"></summary><div id="wlist"></div></details>
-              <details data-adsec="wifi-ip"><summary data-i="ip_title"></summary><div id="ipcfg-wifi"></div></details>
-              <details data-adsec="wifi-tune"><summary data-i="ad_wifi_tune"></summary><div id="wifi"></div></details>
+            <div class="niccard" id="nic-wifi">
+              <div class="nictitle"><span class="nicicon">📶</span><b data-i="ip_wifi"></b><span id="nic-wifi-st"></span></div>
+              <div class="nicsum" id="nic-wifi-sum"></div>
+              <details data-nicsec="wifi-net"><summary data-i="ln_wl_title"></summary><div id="wlist"></div></details>
+              <details data-nicsec="wifi-ip"><summary data-i="ip_title"></summary><div id="ipcfg-wifi"></div></details>
+              <details data-nicsec="wifi-tune"><summary data-i="ad_wifi_tune"></summary><div id="wifi"></div></details>
             </div>
           </div>
           <p class="muted" data-i="ip_hint"></p>
