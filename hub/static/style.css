@@ -220,10 +220,12 @@ button.recording{background:#c0392b;border-color:#c0392b;color:#fff;animation:ai
 @keyframes aiblink{50%{opacity:.6}}
 /* カードの高さをそろえる(長いものは途中まで) */
 /* たたんだカードは同じ高さ(メディアサーバーのカードくらい)。本文が伸び縮みし、「開く」の行はいつも見える */
-#mods{--cardh:300px}
+#mods{--cardh:450px}
 .card:not(.expanded):not(.folded):not(.reordering):not(:has(.dirtybar)){height:var(--cardh)}
 .card:not(.expanded):not(.folded) .body{flex:1 1 auto;min-height:0;overflow:hidden}
 .card.clampable:not(.expanded):not(:has(.dirtybar)) .body{
   -webkit-mask-image:linear-gradient(#000 calc(100% - 44px),transparent);mask-image:linear-gradient(#000 calc(100% - 44px),transparent)}
-.card .more{align-self:flex-start;background:transparent;border:none;color:var(--accent);padding:2px 0;font-size:13px;cursor:pointer}
+.card .more{align-self:stretch;background:rgba(255,207,110,.12);border:1px solid rgba(255,207,110,.55);color:var(--warn);
+  font-weight:700;font-size:13px;padding:5px 12px;border-radius:999px;cursor:pointer}
+.card .more:hover{background:rgba(255,207,110,.22)}
 .card.expanded{outline:1px solid rgba(127,211,255,.35)}

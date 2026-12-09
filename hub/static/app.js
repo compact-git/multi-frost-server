@@ -252,7 +252,7 @@ $("#ui-order").onclick = () => {
 
 // カードの高さをそろえる:長いカードは途中までにして「すべて表示」で 1 枚ずつ広げる(広げるのは同時に 1 枚だけ)
 let EXPANDED = null;
-const CLAMP_PX = 150;   // 広げたカードを「長い」とみなす本文の高さ(カードの高さは CSS の --cardh)
+const CLAMP_PX = 300;   // 広げたカードを「長い」とみなす本文の高さ(カードの高さは CSS の --cardh)
 const clampObs = new ResizeObserver(ents => ents.forEach(e => updateClamp(e.target.closest(".card"))));
 function updateClamp(card) {
   if (!card) return;
