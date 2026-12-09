@@ -285,7 +285,12 @@ function bindClamp(card) {
   // (描いたときに最初から開いている欄では広げない。押して開いたときだけ)
   card.addEventListener("click", e => {
     const sum = e.target.closest("summary"), d = sum && sum.parentElement;
-    if (d && !d.open && card.classList.contains("clampable") && EXPANDED !== id) setExpanded(id);
+    if (!d || d.open || EXPANDED === id) return;
+    // 開いた結果、決まった高さに入りきらなくなったら、そのカードを広げる
+    setTimeout(() => {
+      const body = card.querySelector(".body");
+      if (d.open && body.querySelector(".bin").scrollHeight > body.clientHeight + 4) setExpanded(id);
+    }, 0);
   });
   card.addEventListener("focusin", e => { if (card.classList.contains("clampable") && EXPANDED !== id && e.target.closest(".body")) setExpanded(id); });
   clampObs.observe(card.querySelector(".bin"));
@@ -336,7 +341,7 @@ function cardBody(m) {
       <tr><td>${t("tv_tuner")}</td><td>${ok(c.tuner && c.dvb)}</td></tr>
       <tr><td>${t("tv_fw")}</td><td>${ok(c.firmware)} <button data-act="fw-fetch">${t("tv_fw_fetch")}</button>
         <button data-act="fw-file">${t("tv_fw_upload")}</button><input type="file" class="hidden" data-fw></td></tr>
-      <tr><td>${t("tv_reader")}</td><td>${ok(c.reader)}</td></tr>
+      <tr><td>${t("tv_reader")}</td><td>${ok(c.reader)} ${m.enabled ? `<button data-act="tv-card">${t("tv_cardtest")}</button>` : ""}<div data-tvcard class="muted"></div></td></tr>
       <tr><td>${t("tv_enc")}</td><td>${c.model === "Pi 5" ? t("enc_sw") : t("enc_hw")}</td></tr></table>
       <p class="muted">${t("tv_help")}</p>
       ${m.enabled ? `<button data-act="scan">${t("tv_scan")}</button>` : ""}
@@ -541,6 +546,18 @@ function bindCard(m) {
     const r = await api("/api/tv/firmware", {method: "POST", raw: true, body: await f.arrayBuffer()}); showJob(r.job);
   };
   act("scan", async () => { const r = await post("/api/tv/scan"); showJob(r.job); });
+  act("tv-card", async e => {
+    const out = card.querySelector("[data-tvcard]"), b = e.target;
+    b.disabled = true; out.className = "muted"; out.textContent = t("tv_cardtest_now");
+    try {
+      const r = await post("/api/tv/cardtest");
+      out.className = r.result === "ok" ? "ok" : r.result === "other" ? "warn" : "err";
+      out.textContent = t("tv_card_" + r.result) + (r.readers && r.readers.length ? `\n${t("tv_card_reader")}: ${r.readers.join(" / ")}` : "")
+        + (r.atr ? `\nATR: ${r.atr}` : "");
+      out.style.whiteSpace = "pre-wrap";
+    } catch (x) { out.className = "err"; out.textContent = x.message; }
+    b.disabled = false;
+  });
   const adv = card.querySelector("[data-adv]");
   if (adv) adv.ontoggle = async () => {
     if (!adv.open) return;

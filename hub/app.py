@@ -603,6 +603,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"job": start_job("nas:port-fix", lambda job: modules.omv_set_port(job, 8080)).id})
         if p == "/api/tv/firmware/fetch":
             return self.send_json({"job": start_job("tv:firmware", modules.fetch_firmware).id})
+        if p == "/api/tv/cardtest":
+            return self.send_json(modules.tv_card_test())
         if p == "/api/tv/scan":
             return self.send_json({"job": start_job("tv:scan", modules.channel_scan).id})
         if p == "/api/tv/files":

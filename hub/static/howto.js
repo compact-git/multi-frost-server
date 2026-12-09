@@ -2,11 +2,7 @@
 Object.assign(I18N.ja, {
 howto:"📖 使い方",
 
-net_table:`<table class="nettable"><tr><th>機能</th><th>外から使えるもの</th><th>自宅の IP</th><th>ルーターのポート開放</th></tr>
-<tr><td><b>Cloudflare Tunnel</b></td><td>Web の画面だけ(Nextcloud・管理画面、地デジの番組表・録画予約など)。https・自分のドメイン。<b>動画の視聴(地デジ・メディアサーバー)は VPN で</b>(Cloudflare の規約で動画の配信は制限されています)</td><td>隠れる</td><td>いらない</td></tr>
-<tr><td><b>DDNS</b>(MyDNS.JP)</td><td>これだけでは何も公開しない。IP が変わっても同じ名前で家に届く「名札」。VPN や、マイクラの「ポート開放」と組み合わせて使う</td><td>見える</td><td>必要(使う機能の分)</td></tr>
-<tr><td><b>playit.gg 中継</b></td><td>マイクラ(Java 版・統合版)だけ</td><td>隠れる</td><td>いらない</td></tr>
-<tr><td><b>VPN</b>(VPN Frost Server)</td><td>自分や家族の端末から、家の中と同じようにすべての機能</td><td>見える(DDNS で接続)</td><td>必要</td></tr></table>
+net_table:`<table class="nettable"><tr><th>外から使えるもの</th><th>自宅の IP</th><th>ルーターのポート開放</th></tr><tr class="ntband"><th colspan="3">Cloudflare Tunnel</th></tr><tr><td>Web の画面だけ(Nextcloud・管理画面、地デジの番組表・録画予約など)。https・自分のドメイン。<b>動画の視聴(地デジ・メディアサーバー)は VPN で</b>(Cloudflare の規約で動画の配信は制限されています)</td><td><span class="chip ok">隠れる</span></td><td><span class="chip ok">いらない</span></td></tr><tr class="ntband"><th colspan="3">DDNS <small>MyDNS.JP</small></th></tr><tr><td>これだけでは何も公開しない。IP が変わっても同じ名前で家に届く「名札」。VPN や、マイクラの「ポート開放」と組み合わせて使う(ポート開放は組み合わせる機能の分だけ)</td><td><span class="chip warn">見える</span></td><td><span class="chip warn">必要</span></td></tr><tr class="ntband"><th colspan="3">playit.gg 中継</th></tr><tr><td>マイクラ(Java 版・統合版)だけ</td><td><span class="chip ok">隠れる</span></td><td><span class="chip ok">いらない</span></td></tr><tr class="ntband"><th colspan="3">VPN <small>VPN Frost Server</small></th></tr><tr><td>自分や家族の端末から、家の中と同じようにすべての機能(DDNS の名前で接続)</td><td><span class="chip warn">見える</span></td><td><span class="chip warn">必要</span></td></tr></table>
 <p class="muted">迷ったら:Web の画面を外から見る → Cloudflare Tunnel/外で動画を見る → VPN/マイクラを視聴者と遊ぶ → playit.gg/家族が家の機能を全部使う → VPN + DDNS。</p>`,
 
 howto_minecraft:`<p><b>はじめに(playit.gg を使う場合)</b>:自宅の IP アドレスを出さずに公開できます。ルーターの設定はいりません。</p>
@@ -147,11 +143,7 @@ howto_ddns:`<p class="affects"><b>影響するもの</b>:家のインターネ�
 Object.assign(I18N.en, {
 howto:"📖 How to set up",
 
-net_table:`<table class="nettable"><tr><th>Feature</th><th>What becomes reachable</th><th>Home IP</th><th>Port forwarding</th></tr>
-<tr><td><b>Cloudflare Tunnel</b></td><td>Web pages only (Nextcloud, admin, TV guide and recording schedules), https on your domain. <b>Watch video (TV, media server) over VPN</b> (Cloudflare's terms restrict video delivery)</td><td>hidden</td><td>not needed</td></tr>
-<tr><td><b>DDNS</b></td><td>Nothing by itself: a name that follows your home IP. Used with VPN or Minecraft port forwarding</td><td>visible</td><td>needed</td></tr>
-<tr><td><b>playit.gg</b></td><td>Minecraft (Java & Bedrock) only</td><td>hidden</td><td>not needed</td></tr>
-<tr><td><b>VPN</b></td><td>Everything, for your own devices</td><td>visible (via DDNS)</td><td>needed</td></tr></table>`,
+net_table:`<table class="nettable"><tr><th>What becomes reachable</th><th>Home IP</th><th>Port forwarding</th></tr><tr class="ntband"><th colspan="3">Cloudflare Tunnel</th></tr><tr><td>Web pages only (Nextcloud, admin, TV guide and recording schedules), https on your domain. <b>Watch video (TV, media server) over VPN</b> (Cloudflare's terms restrict video delivery)</td><td><span class="chip ok">hidden</span></td><td><span class="chip ok">not needed</span></td></tr><tr class="ntband"><th colspan="3">DDNS</th></tr><tr><td>Nothing by itself: a name that follows your home IP. Used with VPN or Minecraft port forwarding (forward only what those features need)</td><td><span class="chip warn">visible</span></td><td><span class="chip warn">needed</span></td></tr><tr class="ntband"><th colspan="3">playit.gg</th></tr><tr><td>Minecraft (Java &amp; Bedrock) only</td><td><span class="chip ok">hidden</span></td><td><span class="chip ok">not needed</span></td></tr><tr class="ntband"><th colspan="3">VPN</th></tr><tr><td>Everything, for your own devices (connect by the DDNS name)</td><td><span class="chip warn">visible</span></td><td><span class="chip warn">needed</span></td></tr></table>`,
 howto_minecraft:`<ol><li>Create a free account at <a href="https://playit.gg/" target="_blank" rel="noopener">playit.gg</a>.</li>
 <li>In the setup wizard choose Docker, name the agent, and copy the SECRET_KEY value.</li>
 <li>In Settings accept the EULA, choose playit.gg, paste the key, save and turn ON.</li>

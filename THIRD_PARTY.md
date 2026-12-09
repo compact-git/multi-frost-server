@@ -9,7 +9,7 @@
 | 地デジ | EPGStation | MIT | Docker Hub l3tnun/epgstation |
 | 地デジ | dvbconf-for-isdb | MIT | GitHub Chinachu/dvbconf-for-isdb |
 | 地デジ | arib-b25-stream-test | Apache-2.0 | npm |
-| 地デジ | FFmpeg / dvb-tools / pcsc-lite | LGPL/GPL ほか | Debian |
+| 地デジ | FFmpeg / dvb-tools / pcsc-lite / pcsc-tools | LGPL/GPL ほか | Debian |
 | 地デジ | PX-S1UD ファームウェア(isdbt_rio.inp) | 配布元の条件による | PLEX 社サイト(利用者が取得) |
 | NAS | openmediavault 8 | GPL-3.0 | openmediavault / omv-extras |
 | クラウド | Nextcloud / MariaDB / Redis | AGPL-3.0 / GPL-2.0 / BSD・RSAL ほか | Docker Hub 公式イメージ |

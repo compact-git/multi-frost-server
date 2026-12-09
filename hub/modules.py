@@ -192,6 +192,33 @@ def tv_check():
     }
 
 
+BCAS_ATR = "3B F0 12 00 FF 91 81 B1"   # B-CAS カードの ATR(カードが名乗る最初の情報)の頭
+
+
+def tv_card_test():
+    """カードの読み取りテスト:地デジのコンテナの中で、カードリーダーと B-CAS カードを確かめる。
+    返り値 result: ok(B-CAS を認識)/ other(カードはあるが B-CAS ではないかも)/ nocard / noreader / stopped"""
+    c = "mfs-mirakurun"
+    r = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", c], capture_output=True, text=True)
+    if r.stdout.strip() != "true":
+        return {"result": "stopped"}
+    # 前の版で作ったコンテナには pcsc-tools が無いので、その場で入れる(作り直すと Dockerfile のものになる)
+    subprocess.run(["docker", "exec", c, "sh", "-c", "command -v pcsc_scan >/dev/null || (apt-get update -qq && "
+                    "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends pcsc-tools >/dev/null)"],
+                   capture_output=True, timeout=300)
+    r = subprocess.run(["docker", "exec", c, "timeout", "6", "pcsc_scan", "-n"], capture_output=True, text=True, timeout=30)
+    out = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", r.stdout + r.stderr)    # 色の指定を取る
+    readers = sorted(set(re.findall(r"Reader \d+: (.+)", out)))
+    atr = (re.findall(r"ATR: ([0-9A-F ]+)", out) or [""])[-1].strip()
+    if not readers:
+        res = "noreader"
+    elif atr:
+        res = "ok" if atr.upper().startswith(BCAS_ATR) else "other"
+    else:
+        res = "nocard"
+    return {"result": res, "readers": readers, "atr": atr, "log": out[-1500:]}
+
+
 def install_firmware_bytes(job, blob):
     with open(FIRMWARE, "wb") as f:
         f.write(blob)
