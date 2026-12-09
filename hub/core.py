@@ -288,6 +288,9 @@ def list_disks():
     root_src = sh("findmnt -no SOURCE /")
     for d in out:
         d["system"] = bool(d["mount"] in ("/", "/boot", "/boot/firmware") or d["path"] == root_src)
+        # 起動用の領域(bootfs)とスワップは、保存先の画面には出さない
+        d["hidden"] = bool(d["mount"] in ("/boot", "/boot/firmware") or (d.get("label") or "").lower() == "bootfs"
+                           or d.get("fstype") == "swap" or d["mount"] == "[SWAP]" or (d["path"] or "").startswith("/dev/zram"))
     return out
 
 

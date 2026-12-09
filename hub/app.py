@@ -230,6 +230,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(core.list_disks())
         if p == "/api/storage":
             return self.send_json(storage.overview())
+        if p == "/api/storage/browse":
+            return self.send_json(storage.browse(q.get("path", "")))
         if p == "/api/tv/files":
             d = os.path.join(modules.TV_STATE, "mirakurun", "config")
             out = {}
@@ -447,6 +449,14 @@ class Handler(BaseHTTPRequestHandler):
             cfg["data_root"] = path
             save_config(cfg)
             return self.send_json({"ok": True, "note": "有効中の機能は OFF→ON で新しい保存先を使います"})
+        if p == "/api/storage/places":
+            d = self.body_json()
+            if d.get("action") == "remove":
+                return self.send_json(storage.remove_place(d.get("path", "")))
+            return self.send_json(storage.add_place(d.get("name", ""), d.get("path", "")))
+        if p == "/api/storage/mkdir":
+            d = self.body_json()
+            return self.send_json(storage.mkdir(d.get("path", ""), d.get("name", "")))
         if p == "/api/storage":
             d = self.body_json()
             return self.send_json({"job": start_job("storage:change", storage.change, d.get("module", ""),

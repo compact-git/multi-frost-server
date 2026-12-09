@@ -30,6 +30,140 @@ def _usage(path):
         return {"total": None, "free": None}
 
 
+# ---------------------------------------------------------------- 保存先の候補(利用者が登録したフォルダ)
+ROOTS = ("/srv", "/mnt", "/media")
+NET_FSTYPES = ("cifs", "smb3", "smbfs", "nfs", "nfs4", "fuse.rclone", "rclone", "fuse.sshfs", "davfs", "fuse.davfs")
+# ネットワーク越し(クラウド・キット外の NAS)の保存先では、途中で切れると壊れやすい機能
+FRAGILE = {"cloud", "minecraft", "tv"}
+
+
+def _mounts():
+    res = []
+    try:
+        with open("/proc/mounts", encoding="utf-8") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 3:
+                    res.append((parts[1].replace("\\040", " "), parts[2]))
+    except OSError:
+        pass
+    return res
+
+
+def place_kind(path):
+    """"net"(クラウド・ネットワーク越しの NAS)か "local"(Pi に直接つないだディスク・openmediavault)。"""
+    import cloud
+    path = os.path.normpath(path or "/")
+    if any(path == r or path.startswith(r + "/") for r in cloud.MANAGED_ROOTS):
+        return "net"
+    best, fs = "", ""
+    for mp, typ in _mounts():
+        if (path == mp or path.startswith(mp.rstrip("/") + "/")) and len(mp) > len(best):
+            best, fs = mp, typ
+    return "net" if fs in NET_FSTYPES or fs.startswith("fuse.rclone") else "local"
+
+
+def _seed(cfg):
+    """以前の版から上げたとき:これまで選べたディスクと、使っている保存先を候補に入れておく。"""
+    lst = []
+    for mid in STORAGE_MODULES:
+        p = module_cfg(cfg, mid)["settings"].get("data_root")
+        if p and not any(x["path"] == p for x in lst):
+            lst.append({"name": os.path.basename(p.rstrip("/")) or p, "path": p})
+    for d in list_disks():
+        if d.get("mount") and not d.get("system") and not d.get("hidden") and d["mount"].startswith(("/srv/", "/mnt/", "/media/")):
+            p = os.path.join(d["mount"], "multi-frost-server")
+            if not any(x["path"] == p for x in lst):
+                lst.append({"name": d.get("label") or d.get("model") or d["path"], "path": p})
+    cfg["storage_places"] = lst
+    save_config(cfg)
+
+
+def places(cfg=None):
+    cfg = cfg or load_config()
+    if "storage_places" not in cfg:
+        _seed(cfg)
+    out = []
+    for pl in cfg.get("storage_places") or []:
+        out.append({**pl, "kind": place_kind(pl["path"]), "exists": os.path.isdir(pl["path"]), **_usage(pl["path"])})
+    return out
+
+
+def add_place(name, path):
+    path = valid_path(path)
+    if path == DEFAULT_DATA_ROOT:
+        raise RuntimeError("共通の保存先と同じ場所です")
+    if not os.path.isdir(path):
+        raise RuntimeError("そのフォルダはありません")
+    name = (name or "").strip()[:40] or os.path.basename(path) or path
+    cfg = load_config()
+    lst = cfg.setdefault("storage_places", [])
+    if any(os.path.normpath(x["path"]) == path for x in lst):
+        raise RuntimeError("そのフォルダはもう登録してあります")
+    lst.append({"name": name, "path": path})
+    save_config(cfg)
+    return places(cfg)
+
+
+def remove_place(path):
+    path = os.path.normpath(path or "")
+    cfg = load_config()
+    used = [mid for mid in STORAGE_MODULES if os.path.normpath(module_cfg(cfg, mid)["settings"].get("data_root") or "") == path]
+    if used:
+        raise RuntimeError("この候補を使っている機能があります。先にその機能の保存先を変えてください")
+    cfg["storage_places"] = [x for x in cfg.get("storage_places") or [] if os.path.normpath(x["path"]) != path]
+    save_config(cfg)
+    return places(cfg)
+
+
+def browse(path=""):
+    """フォルダ選びの画面用。/srv・/mnt・/media の中だけをたどれる。"""
+    import cloud
+    if not path:
+        items = [{"name": r, "path": r} for r in ROOTS if os.path.isdir(r)]
+        short = []
+        for d in list_disks():
+            if d.get("mount") and not d.get("system") and d["mount"].startswith(tuple(r + "/" for r in ROOTS)):
+                short.append({"name": f"💽 {d.get('label') or d.get('model') or d['path']}", "path": d["mount"], "kind": "local"})
+        for e in cloud.entries():
+            mp = cloud.mount_path(e)
+            if os.path.isdir(mp):
+                short.append({"name": f"☁ {e['name']}", "path": mp, "kind": "net"})
+        return {"path": "", "parent": None, "dirs": short + items, "can_create": False}
+    path = os.path.normpath(path)
+    if path not in ROOTS:
+        path = valid_path(path)
+    if not os.path.isdir(path):
+        raise RuntimeError("そのフォルダはありません")
+    dirs = []
+    try:
+        for n in sorted(os.listdir(path), key=str.lower):
+            p = os.path.join(path, n)
+            if not n.startswith(".") and os.path.isdir(p) and not os.path.islink(p):
+                dirs.append({"name": n, "path": p})
+    except PermissionError:
+        pass
+    parent = os.path.dirname(path)
+    return {"path": path, "parent": parent if parent not in ("/", "") and parent.startswith(ROOTS) else "",
+            "dirs": dirs[:500], "can_create": path not in ROOTS, "kind": place_kind(path), **_usage(path)}
+
+
+def mkdir(path, name):
+    path = os.path.normpath(path or "")
+    if path not in ROOTS:
+        path = valid_path(path)
+    name = (name or "").strip()
+    if not name or name in (".", "..") or "/" in name or "\\" in name or len(name) > 100 or name.startswith("."):
+        raise RuntimeError("フォルダ名に使えない文字があります")
+    if path in ROOTS:
+        raise RuntimeError("ここには作れません。ディスクやクラウドの中を開いてから作ってください")
+    new = os.path.join(path, name)
+    if os.path.exists(new):
+        raise RuntimeError("同じ名前のものがあります")
+    os.mkdir(new, 0o775)
+    return browse(path)
+
+
 def overview():
     cfg = load_config()
     common = data_root(cfg)
@@ -39,12 +173,12 @@ def overview():
         path = data_root(cfg, mid)
         rows.append({"id": mid, "sub": sub, "path": path, "folder": os.path.join(path, sub),
                      "custom": bool(m["settings"].get("data_root")), "enabled": m["enabled"], **_usage(path)})
-    cands = []
-    for d in list_disks():
-        if d.get("mount") and not d.get("system") and d["mount"].startswith(("/srv/", "/mnt/", "/media/")):
-            cands.append({"path": os.path.join(d["mount"], "multi-frost-server"),
-                          "label": d.get("label") or d.get("model") or d["path"], **_usage(d["mount"])})
-    return {"common": common, "common_usage": _usage(common), "rows": rows, "candidates": cands}
+    for r in rows:
+        r["kind"] = place_kind(r["path"]) if r["custom"] else "local"
+    cands = [{"path": p["path"], "label": p["name"], "kind": p["kind"], "total": p.get("total"), "free": p.get("free")}
+             for p in places(cfg)]
+    return {"common": common, "common_usage": _usage(common), "rows": rows, "candidates": cands,
+            "fragile": sorted(FRAGILE)}
 
 
 def change(job, mid, path, move):

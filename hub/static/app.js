@@ -997,32 +997,77 @@ $("#cl-save").onclick = async () => {
 async function loadStorageFeatures() {
   const d = await api("/api/storage");
   const free = u => u && u.free != null ? `${t("sf_free")} ${fmtBytes(u.free)}` : "";
+  const kindChip = k => k === "net" ? `<span class="chip warn">${t("pl_net")}</span>` : `<span class="chip">${t("pl_local")}</span>`;
+  const fragile = new Set(d.fragile || []);
   $("#sf-list").innerHTML = d.rows.map(r => {
     const opts = [`<option value="" ${r.custom ? "" : "selected"}>${t("sf_common")} (${esc(d.common)})</option>`]
-      .concat(d.candidates.map(c => `<option value="${esc(c.path)}" ${r.custom && r.path === c.path ? "selected" : ""}>${esc(c.label)} — ${esc(c.path)} (${free(c)})</option>`));
-    if (r.custom && !d.candidates.some(c => c.path === r.path)) opts.push(`<option value="${esc(r.path)}" selected>${esc(r.path)}</option>`);
+      .concat(d.candidates.map(c => `<option value="${esc(c.path)}" data-kind="${c.kind}" ${r.custom && r.path === c.path ? "selected" : ""}>${esc(c.label)} — ${esc(c.path)}${c.kind === "net" ? " ☁" : ""} (${free(c)})</option>`));
+    if (r.custom && !d.candidates.some(c => c.path === r.path)) opts.push(`<option value="${esc(r.path)}" data-kind="${r.kind}" selected>${esc(r.path)}</option>`);
+    const warn = r.custom && r.kind === "net" && fragile.has(r.id) ? `<p class="err" style="flex-basis:100%;margin:4px 0 0">⚠ ${t("pl_fragile")}</p>` : "";
     return `<div class="item" style="flex-wrap:wrap"><div class="t" style="min-width:180px"><b>${t("m_" + r.id)}</b>
         <span><code>${esc(r.folder)}</code> · ${free(r)}</span></div>
       <select data-sf="${r.id}" style="width:auto;flex:1;min-width:220px">${opts.join("")}</select>
       <label class="row" style="flex:none;margin:0"><input type="checkbox" data-sfmove="${r.id}" checked style="width:auto;flex:none;min-width:0"> ${t("sf_move")}</label>
-      <button data-sfgo="${r.id}">${t("sf_change")}</button></div>`;
+      <button data-sfgo="${r.id}">${t("sf_change")}</button>${warn}</div>`;
   }).join("");
   $("#sf-list").querySelectorAll("[data-sfgo]").forEach(b => b.onclick = async () => {
-    const id = b.dataset.sfgo, move = $(`[data-sfmove="${id}"]`).checked;
+    const id = b.dataset.sfgo, move = $(`[data-sfmove="${id}"]`).checked, sel = $(`[data-sf="${id}"]`);
+    const kind = sel.selectedOptions[0] && sel.selectedOptions[0].dataset.kind;
+    // クラウドやキット外の NAS は、切れると壊れやすい機能では注意を出す
+    if (kind === "net" && fragile.has(id) && !confirm(t("pl_fragile_q").replace("%s", t("m_" + id)))) return;
     if (!confirm(t(move ? "sf_confirm_move" : "sf_confirm_nomove"))) return;
-    try { const r = await post("/api/storage", {module: id, path: $(`[data-sf="${id}"]`).value, move}); showJob(r.job, loadStorageFeatures); }
+    try { const r = await post("/api/storage", {module: id, path: sel.value, move}); showJob(r.job, loadStorageFeatures); }
     catch (e) { toast(e.message); }
   });
+  // 保存先の候補
+  $("#pl-list").innerHTML = d.candidates.length ? d.candidates.map(c => `
+    <div class="item"><div class="t"><b>${esc(c.label)} ${kindChip(c.kind)}</b><span><code>${esc(c.path)}</code> · ${free(c)}</span></div>
+      <button data-plrm="${esc(c.path)}" class="danger">${t("del")}</button></div>`).join("")
+    : `<p class="muted">${t("pl_none")}</p>`;
+  $("#pl-list").querySelectorAll("[data-plrm]").forEach(b => b.onclick = async () => {
+    if (!confirm(t("pl_rm_q"))) return;
+    try { await post("/api/storage/places", {action: "remove", path: b.dataset.plrm}); loadStorageFeatures(); } catch (e) { toast(e.message); }
+  });
+}
+$("#pl-add").onclick = () => plBrowse("");
+
+// フォルダを選ぶ画面(/srv・/mnt・/media の中だけ。新しいフォルダも作れる)
+async function plBrowse(path) {
+  const box = $("#pl-browser");
+  let d;
+  try { d = await api("/api/storage/browse?path=" + encodeURIComponent(path)); } catch (e) { toast(e.message); return; }
+  box.classList.remove("hidden");
+  box.innerHTML = `<div class="item" style="flex-direction:column;align-items:stretch">
+    <div class="row"><b style="flex:1">${d.path ? `<code>${esc(d.path)}</code>` : t("pl_pick")}</b>
+      ${d.path ? `<button data-plup>${t("pl_up")}</button>` : ""}<button data-plclose>${t("close")}</button></div>
+    ${d.path && d.kind === "net" ? `<p class="muted">☁ ${t("pl_net_d")}</p>` : ""}
+    <div class="list pl-dirs">${d.dirs.map((x, i) => `<button class="pl-dir" data-pli="${i}">📁 ${esc(x.name)}</button>`).join("") || `<p class="muted">${t("pl_empty")}</p>`}</div>
+    ${d.can_create ? `<div class="row"><input data-plnew placeholder="${t("pl_new_ph")}"><button data-plmk>${t("pl_mkdir")}</button></div>` : ""}
+    ${d.path ? `<div class="row"><input data-plname placeholder="${t("pl_name_ph")}" value="${esc(d.path.split("/").pop())}"><button data-pluse class="primary">${t("pl_use")}</button></div>` : ""}
+  </div>`;
+  box.querySelectorAll("[data-pli]").forEach(b => b.onclick = () => plBrowse(d.dirs[+b.dataset.pli].path));
+  const q = s => box.querySelector(s);
+  if (q("[data-plup]")) q("[data-plup]").onclick = () => plBrowse(d.parent || "");
+  q("[data-plclose]").onclick = () => { box.classList.add("hidden"); box.innerHTML = ""; };
+  if (q("[data-plmk]")) q("[data-plmk]").onclick = async () => {
+    const name = q("[data-plnew]").value.trim(); if (!name) return;
+    try { await post("/api/storage/mkdir", {path: d.path, name}); plBrowse(d.path + "/" + name); } catch (e) { toast(e.message); }
+  };
+  if (q("[data-pluse]")) q("[data-pluse]").onclick = async () => {
+    try { await post("/api/storage/places", {path: d.path, name: q("[data-plname]").value}); box.classList.add("hidden"); box.innerHTML = "";
+      toast(t("saved")); loadStorageFeatures(); } catch (e) { toast(e.message); }
+  };
 }
 
 // ------------------------------------------------------------ 保存先
 async function loadStorage() {
-  const disks = await api("/api/disks");
+  const disks = (await api("/api/disks")).filter(d => !d.hidden);
   $("#disks").innerHTML = disks.map((d, i) =>
     `<div class="item"><div class="t"><b>${esc(d.label || d.path)} <span class="muted">${esc(d.model || "")}</span></b>
       <span>${esc(d.path)} · ${esc(d.fstype || "-")} · ${fmtBytes(d.size)} ${d.mount ? "· " + esc(d.mount) : ""}</span></div>
       ${d.system ? `<span class="chip">${t("system")}</span>` : d.mount
-        ? `<button data-use="${esc(d.mount)}">${t("use_here")}</button>` : `<button data-m="${i}">${t("mount")}</button>`}</div>`).join("");
+        ? `<button data-pladd="${esc(d.mount)}">${t("pl_add_here")}</button><button data-use="${esc(d.mount)}">${t("use_here")}</button>` : `<button data-m="${i}">${t("mount")}</button>`}</div>`).join("");
+  $("#disks").querySelectorAll("[data-pladd]").forEach(b => b.onclick = () => { plBrowse(b.dataset.pladd); $("#pl-browser").scrollIntoView({behavior: "smooth", block: "center"}); });
   $("#disks").querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
     if (!confirm(t("confirm_mount"))) return;
     try { const r = await post("/api/disks/mount", {path: disks[+b.dataset.m].path}); showJob(r.job, loadStorage); } catch (e) { toast(e.message); }
