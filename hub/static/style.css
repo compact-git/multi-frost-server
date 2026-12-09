@@ -246,3 +246,4 @@ label.chk span{flex:1;min-width:0}
 [data-tvcard].ok{color:var(--ok)} [data-tvcard].warn{color:var(--warn)}
 .aiturn .ai-m{margin-top:6px;font-size:13px;color:var(--ok)}
 [data-aimail].ok{color:var(--ok)}
+a.btnlink{display:inline-block;margin:8px 0;padding:8px 14px;border:1px solid var(--line);border-radius:10px;text-decoration:none}

@@ -349,6 +349,15 @@ function cardBody(m) {
       <tr><td>${t("tv_enc")}</td><td>${c.model === "Pi 5" ? t("enc_sw") : t("enc_hw")}</td></tr></table>
       <p class="muted">${t("tv_help")}</p>
       ${m.enabled ? `<button data-act="scan">${t("tv_scan")}</button>` : ""}
+      <details><summary>${t("tv_watch")}</summary>
+        <p class="muted">${t("tv_watch_d")}</p>
+        <label class="chk"><input type="checkbox" data-k="encode_mp4" ${S.encode_mp4 ? "checked" : ""}><span>${t("tv_enc_mp4")}</span></label>
+        <p class="muted">${t(c.model === "Pi 5" ? "tv_enc_mp4_d5" : "tv_enc_mp4_d4")}</p>
+        <label class="chk"><input type="checkbox" data-k="encode_delete_ts" ${S.encode_delete_ts ? "checked" : ""}><span>${t("tv_enc_del")}</span></label>
+        <p class="muted">${t("tv_enc_del_d")}</p>
+        <button data-act="save">${t("save")}</button></details>
+      <details><summary>${t("tv_vlc")}</summary><div class="muted">${t("tv_vlc_d")}</div>
+        <a class="btnlink" href="/api/tv/vlc-windows.zip" download>⬇ ${t("tv_vlc_win")}</a></details>
       <details data-adv><summary>${t("tv_adv")}</summary>
         <p class="muted">tuners.yml</p><textarea rows="8" data-f="tuners.yml"></textarea>
         <p class="muted">channels.yml</p><textarea rows="8" data-f="channels.yml"></textarea>

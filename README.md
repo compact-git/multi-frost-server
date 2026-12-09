@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.47
+# Multi Frost Server v0.9.48
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -134,8 +134,9 @@ Docker は、Pi(arm64)向けに Docker 公式のリポジトリから入れま�
 
 - Pi 5 にはハードウェアのエンコーダーがありません。代わりに CPU で変換します(libx264)。Raspberry Pi 公式の資料では、Pi 5 は 1080p30 の H.264 を CPU だけでリアルタイムに変換できます。PX-S1UD は1チューナーなので、同時に変換するのは1本です。
 - 視聴方法は次の2通りです。
-  - **ブラウザで見る**:720p(標準)、480p(モバイル回線向け)、1080p の中から選びます。インターレースを解除して H.264 に変換します。
-  - **アプリで見る**:「無変換」を選ぶと、VLC などで放送の TS をそのまま再生します。最高画質で、Pi の負荷はほぼゼロです。
+  - **ブラウザで見る**:HLS だけにしています(iPhone・iPad の Safari でもそのまま見られます)。720p(初期値)、480p(モバイル回線向け)、1080p(Pi 5)から選びます。インターレースを解除して H.264 に変換します。EPGStation が見本として足す M2TS-LL・WebM・MP4 は、設定で止めています。
+  - **アプリで見る**:EPGStation の設定で「外部アプリで開く」を ON にすると、無変換(最高画質)で VLC が開きます。Pi の負荷はほぼゼロです。iPhone・iPad・Android は VLC を入れておくだけ(Android で入っていなければ Play ストアへ)、Windows は地デジのカードの「Windows 用の準備ファイル」を PC ごとに 1 回実行します(vlc:// のリンクを VLC へ渡す登録。今のユーザーだけ・管理者の権限は不要)。
+- 録画は TS(無変換)で保存し、再生するときに HLS に変換して流します。カードの「録画が終わったら MP4(H.264・720p)も作る」を ON にすると、録画のあと自動で MP4 も作ります(Pi 4 はハードウェア、Pi 5 は CPU で変換。「MP4 ができたら TS を消す」も選べます)。
 - Pi 4 では、ハードウェアエンコーダー(h264_v4l2m2m)を自動で使います。
 - 初回の流れ:ON にする → ファームウェアを入れる(「メーカーから取得」または「ファイルを選んで取り込む」)→ チャンネルスキャン。
 - B-CAS は、Mirakurun コンテナの中で pcscd を動かして読みます。そのため、Pi 本体の pcscd は止めてあります。
@@ -366,7 +367,7 @@ VPN Frost Server 側で決めてほしいこと:
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.47 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.48 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -378,6 +379,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] PX-S1UD の認識(smsusb ドライバ + `isdbt_rio.inp`)
 - [ ] Mirakurun 4.0.0-beta.18 + dvbv5-zap + dvbconf のチャンネル名と、チャンネルスキャンの結果
 - [ ] コンテナ内 pcscd + arib-b25-stream-test による B-CAS での解除
+- [ ] 地デジ:録画後の MP4 の自動変換(EPGStation の API)、Windows の VLC 準備ファイル、ブラウザでの HLS の初期値
 - [ ] EPGStation の版(`versions.lock` に v2.10.0-debian と書いた行は要確認)と、Pi 5 での 720p / 1080p 変換時の CPU 負荷・遅延
 - [ ] openmediavault 8 の導入(`-n -r`)と、8080 番への移動(`omv-rpc WebGui setSettings`)
 - [ ] Nextcloud と Cloudflare Tunnel を組み合わせたときの https 判定

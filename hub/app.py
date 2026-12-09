@@ -43,6 +43,7 @@ SETTING_KEYS = {
     "cloud": {"admin_user", "admin_password", "public_host", "show_clouds"},
     "tunnel": {"token", "hosts_json"},
     "radio": {"buffer_sec"},
+    "tv": {"encode_mp4", "encode_delete_ts"},
     "ddns": {"mydns_id", "mydns_password", "mydns_ipv6", "custom_urls", "interval_min"},
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
     "game": {"audio_device"},
@@ -323,6 +324,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(minecraft.modrinth_search(q.get("q", "")))
         if p == "/api/game/bt":
             return self.send_json(game.bt_status())
+        if p == "/api/tv/vlc-windows.zip":   # Windows で「外部アプリで再生」を VLC で開く準備
+            blob = modules.vlc_windows_zip()
+            name = f"vlc-link-setup-v{core.VERSIONS.get('KIT_VERSION', '0')}.zip"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(len(blob)))
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.end_headers()
+            self.wfile.write(blob)
+            return
         if p == "/api/assistant":
             return self.send_json(assistant.status(cfg, full=not q.get("lite")))
         if p == "/api/assistant/ws":    # ブラウザで聞き取りを続ける
@@ -514,6 +525,8 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.body_json()
                 cfg = load_config()
                 s = module_cfg(cfg, mid)["settings"]
+                if mid == "tv" and data.get("encode_mp4") and not s.get("encode_mp4"):
+                    s["encode_since"] = time.time()    # ON にした後の録画から MP4 を作る
                 for k, v in data.items():
                     if k in SETTING_KEYS.get(mid, set()) and v != "********":
                         if k == "hosts_json":     # Cloudflare Tunnel の公開ホスト名の一覧
@@ -810,6 +823,7 @@ def main():
         pass
     nccloud.start()
     minecraft.start()
+    modules.tv_start()
     assistant.start()
     modules.PORT80["release"] = release_main
     modules.PORT80["reclaim"] = lambda: serve(MAIN_PORT)

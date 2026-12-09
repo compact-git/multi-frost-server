@@ -8,6 +8,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import threading
 import urllib.request
 import zipfile
 
@@ -296,16 +297,20 @@ def render_epgstation_config(cfg):
         "ffprobe: /usr/bin/ffprobe",
         "encodeProcessNum: 1",
         "concurrentEncodeNum: 1",
-        "encode: []",
+        "encode:",                      # 録画のあと MP4 も作る(カードの設定で自動、または EPGStation の画面で選ぶ)
+        f"    - name: {ENC_MODE}",
+        "      cmd: '%NODE% /app/data/mfs-enc.cjs'",
+        "      suffix: .mp4",
+        f"      rate: {4.0 if is_pi5() else 2.0}",
         "urlscheme:",
         "    m2ts:",
         "        ios: vlc-x-callback://x-callback-url/stream?url=PROTOCOL://ADDRESS",
-        "        android: intent://ADDRESS#Intent;package=org.videolan.vlc;type=video;scheme=PROTOCOL;end",
+        "        android: intent://ADDRESS#Intent;package=org.videolan.vlc;type=video;scheme=PROTOCOL;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dorg.videolan.vlc;end",
         "        mac: vlc://PROTOCOL://ADDRESS",
         "        win: vlc://PROTOCOL://ADDRESS",
         "    video:",
         "        ios: vlc-x-callback://x-callback-url/stream?url=PROTOCOL://ADDRESS",
-        "        android: intent://ADDRESS#Intent;package=org.videolan.vlc;type=video;scheme=PROTOCOL;end",
+        "        android: intent://ADDRESS#Intent;package=org.videolan.vlc;type=video;scheme=PROTOCOL;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dorg.videolan.vlc;end",
         "        mac: vlc://PROTOCOL://ADDRESS",
         "        win: vlc://PROTOCOL://ADDRESS",
         "    download:",
@@ -317,17 +322,203 @@ def render_epgstation_config(cfg):
         "                - name: 無変換(アプリ向け・最高画質)",
         "                - name: 720p",
         "                  cmd: " + q(m2ts.format(a=a, v=v720)),
+        # ブラウザでの視聴は HLS だけ(iPhone の Safari でも見られる)。書いておかないと EPGStation が
+        # 見本の M2TS-LL・WebM・MP4 を足し、ブラウザでの初期値が M2TS-LL になる。M2TS は外部アプリ(VLC)用
+        "            m2tsll: []",
+        "            webm: []",
+        "            mp4: []",
         "            hls:",
     ]
     for name, v in live_hls:
         lines += [f"                - name: {name}", "                  cmd: " + q(hls.format(a=a, v=v))]
-    lines += ["    recorded:", "        ts:", "            hls:"]
+    lines += ["    recorded:", "        ts:", "            webm: []", "            mp4: []", "            hls:"]
     for name, v in [("720p", v720), ("480p", v480)]:
         lines += [f"                - name: {name}", "                  cmd: " + q(rec_hls.format(a=a, v=v))]
     path = os.path.join(TV_STATE, "epgstation", "config.yml")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.makedirs(os.path.join(TV_STATE, "epgstation", "data"), exist_ok=True)
+    with open(os.path.join(TV_STATE, "epgstation", "data", "mfs-enc.cjs"), "w", encoding="utf-8") as f:
+        f.write(ENC_JS.replace("__VIDEO__", json.dumps(MP4_V_PI5 if is_pi5() else MP4_V_PI4)))
+    text = "\n".join(lines) + "\n"
+    try:
+        with open(path, encoding="utf-8") as f:
+            changed = f.read() != text
+    except OSError:
+        changed = True
     with open(path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write(text)
+    return changed
+
+
+# 録画のあとに作る MP4(H.264・720p)。Pi 5 は CPU(libx264)、Pi 4 はハードウェア(h264_v4l2m2m)
+ENC_MODE = "MP4(H.264・720p)"
+MP4_V_PI5 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"]
+MP4_V_PI4 = ["-c:v", "h264_v4l2m2m", "-pix_fmt", "yuv420p", "-b:v", "3000k"]
+ENC_JS = r"""// Multi Frost Server が作る、EPGStation の MP4 変換(録画のあと)。書き換えてもキットが上書きします
+const { spawn } = require('child_process');
+const ffmpeg = process.env.FFMPEG || '/usr/bin/ffmpeg';
+const height = parseInt(process.env.VIDEORESOLUTION, 10) || 1080;
+const dual = parseInt(process.env.AUDIOCOMPONENTTYPE, 10) === 2;
+const args = ['-y', '-analyzeduration', '10M', '-probesize', '32M'];
+if (dual) args.push('-dual_mono_mode', 'main');
+args.push('-i', process.env.INPUT, '-movflags', 'faststart', '-sn', '-ignore_unknown', '-max_muxing_queue_size', '1024',
+  '-vf', height > 720 ? 'yadif,scale=-2:720' : 'yadif', '-aspect', '16:9', ...__VIDEO__,
+  '-c:a', 'aac', '-ar', '48000', '-b:a', '160k', '-ac', '2', '-f', 'mp4', process.env.OUTPUT);
+const child = spawn(ffmpeg, args);
+child.stderr.on('data', d => process.stderr.write(d));
+child.on('error', e => { console.error(e); process.exitCode = 1; });
+child.on('close', code => { process.exitCode = code; });
+process.on('SIGINT', () => child.kill('SIGINT'));
+"""
+
+
+# ---------------------------------------------------------------- Windows で VLC を開く準備(vlc:// を VLC へ渡す)
+VLC_OPEN_PS1 = r"""# Multi Frost Server: ブラウザの vlc://(アドレス)を受け取り、VLC で開く
+param([string]$u)
+$u = $u -replace '^vlc:/*', ''
+if ($u -match '^https?%3A') { $u = [uri]::UnescapeDataString($u) }
+if ($u -match '^(https?):?/+(.*)$') { $u = $Matches[1] + '://' + $Matches[2] }
+$cands = @()
+foreach ($k in 'HKLM:\SOFTWARE\VideoLAN\VLC', 'HKLM:\SOFTWARE\WOW6432Node\VideoLAN\VLC') {
+  $p = (Get-ItemProperty $k -ErrorAction SilentlyContinue).'(default)'
+  if ($p) { $cands += $p }
+}
+$cands += "$env:ProgramFiles\VideoLAN\VLC\vlc.exe", "${env:ProgramFiles(x86)}\VideoLAN\VLC\vlc.exe", "$env:LOCALAPPDATA\Programs\VideoLAN\VLC\vlc.exe"
+$vlc = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+if (-not $vlc) {
+  Add-Type -AssemblyName PresentationFramework
+  [System.Windows.MessageBox]::Show("VLC が見つかりません。VLC を入れてから、もう一度お試しください。", "Multi Frost Server") | Out-Null
+  Start-Process 'https://www.videolan.org/vlc/'
+  exit 1
+}
+Start-Process -FilePath $vlc -ArgumentList ('"' + $u + '"')
+"""
+
+VLC_SETUP_CMD = r"""@echo off
+setlocal
+echo Multi Frost Server: ブラウザの「外部アプリで再生」を VLC で開けるようにします。
+echo (このパソコンの、今のユーザーだけに登録します。管理者の権限はいりません)
+echo.
+set "DIR=%LOCALAPPDATA%\MultiFrostServer"
+if not exist "%DIR%" mkdir "%DIR%"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "[IO.File]::WriteAllBytes('%DIR%\vlc-open.ps1',[Convert]::FromBase64String('__B64__'))"
+if errorlevel 1 goto fail
+reg add "HKCU\Software\Classes\vlc" /ve /d "URL:VLC (Multi Frost Server)" /f >nul || goto fail
+reg add "HKCU\Software\Classes\vlc" /v "URL Protocol" /d "" /f >nul || goto fail
+reg add "HKCU\Software\Classes\vlc\shell\open\command" /ve /d "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%DIR%\vlc-open.ps1\" \"%%1\"" /f >nul || goto fail
+set "FOUND="
+if exist "%ProgramFiles%\VideoLAN\VLC\vlc.exe" set FOUND=1
+if exist "%ProgramFiles(x86)%\VideoLAN\VLC\vlc.exe" set FOUND=1
+echo 登録しました。EPGStation の「外部アプリで再生」で VLC が開きます。
+echo 初回はブラウザが「アプリを開きますか」と聞くので、「開く」を選んでください(「常に許可」にすると次から聞かれません)。
+if not defined FOUND echo ※ VLC が見つかりませんでした。https://www.videolan.org/vlc/ から VLC を入れてください。
+echo.
+pause
+exit /b 0
+:fail
+echo 登録できませんでした。
+pause
+exit /b 1
+"""
+
+VLC_UNINSTALL_CMD = r"""@echo off
+reg delete "HKCU\Software\Classes\vlc" /f >nul 2>&1
+rmdir /s /q "%LOCALAPPDATA%\MultiFrostServer" >nul 2>&1
+echo 登録を取り消しました。
+pause
+"""
+
+VLC_README = r"""Multi Frost Server: Windows で「外部アプリで再生」を VLC で開く準備
+
+1. VLC を入れておきます(https://www.videolan.org/vlc/)。
+2. この zip を展開して、「setup.cmd」をダブルクリックします。
+   「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」を押します。
+3. EPGStation の設定で「外部アプリで開く」を ON にして、番組を再生します。
+   初回はブラウザが「アプリを開きますか」と聞くので「開く」を選びます。
+
+取り消すときは「uninstall.cmd」をダブルクリックします。
+登録は、このパソコンの今のユーザーだけです(vlc:// のリンクを VLC へ渡す小さなスクリプトを
+%LOCALAPPDATA%\MultiFrostServer に置きます)。
+
+© compact
+"""
+
+
+def vlc_windows_zip():
+    ps1 = b"\xef\xbb\xbf" + VLC_OPEN_PS1.replace("\n", "\r\n").encode("utf-8")   # Windows PowerShell 向けに BOM 付き
+    setup = VLC_SETUP_CMD.replace("__B64__", base64.b64encode(ps1).decode())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("setup.cmd", setup.replace("\n", "\r\n").encode("cp932"))
+        z.writestr("uninstall.cmd", VLC_UNINSTALL_CMD.replace("\n", "\r\n").encode("cp932"))
+        z.writestr("README.txt", VLC_README.replace("\n", "\r\n").encode("utf-8-sig"))
+    return buf.getvalue()
+
+
+EPG_API = "http://127.0.0.1:8888/api"
+
+
+def _epg(path, body=None):
+    req = urllib.request.Request(EPG_API + path, data=None if body is None else json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"} if body is not None else {},
+                                 method="GET" if body is None else "POST")
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read().decode("utf-8") or "null")
+
+
+def tv_auto_encode():
+    """「録画が終わったら MP4 も作る」:新しく終わった録画を、EPGStation の変換の順番待ちに入れる。"""
+    cfg = load_config()
+    m = module_cfg(cfg, "tv")
+    st = m["settings"]
+    if not m["enabled"] or not st.get("encode_mp4"):
+        return
+    since = float(st.get("encode_since") or 0)      # ON にした時より後に始まった録画だけ
+    done_path = os.path.join(TV_STATE, "auto-encoded.json")
+    try:
+        with open(done_path, encoding="utf-8") as f:
+            done = set(json.load(f))
+    except (OSError, ValueError):
+        done = set()
+    recs = (_epg("/recorded?isHalfWidth=true&limit=30&offset=0") or {}).get("records", [])
+    added = False
+    for r in recs:
+        if r["id"] in done or r.get("isRecording") or r.get("isEncoding") or r.get("startAt", 0) / 1000 < since:
+            continue
+        files = r.get("videoFiles") or []
+        ts = next((v for v in files if v.get("type") == "ts"), None)
+        done.add(r["id"])
+        added = True
+        if not ts or any(v.get("type") == "encoded" for v in files):
+            continue
+        try:
+            _epg("/encode", {"recordedId": r["id"], "sourceVideoFileId": ts["id"], "isSaveSameDirectory": True,
+                             "mode": ENC_MODE, "removeOriginal": bool(st.get("encode_delete_ts"))})
+        except Exception as e:  # noqa: BLE001
+            done.discard(r["id"])    # 次の回にもう一度
+            print(f"MP4 の変換を追加できませんでした({r.get('name')}): {e}", flush=True)
+    if added:
+        with open(done_path, "w", encoding="utf-8") as f:
+            json.dump(sorted(done)[-500:], f)
+
+
+def tv_start():
+    """管理画面の起動時:EPGStation の設定を今のキットの内容で書き直し(変わっていれば EPGStation を再起動)、
+    録画のあとの MP4 変換を見張る。"""
+    def loop():
+        time.sleep(20)
+        try:
+            cfg = load_config()
+            if module_cfg(cfg, "tv")["enabled"] and render_epgstation_config(cfg):
+                subprocess.run(["docker", "restart", "mfs-epgstation"], capture_output=True, timeout=120)
+        except Exception:  # noqa: BLE001
+            pass
+        while True:
+            try:
+                tv_auto_encode()
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(120)
+    threading.Thread(target=loop, daemon=True).start()
 
 
 TUNERS_YML = """- name: PX-S1UD

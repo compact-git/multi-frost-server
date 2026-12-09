@@ -121,6 +121,20 @@ ja: {
   ai_tr_now_btn:"今すぐ始める", ai_tr_night_btn:"夜 1 時から始める", ai_tr_cancel_q:"学習を中断しますか?(途中までの作業は消えます。もう一度始めると最初からです)",
   ai_bt:"Bluetooth ヘッドセット", ai_bt_d:"ヘッドセットの電源ボタンを長押しするなどして、ペアリングの状態(ランプが速く点滅)にしてから「ヘッドセットを探す」を押します。ペアリングしたら、「Pi のマイク・スピーカー」の一覧で選びます。通話用の方式(HFP)を使うので、音質は電話くらいです。一度ペアリングすれば、次からはヘッドセットの電源を入れるだけでつながります。",
   act_title:"実行中の作業",
+  tv_watch:"視聴・録画の設定",
+  tv_watch_d:"ブラウザでの視聴は HLS(720p から)だけにしています。iPhone・iPad の Safari でもそのまま見られます。録画は TS(無変換)で保存し、再生するときに HLS に変換して流します。",
+  tv_enc_mp4:"録画が終わったら MP4(H.264・720p)も作る",
+  tv_enc_mp4_d5:"Pi 5 は CPU で変換します(ハードウェアの変換機能がないため)。番組の長さと同じくらい〜それ以上かかり、その間 Pi が重くなります。ON にした後に始まった録画から作ります。EPGStation の録画の画面から、1 本ずつ変換することもできます。",
+  tv_enc_mp4_d4:"Pi 4 はハードウェアで変換するので、CPU より軽く変換できます。ON にした後に始まった録画から作ります。EPGStation の録画の画面から、1 本ずつ変換することもできます。",
+  tv_enc_del:"MP4 ができたら TS(無変換)を消す",
+  tv_enc_del_d:"保存先の容量を節約できますが、元の画質の TS は残りません。初期値は OFF(両方残す)です。",
+  tv_vlc:"外部アプリ(VLC)で見る",
+  tv_vlc_d:`<p>EPGStation の設定で「外部アプリで開く」を ON にすると、無変換(最高画質)の放送や録画を VLC で開きます。端末ごとの設定はいりません。</p>
+<ul><li><b>iPhone・iPad・Android</b>:VLC を入れておくだけで開きます(Android で VLC が入っていないときは Play ストアを開きます)。</li>
+<li><b>Windows</b>:下のファイルをダウンロードして展開し、「setup.cmd」を 1 回実行します(パソコンごとに 1 回)。</li>
+<li><b>Mac</b>:VLC を入れておけば開きます(VLC の版によっては開かないことがあります)。</li>
+<li>Linux・ChromeOS は、EPGStation が外部アプリでの再生に対応していません。</li></ul>`,
+  tv_vlc_win:"Windows 用の準備ファイル(zip)",
   ai_mail:"メールで送る", ai_mail_on:"設定済み", ai_mail_sent:"詳しい説明をメールで送りました", ai_mail_subject:"件名",
   ai_mail_d:"送信用のメール(SMTP)を設定すると、AI が詳しい説明やリンクを出すとき、画面ではなく必ずメールで送ります。「メールで送って」と頼んだときも送ります。送れなかったときだけ、画面(このカード)に出します。",
   ai_mail_preset:"メールの種類", ai_mail_other:"そのほか(レンタルサーバー・プロバイダーなど)",
@@ -425,6 +439,20 @@ en: {
   ai_tr_now_btn:"Start now", ai_tr_night_btn:"Start at 1:00 AM", ai_tr_cancel_q:"Cancel training? (Progress is discarded; starting again begins from the start.)",
   ai_bt:"Bluetooth headset", ai_bt_d:"Put the headset in pairing mode (usually hold the power button until the light blinks fast), then press Find headsets. After pairing, choose it under Pi microphone & speaker. It uses the call profile (HFP), so quality is phone-like. Once paired, just turn the headset on to reconnect.",
   act_title:"Running tasks",
+  tv_watch:"Viewing & recording",
+  tv_watch_d:"Browser viewing uses HLS only (720p first), which also plays in Safari on iPhone and iPad. Recordings are saved as TS and converted to HLS when played.",
+  tv_enc_mp4:"Also make an MP4 (H.264, 720p) after each recording",
+  tv_enc_mp4_d5:"The Pi 5 converts with the CPU (no hardware encoder): about the length of the program or longer, and the Pi is busy meanwhile. Applies to recordings that start after turning this ON. You can also convert one by one in EPGStation.",
+  tv_enc_mp4_d4:"The Pi 4 converts with hardware, which is lighter than the CPU. Applies to recordings that start after turning this ON. You can also convert one by one in EPGStation.",
+  tv_enc_del:"Delete the TS after the MP4 is made",
+  tv_enc_del_d:"Saves space, but the original-quality TS is gone. OFF (keep both) by default.",
+  tv_vlc:"Watch in an external app (VLC)",
+  tv_vlc_d:`<p>Turn on "Open in external app" in EPGStation settings to open unconverted broadcasts and recordings in VLC. No per-device setup in the kit.</p>
+<ul><li><b>iPhone, iPad, Android</b>: just install VLC (Android opens the Play Store if VLC is missing).</li>
+<li><b>Windows</b>: download the file below, extract it and run setup.cmd once per PC.</li>
+<li><b>Mac</b>: install VLC (some versions may not open).</li>
+<li>Linux and ChromeOS are not supported by EPGStation for external apps.</li></ul>`,
+  tv_vlc_win:"Windows setup file (zip)",
   ai_mail:"Send by email", ai_mail_on:"set", ai_mail_sent:"Sent the details by email", ai_mail_subject:"subject",
   ai_mail_d:"With an outgoing mail account (SMTP), details and links are always sent by email instead of shown on screen, and also when you ask to email them. Only if sending fails are they shown on this card.",
   ai_mail_preset:"Mail service", ai_mail_other:"Other (hosting, ISP…)",
