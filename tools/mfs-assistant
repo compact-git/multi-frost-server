@@ -147,7 +147,8 @@ def answer(pcm, s):
     speech, screen = ac.chat(HIST, text, s)
     HIST.extend([{"role": "user", "content": text}, {"role": "assistant", "content": speech + (("\n" + screen) if screen else "")}])
     del HIST[:-24]
-    TURNS.append({"t": time.time(), "heard": text, "reply": speech, "screen": screen})
+    speech, screen, mail = ac.deliver(text, speech, screen, s)   # メールを設定していれば、詳しい説明はメールで
+    TURNS.append({"t": time.time(), "heard": text, "reply": speech, "screen": screen, "mail": mail})
     set_state("speaking")
     with tempfile.TemporaryDirectory(prefix="mfs-say-") as d:
         files = ac.tts_files(speech, d, s)

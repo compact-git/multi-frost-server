@@ -292,7 +292,11 @@ function bindClamp(card) {
       if (d.open && body.querySelector(".bin").scrollHeight > body.clientHeight + 4) setExpanded(id);
     }, 0);
   });
-  card.addEventListener("focusin", e => { if (card.classList.contains("clampable") && EXPANDED !== id && e.target.closest(".body")) setExpanded(id); });
+  // (キーボードで移ったときだけ。マウスで押した瞬間に広げると、押した場所がずれて開けなくなる)
+  card.addEventListener("focusin", e => {
+    let kb = true; try { kb = e.target.matches(":focus-visible"); } catch (x) { /* 古いブラウザ */ }
+    if (kb && card.classList.contains("clampable") && EXPANDED !== id && e.target.closest(".body")) setExpanded(id);
+  });
   clampObs.observe(card.querySelector(".bin"));
   clampObs.observe(card.querySelector(".body"));   // 窓の幅が変わったときなど
   updateClamp(card);

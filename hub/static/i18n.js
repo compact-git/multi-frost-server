@@ -121,6 +121,27 @@ ja: {
   ai_tr_now_btn:"今すぐ始める", ai_tr_night_btn:"夜 1 時から始める", ai_tr_cancel_q:"学習を中断しますか?(途中までの作業は消えます。もう一度始めると最初からです)",
   ai_bt:"Bluetooth ヘッドセット", ai_bt_d:"ヘッドセットの電源ボタンを長押しするなどして、ペアリングの状態(ランプが速く点滅)にしてから「ヘッドセットを探す」を押します。ペアリングしたら、「Pi のマイク・スピーカー」の一覧で選びます。通話用の方式(HFP)を使うので、音質は電話くらいです。一度ペアリングすれば、次からはヘッドセットの電源を入れるだけでつながります。",
   act_title:"実行中の作業",
+  ai_mail:"メールで送る", ai_mail_on:"設定済み", ai_mail_sent:"詳しい説明をメールで送りました", ai_mail_subject:"件名",
+  ai_mail_d:"送信用のメール(SMTP)を設定すると、AI が詳しい説明やリンクを出すとき、画面ではなく必ずメールで送ります。「メールで送って」と頼んだときも送ります。送れなかったときだけ、画面(このカード)に出します。",
+  ai_mail_preset:"メールの種類", ai_mail_other:"そのほか(レンタルサーバー・プロバイダーなど)",
+  ai_mail_gmail_how:"📖 Gmail で送るときの準備(アプリ パスワード)",
+  ai_mail_gmail_steps:`<ol><li>Google アカウントで <b>2 段階認証</b> を ON にします(<a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">2 段階認証の設定 ↗</a>)。</li>
+<li><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">アプリ パスワード ↗</a> を開き、名前(例:multi-frost)を入れて作ります。</li>
+<li>表示された 16 文字をコピーして、下の「パスワード」に貼ります(空白はあってもなくてもかまいません)。<b>表示は 1 回だけです。</b></li></ol>
+<p class="muted">ふだんのログイン用のパスワードでは送れません。会社や学校のアカウントでは、アプリ パスワードを作れないことがあります。画面の名前は変わることがあります。</p>`,
+  ai_mail_yahoo_how:"📖 Yahoo!メールで送るときの準備",
+  ai_mail_yahoo_steps:`<ol><li>パソコンで Yahoo!メールを開き、「設定・利用規約」→「メールの設定」→「IMAP/POP/SMTP アクセス」を開きます。</li>
+<li>「Yahoo! JAPAN 公式サービス以外からのアクセスも有効にする」を選んで保存します。</li>
+<li>下の「アドレス」に Yahoo!メールのアドレス、「パスワード」に Yahoo! JAPAN ID のパスワードを入れます(ID の設定によっては使えないことがあります)。</li></ol>
+<p class="muted">画面の名前は変わることがあります。</p>`,
+  ai_mail_host:"送信サーバー(SMTP)", ai_mail_port:"ポート",
+  ai_mail_host_d:"Gmail・Yahoo!メールは空欄のままでかまいません(決まりの値を使います)。そのほかのメールは、提供元の案内にある送信サーバーとポート(ふつうは 587。465 なら SSL)を入れます。",
+  ai_mail_user:"アドレス(送り主・ログインの名前)", ai_mail_pass:"パスワード(Gmail はアプリ パスワード)",
+  ai_mail_to:"送り先", ai_mail_to_ph:"空欄なら送り主と同じアドレス",
+  ai_mail_to_d:"キャリアメール(@softbank.ne.jp など)あてにするときは、そのメールの受信設定で、送り主のアドレスを受け取れるようにしておいてください。",
+  ai_mail_sender:"送り主の名前(呼びかけ言葉から「ねぇ、」「OK、」などを除いたもの)",
+  ai_mail_test:"テスト送信", ai_mail_test_ok:"%s あてに送りました。届いたか確かめてください",
+  ai_mail_behavior:"メールの件名は「(名前)より:(質問)」、本文は質問・答え・詳しい説明(リンク)です。",
   card_more:"すべて表示", card_less:"たたむ",
   ai_talk_send:"話した内容を送る", ai_talk_playing:"読み上げ中(押すと止める)",
   ai_talk_need_on:"AI アシスタントを ON にすると、ブラウザで話せます。",
@@ -404,6 +425,26 @@ en: {
   ai_tr_now_btn:"Start now", ai_tr_night_btn:"Start at 1:00 AM", ai_tr_cancel_q:"Cancel training? (Progress is discarded; starting again begins from the start.)",
   ai_bt:"Bluetooth headset", ai_bt_d:"Put the headset in pairing mode (usually hold the power button until the light blinks fast), then press Find headsets. After pairing, choose it under Pi microphone & speaker. It uses the call profile (HFP), so quality is phone-like. Once paired, just turn the headset on to reconnect.",
   act_title:"Running tasks",
+  ai_mail:"Send by email", ai_mail_on:"set", ai_mail_sent:"Sent the details by email", ai_mail_subject:"subject",
+  ai_mail_d:"With an outgoing mail account (SMTP), details and links are always sent by email instead of shown on screen, and also when you ask to email them. Only if sending fails are they shown on this card.",
+  ai_mail_preset:"Mail service", ai_mail_other:"Other (hosting, ISP…)",
+  ai_mail_gmail_how:"📖 Preparing Gmail (app password)",
+  ai_mail_gmail_steps:`<ol><li>Turn on <b>2-Step Verification</b> for your Google account (<a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">settings ↗</a>).</li>
+<li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">App passwords ↗</a>, enter a name (e.g. multi-frost) and create one.</li>
+<li>Copy the 16 characters into Password below. <b>It is shown only once.</b></li></ol>
+<p class="muted">Your normal password will not work. Work or school accounts may not allow app passwords.</p>`,
+  ai_mail_yahoo_how:"📖 Preparing Yahoo! JAPAN Mail",
+  ai_mail_yahoo_steps:`<ol><li>In Yahoo! Mail on a PC open Settings → Mail settings → IMAP/POP/SMTP access.</li>
+<li>Enable access from services other than Yahoo! JAPAN and save.</li>
+<li>Enter your Yahoo! Mail address and Yahoo! JAPAN ID password below.</li></ol>`,
+  ai_mail_host:"Outgoing server (SMTP)", ai_mail_port:"Port",
+  ai_mail_host_d:"Leave blank for Gmail and Yahoo! Mail. For others enter the server and port from your provider (usually 587; 465 means SSL).",
+  ai_mail_user:"Address (sender and login)", ai_mail_pass:"Password (app password for Gmail)",
+  ai_mail_to:"Send to", ai_mail_to_ph:"Blank = same as the sender",
+  ai_mail_to_d:"For carrier mail addresses, allow the sender's address in that mailbox's filter settings.",
+  ai_mail_sender:"Sender name (wake word without \"Hey\", \"OK\" etc.)",
+  ai_mail_test:"Send test", ai_mail_test_ok:"Sent to %s. Check that it arrived",
+  ai_mail_behavior:"Subject: \"From (name): (question)\"; body: question, answer and details (links).",
   card_more:"Show all", card_less:"Collapse",
   ai_talk_send:"Send what I said", ai_talk_playing:"Speaking (press to stop)",
   ai_talk_need_on:"Turn the AI assistant ON to talk in the browser.",

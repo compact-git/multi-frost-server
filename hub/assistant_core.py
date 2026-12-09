@@ -3,10 +3,16 @@
 - 音声認識: Groq(whisper-large-v3-turbo)
 - 対話 AI: Groq(openai/gpt-oss-120b + 組み込みの検索 browser_search)/ Google Gemini(Google 検索つき、使えなければ検索なし)
 - 音声合成: Edge-TTS(edge-tts コマンド)。日本語と英語を文ごとに読み分ける
+- メール: 送信用のメール(SMTP)を設定すると、詳しい説明やリンクは画面ではなくメールで送る
 会話は一時的に覚えるだけで、保存は利用者が「文字で保存」を押したときだけ。
 """
 import datetime as dt
 import json
+import smtplib
+import socket
+import ssl
+from email.message import EmailMessage
+from email.utils import formataddr, formatdate, make_msgid
 import os
 import re
 import subprocess
@@ -34,7 +40,8 @@ DEFAULTS = {
     "wakeword": "builtin:hey_jarvis",
     "threshold": 0.6,
     "lang": "ja",                       # ふだん話す言語(ja / en)
-    "web_reply": "browser",             # ブラウザで話したときの答えの再生先: browser / pi / both
+    "web_reply": "browser",
+    "mail_preset": "gmail", "smtp_host": "", "smtp_port": "", "mail_user": "", "mail_pass": "", "mail_to": "",             # ブラウザで話したときの答えの再生先: browser / pi / both
     "duck_radio": True,
 }
 
@@ -56,7 +63,11 @@ OLD_MODELS = {"groq/compound", "groq/compound-mini"}   # 2026年9月に終了し
 
 
 def system_prompt(s):
-    return SYSTEM_PROMPT.replace("{lang}", LANG_RULE.get(s.get("lang"), LANG_RULE["ja"]))
+    p = SYSTEM_PROMPT.replace("{lang}", LANG_RULE.get(s.get("lang"), LANG_RULE["ja"]))
+    if mail_ok(s):   # メールを設定しているときは、詳しい説明は画面ではなくメールで送る
+        p = p.replace("ユーザーが画面に表示するよう求めたとき", "ユーザーが画面に表示するよう求めたときやメールで送るよう求めたとき")
+        p = p.replace("詳しくは画面に出しました。", "詳しくはメールで送りました。").replace("画面用の詳しい説明", "メールで送る詳しい説明")
+    return p
 
 
 def settings(cfg=None):
@@ -198,6 +209,102 @@ def chat(history, text, s=None):
     out = _gemini_chat(messages, s) if llm == "gemini" else _groq_chat(messages, s)
     count("llm")
     return split_screen(out)
+
+
+# ---------------------------------------------------------------- メールで送る(SMTP)
+MAIL_PRESETS = {"gmail": ("smtp.gmail.com", 587), "yahoo": ("smtp.mail.yahoo.co.jp", 465)}
+MAIL_HINT = re.compile(r"(メール|mail|e-?mail)", re.I)
+WW_PREFIX = re.compile(r"^\s*(ねぇ|ねえ|ねー|ねぇねぇ|おい|OK|O\.K\.|オーケー|オッケー|ok|Hey|hey|ヘイ|ハイ|Hi|やあ)[\s、,，。!！~〜ー]*", re.I)
+
+
+def smtp_server(s):
+    host, port = MAIL_PRESETS.get(s.get("mail_preset"), ("", 0))
+    host = (s.get("smtp_host") or host).strip()
+    try:
+        port = int(s.get("smtp_port") or port or 587)
+    except ValueError:
+        port = 587
+    return host, port
+
+
+def mail_ok(s):
+    return bool((s.get("mail_user") or "").strip() and (s.get("mail_pass") or "").strip() and smtp_server(s)[0])
+
+
+def sender_name(s, cfg=None):
+    """送り主の名前:選んでいる呼びかけ言葉の名前から「ねぇ、」「OK、」「Hey、」などを除いたもの。"""
+    ident = s.get("wakeword") or "builtin:hey_jarvis"
+    if ident.startswith("builtin:"):
+        name = {"hey_jarvis": "Jarvis"}.get(ident.split(":", 1)[1], "AI アシスタント")
+    else:
+        lst = (cfg or load_config()).get("assistant_wakewords", [])
+        name = next((w.get("name") or w.get("phrase") for w in lst if w.get("id") == ident), "") or "AI アシスタント"
+    return WW_PREFIX.sub("", name).strip() or name
+
+
+def send_mail(s, subject, body):
+    host, port = smtp_server(s)
+    user = (s.get("mail_user") or "").strip()
+    to = (s.get("mail_to") or "").strip() or user
+    msg = EmailMessage()
+    msg["From"] = formataddr((sender_name(s), user))
+    msg["To"] = to
+    msg["Subject"] = subject
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain=user.split("@")[-1] or None)
+    msg.set_content(body)
+    ctx = ssl.create_default_context()
+    try:
+        if port == 465:
+            srv = smtplib.SMTP_SSL(host, port, timeout=30, context=ctx)
+        else:
+            srv = smtplib.SMTP(host, port, timeout=30)
+            srv.ehlo()
+            srv.starttls(context=ctx)
+            srv.ehlo()
+        with srv:
+            pw = s.get("mail_pass") or ""
+            if host == "smtp.gmail.com":
+                pw = pw.replace(" ", "")   # アプリ パスワードは「xxxx xxxx …」と区切って表示される
+            srv.login(user, pw)
+            srv.send_message(msg)
+    except smtplib.SMTPAuthenticationError:
+        raise RuntimeError("メールのサーバーにログインできませんでした。アドレスとパスワードを確かめてください"
+                           "(Gmail はアプリ パスワード、Yahoo!メールは「IMAP/POP/SMTP アクセス」を有効に。"
+                           "そのほかのメールは、SMTP 認証が使えるかを提供元の案内で確かめてください)")
+    except smtplib.SMTPRecipientsRefused:
+        raise RuntimeError(f"送り先のアドレス({to})を受け付けてもらえませんでした")
+    except (socket.gaierror, socket.timeout, ConnectionError, OSError, smtplib.SMTPConnectError, smtplib.SMTPServerDisconnected) as e:
+        raise RuntimeError(f"送信サーバー({host}:{port})につながりませんでした: {e}")
+    except smtplib.SMTPException as e:
+        raise RuntimeError(f"メールを送れませんでした: {e}")
+    count("mail")
+    return to
+
+
+def deliver(heard, speech, screen, s):
+    """詳しい説明は、メールを設定していればメールで送る(送れなければ画面に出す)。
+    返り値: 声で読む部分, 画面に出す部分, メールの件名(送ったとき)/ None"""
+    if not mail_ok(s):
+        return speech, screen, None
+    if not screen and MAIL_HINT.search(heard or ""):   # 「メールで送って」と言われたのに詳しい部分が無いときは、答えそのものを送る
+        screen = speech
+    if not screen:
+        return speech, screen, None
+    name = sender_name(s)
+    q = re.sub(r"\s+", " ", heard or "").strip()[:40]
+    subject = f"{name}より:{q}"
+    ja = bool(JA.search(speech))
+    body = f"質問:\n{heard}\n\n答え:\n{speech}\n\n詳しく:\n{screen}\n\n--\n{name}(Multi Frost Server の AI アシスタント)\n"
+    try:
+        send_mail(s, subject, body)
+    except Exception:  # noqa: BLE001
+        speech = speech.replace("詳しくはメールで送りました。", "").strip() + \
+            (" メールを送れなかったので、画面に出しました。" if ja else " I couldn't send the email, so I put the details on the screen.")
+        return speech, screen, None
+    if not re.search(r"(メール|e-?mail)", speech, re.I):
+        speech = speech.strip() + (" 詳しくはメールで送りました。" if ja else " I've sent the details by email.")
+    return speech, "", subject
 
 
 def split_screen(text):

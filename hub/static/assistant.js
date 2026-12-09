@@ -29,6 +29,7 @@ function aiTurns(st) {
       ${x.heard ? `<div class="ai-u">🗣 ${esc(x.heard)}</div>` : ""}
       ${x.reply ? `<div class="ai-a">🤖 ${esc(x.reply)}</div>` : ""}
       ${x.screen ? `<div class="ai-s">${esc(x.screen).replace(/(https?:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</div>` : ""}
+      ${x.mail ? `<div class="ai-m">📧 ${t("ai_mail_sent")}(${t("ai_mail_subject")}: ${esc(x.mail)})</div>` : ""}
       ${x.error ? `<div class="err">${esc(x.error)}</div>` : ""}</div>`).join("");
 }
 
@@ -116,6 +117,26 @@ function aiBody(m) {
       <label class="chk"><input type="checkbox" data-k="duck_radio" ${S.duck_radio === false ? "" : "checked"}><span>${t("ai_duck")}</span></label>
     </details>
     <p class="muted">${t("ai_free_note")}</p>
+    <button data-act="save">${t("save")}</button>`);
+  // メールで送る(送信用のメール = SMTP)
+  const mp = v("mail_preset", "gmail");
+  h += sec("mail", `📧 ${t("ai_mail")}${st.mail ? ` <span class="chip ok">${t("ai_mail_on")}</span>` : ""}`, `
+    <p class="muted">${t("ai_mail_d")}</p>
+    <label>${t("ai_mail_preset")}<select data-k="mail_preset" data-mailpreset>${opt("mail_preset", [["gmail", "Gmail"], ["yahoo", "Yahoo!メール"], ["other", t("ai_mail_other")]], "gmail")}</select></label>
+    <div data-mailhow="gmail" class="${mp === "gmail" ? "" : "hidden"}"><details class="howto"><summary>${t("ai_mail_gmail_how")}</summary><div>${t("ai_mail_gmail_steps")}</div></details></div>
+    <div data-mailhow="yahoo" class="${mp === "yahoo" ? "" : "hidden"}"><details class="howto"><summary>${t("ai_mail_yahoo_how")}</summary><div>${t("ai_mail_yahoo_steps")}</div></details></div>
+    <div class="mcgrid">
+      <label>${t("ai_mail_host")}<input data-k="smtp_host" value="${esc(S.smtp_host || "")}" placeholder="${mp === "yahoo" ? "smtp.mail.yahoo.co.jp" : mp === "gmail" ? "smtp.gmail.com" : "smtp.example.com"}"></label>
+      <label>${t("ai_mail_port")}<input data-k="smtp_port" inputmode="numeric" value="${esc(S.smtp_port || "")}" placeholder="${mp === "yahoo" ? "465" : "587"}"></label>
+    </div>
+    <p class="muted">${t("ai_mail_host_d")}</p>
+    <label>${t("ai_mail_user")}<input data-k="mail_user" type="email" autocomplete="off" value="${esc(S.mail_user || "")}" placeholder="you@gmail.com"></label>
+    <label>${t("ai_mail_pass")}<input data-k="mail_pass" type="password" autocomplete="new-password" value="${esc(S.mail_pass || "")}"></label>
+    <label>${t("ai_mail_to")}<input data-k="mail_to" type="email" autocomplete="off" value="${esc(S.mail_to || "")}" placeholder="${t("ai_mail_to_ph")}"></label>
+    <p class="muted">${t("ai_mail_to_d")}</p>
+    ${st.sender ? `<p class="muted">${t("ai_mail_sender")}: <b>${esc(st.sender)}</b></p>` : ""}
+    <div class="row"><button data-act="ai-mailtest">${t("ai_mail_test")}</button><span data-aimail class="muted"></span></div>
+    <p class="muted">${t("ai_mail_behavior")}</p>
     <button data-act="save">${t("save")}</button>`);
   // マイク・スピーカー(このカードだけの設定)
   const cur = (k, list) => { const x = S[k] || ""; return x && !list.some(d => d.id === x) ? [{id: x, name: x}].concat(list) : list; };
@@ -314,6 +335,22 @@ function bindAi(card, m) {
   const live = card.querySelector("[data-ailive]");
   if (live) live.onchange = () => live.checked ? aiLiveStart() : aiLiveStop();
   act("ai-talk", () => aiTalk());
+  const mpSel = card.querySelector("[data-mailpreset]");
+  if (mpSel) mpSel.addEventListener("change", () => {
+    card.querySelectorAll("[data-mailhow]").forEach(x => x.classList.toggle("hidden", x.dataset.mailhow !== mpSel.value));
+    const h = card.querySelector('[data-k="smtp_host"]'), p = card.querySelector('[data-k="smtp_port"]');
+    h.placeholder = {gmail: "smtp.gmail.com", yahoo: "smtp.mail.yahoo.co.jp"}[mpSel.value] || "smtp.example.com";
+    p.placeholder = mpSel.value === "yahoo" ? "465" : "587";
+    if (mpSel.value !== "other") { h.value = ""; p.value = ""; }   // 空欄 = 選んだメールの決まりの値
+  });
+  act("ai-mailtest", async e => {
+    const out = card.querySelector("[data-aimail]"), b = e.target;
+    b.disabled = true; out.className = "muted"; out.textContent = "…";
+    const body = {}; card.querySelectorAll('[data-k^="mail_"],[data-k^="smtp_"]').forEach(i => body[i.dataset.k] = i.value);
+    try { const r = await post("/api/assistant/mailtest", body); out.className = "ok"; out.textContent = "✓ " + t("ai_mail_test_ok").replace("%s", r.to); }
+    catch (x) { out.className = "err"; out.textContent = x.message; }
+    b.disabled = false;
+  });
   aiTalkUi();
   // 状態と会話だけ、こまめに描き直す(カード全体は描き直さない)
   clearInterval(AI_TIMER);

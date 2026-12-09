@@ -47,7 +47,8 @@ SETTING_KEYS = {
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
     "game": {"audio_device"},
     "assistant": {"llm", "groq_key", "gemini_key", "groq_model", "gemini_model", "lang_llm", "stt_model",
-                  "voice_ja", "voice_en", "mic", "speaker", "wakeword", "threshold", "duck_radio", "lang", "web_reply"},
+                  "voice_ja", "voice_en", "mic", "speaker", "wakeword", "threshold", "duck_radio", "lang", "web_reply",
+                  "mail_preset", "smtp_host", "smtp_port", "mail_user", "mail_pass", "mail_to"},
     "minecraft": {"eula", "version", "memory", "motd", "difficulty", "gamemode", "view_distance", "sim_distance",
                   "max_players", "bedrock", "publish", "playit_key", "playit_geyser", "addr_java", "addr_bedrock", "public_name",
                   "backup_daily", "backup_keep", "via"},
@@ -452,6 +453,17 @@ class Handler(BaseHTTPRequestHandler):
                 if v and v != "********":
                     s[k] = v
             return self.send_json(assistant_core.list_models(s))
+        if p == "/api/assistant/mailtest":   # 保存前の入力でも試せる
+            s = assistant_core.settings()
+            for k in ("mail_preset", "smtp_host", "smtp_port", "mail_user", "mail_pass", "mail_to"):
+                if k in d and d[k] != "********":
+                    s[k] = str(d[k]).strip()
+            if not assistant_core.mail_ok(s):
+                return self.err("送信サーバー・アドレス・パスワードを入れてください")
+            to = assistant_core.send_mail(s, f"{assistant_core.sender_name(s)}より:テスト送信",
+                                          "Multi Frost Server の AI アシスタントからのテスト送信です。\n"
+                                          "このメールが届いていれば、詳しい説明やリンクをメールで受け取れます。\n")
+            return self.send_json({"ok": True, "to": to})
         if p == "/api/assistant/test":
             if d.get("kind") == "mic":
                 return self.send_json(assistant.test_mic(d.get("dev", "")))

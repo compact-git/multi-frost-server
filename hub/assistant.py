@@ -239,6 +239,7 @@ def status(cfg=None, full=True):
                         "name": next((w["name"] for w in ws._list(cfg) if w["id"] == tr["id"]), tr["id"]),
                         "running": ws.unit_active()} if tr else None),
           "keys": {"groq": bool(s.get("groq_key")), "gemini": bool(s.get("gemini_key"))},
+          "mail": ac.mail_ok(s), "sender": ac.sender_name(s, cfg),
           "data_dir": os.path.join(sd, "assistant"), "data_on_sd": _on_sd(sd)}
     if full:
         on = module_cfg(cfg, "assistant")["enabled"]
@@ -284,6 +285,8 @@ def save_text():
             lines.append("AI: " + t["reply"])
         if t.get("screen"):
             lines.append("(画面)\n" + t["screen"])
+        if t.get("mail"):
+            lines.append("(メールで送りました)" + t["mail"])
         if t.get("error"):
             lines.append("(エラー) " + t["error"])
         lines.append("")
@@ -305,7 +308,8 @@ def talk(audio, mime="audio/webm"):
     speech, screen = ac.chat(WEB_HIST, text, s)
     WEB_HIST.extend([{"role": "user", "content": text}, {"role": "assistant", "content": speech + ("\n" + screen if screen else "")}])
     del WEB_HIST[:-24]
-    WEB_TURNS.append({"t": time.time(), "heard": text, "reply": speech, "screen": screen, "web": True})
+    speech, screen, mail = ac.deliver(text, speech, screen, s)   # メールを設定していれば、詳しい説明はメールで
+    WEB_TURNS.append({"t": time.time(), "heard": text, "reply": speech, "screen": screen, "mail": mail, "web": True})
     del WEB_TURNS[:-10]
     os.makedirs(WEB_AUDIO, exist_ok=True)
     for f in os.listdir(WEB_AUDIO):      # 古い読み上げ・録音は消す
@@ -330,7 +334,7 @@ def talk(audio, mime="audio/webm"):
         threading.Thread(target=play_on_pi, args=(files, s, tmp), daemon=True).start()
     else:
         shutil.rmtree(tmp, ignore_errors=True)
-    return {"heard": text, "reply": speech, "screen": screen, "audio": names, "pi": where in ("pi", "both")}
+    return {"heard": text, "reply": speech, "screen": screen, "mail": mail, "audio": names, "pi": where in ("pi", "both")}
 
 
 _PI_PLAY = threading.Lock()
