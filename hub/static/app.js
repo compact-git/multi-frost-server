@@ -258,12 +258,12 @@ function updateClamp(card) {
   if (!card) return;
   const body = card.querySelector(".body"), btn = card.querySelector("[data-more]");
   if (!body || !btn) return;
-  const exp = EXPANDED === card.dataset.id;
-  // 決まった高さに入りきらないか(広げている間は、たたんだときの高さで考える)
-  const long = exp ? card.classList.contains("clampable") || body.querySelector(".bin").scrollHeight > CLAMP_PX
-    : body.querySelector(".bin").scrollHeight > body.clientHeight + 4;
-  card.classList.toggle("clampable", long && !REORDER);
+  const exp = EXPANDED === card.dataset.id, bin = body.querySelector(".bin");
+  // 先に広げる/たたむを切り替えてから測る(広げたままの高さで測ると、たたんだあとに「すべて表示」が出なくなる)
   card.classList.toggle("expanded", exp);
+  const long = exp ? (card.classList.contains("clampable") || bin.scrollHeight > CLAMP_PX)
+    : bin.scrollHeight > body.clientHeight + 4;
+  card.classList.toggle("clampable", long && !REORDER);
   btn.classList.toggle("hidden", !long || REORDER || card.classList.contains("folded"));
   btn.textContent = exp ? "▴ " + t("card_less") : "▾ " + t("card_more");
 }
@@ -287,6 +287,7 @@ function bindClamp(card) {
   });
   card.addEventListener("focusin", e => { if (card.classList.contains("clampable") && EXPANDED !== id && e.target.closest(".body")) setExpanded(id); });
   clampObs.observe(card.querySelector(".bin"));
+  clampObs.observe(card.querySelector(".body"));   // 窓の幅が変わったときなど
   updateClamp(card);
 }
 
