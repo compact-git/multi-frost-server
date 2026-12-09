@@ -180,9 +180,11 @@ function openLinks(m) {
   if (IS_LAN_HOST) return `<a href="${link(m.port, path)}" target="_blank" rel="noopener">${t("open")} ↗</a>`;
   const th = tunnelHostFor(m.id), ip = lanIp();
   const home = ip ? `<a href="http://${ip}:${m.port}${path}" target="_blank" rel="noopener" class="muted" title="${t("open_home_d")}">${t("open_home")} ↗</a>` : "";
-  if (th) return `<a href="https://${th}${path}" target="_blank" rel="noopener">${t("open")} ↗</a>${home}`;
-  const why = t(MOD_TARGET[m.id] ? "open_no_tunnel" : "open_lan_only");
-  return `<button disabled title="${esc(why)}">${t("open")}</button>${home}<span class="muted" style="font-size:12px;flex-basis:100%">${why}</span>`;
+  const video = ["media", "tv"].includes(m.id);   // 動画は Cloudflare の規約で制限があるので、外からは VPN をすすめる
+  const note = txt => `<span class="muted" style="font-size:12px;flex-basis:100%">${txt}</span>`;
+  if (th) return `<a href="https://${th}${path}" target="_blank" rel="noopener">${t("open")} ↗</a>${home}${video ? note(t("open_video_vpn")) : ""}`;
+  const why = t(video ? "open_video_out" : MOD_TARGET[m.id] ? "open_no_tunnel" : "open_lan_only");
+  return `<button disabled title="${esc(why)}">${t("open")}</button>${home}${note(why)}`;
 }
 
 // ------------------------------------------------------------ カードの並び順・詰め方
@@ -321,7 +323,10 @@ function cardBody(m) {
   case "vpn":
     return m.installed ? `<p>${t("vpn_ok")} <a href="https://${host}:${esc(m.ui_port)}" target="_blank">${t("vpn_ui")} ↗</a></p>` : `<p class="muted">${t("vpn_none")}</p>`;
   case "nas":
-    return `<p class="muted">${m.installed ? t("nas_note") : t("nas_first")}</p>
+    return `${!m.installed ? `<p class="muted">${t("nas_first")}</p>`
+        : m.default_pw === "default" ? `<p class="err">⚠ ${t("nas_pw_default")}</p>`
+        : m.default_pw === "changed" ? `<p><span class="chip ok">✓ ${t("nas_pw_changed")}</span></p>`
+        : `<p class="muted">${t("nas_note")}</p>`}
       ${m.installed ? `<p>${t("nas_ports")}: ${esc((m.web_ports || []).join(", ") || "—")}</p>` : ""}
       ${m.needs_fix ? `<p class="err">⚠ ${t("nas_fix_d")}</p><button data-act="nas-fix">${t("nas_fix")}</button>` : ""}`;
   case "tv": {
@@ -345,7 +350,7 @@ function cardBody(m) {
       <label>${t("cloud_user")}<input data-k="admin_user" value="${esc(S.admin_user)}"></label>
       <label>${t("cloud_pw")}<input data-k="admin_password" type="password" value="${esc(S.admin_password)}"></label>
       <label>${t("cloud_host")}<input data-k="public_host" placeholder="cloud.example.com" value="${esc(S.public_host)}"></label>
-      <label class="row" style="margin:6px 0"><input type="checkbox" data-k="show_clouds" ${S.show_clouds === false ? "" : "checked"} style="width:auto;flex:none;min-width:0"> ${t("cloud_show_clouds")}</label>
+      <label class="chk"><input type="checkbox" data-k="show_clouds" ${S.show_clouds === false ? "" : "checked"}><span>${t("cloud_show_clouds")}</span></label>
       <p class="muted">${t("cloud_show_clouds_d")}</p>
       <p class="muted">${t("cloud_note")}</p><button data-act="save">${t("save")}</button></details>`;
   case "adblock": {
@@ -666,8 +671,7 @@ function mcSettings(m) {
   const opt = (k, list, d) => list.map(([val, lab]) => `<option value="${val}" ${String(v(k, d)) === String(val) ? "selected" : ""}>${esc(lab)}</option>`).join("");
   const chk = (k, d) => (S[k] === undefined ? d : S[k]) ? "checked" : "";
   return `<details data-mcsec="set" ${m.enabled ? "" : "open"}><summary>${t("settings")}</summary>
-    <label class="row" style="margin:6px 0"><input type="checkbox" data-k="eula" ${chk("eula", false)} style="width:auto;flex:none;min-width:0">
-      <span>${t("mc_eula")} <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener">EULA ↗</a></span></label>
+    <label class="chk"><input type="checkbox" data-k="eula" ${chk("eula", false)}><span><span>${t("mc_eula")} <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener">EULA ↗</a></span></span></label>
     <label>${t("mc_publish")}<select data-k="publish" data-mcpub>${opt("publish", [["playit", t("mc_pub_playit")], ["port", t("mc_pub_port")], ["lan", t("mc_pub_lan")]], "playit")}</select></label>
     <div data-pub="playit"><label>${t("mc_playit_key")}<input data-k="playit_key" type="password" value="${esc(S.playit_key || "")}" placeholder="SECRET_KEY"></label>
       <label>${t("mc_playit_geyser")}<textarea data-k="playit_geyser" rows="4" spellcheck="false" placeholder="bedrock:&#10;  transport: nethernet&#10;  …">${esc(S.playit_geyser || "")}</textarea></label>
@@ -676,16 +680,16 @@ function mcSettings(m) {
       <label>${t("mc_addr_bedrock")}<input data-k="addr_bedrock" value="${esc(S.addr_bedrock || "")}" placeholder="123.ip.gl.ply.gg:12345"></label></div>
     <div data-pub="port"><label>${t("mc_public_name")}<input data-k="public_name" value="${esc(S.public_name || "")}" placeholder="myhome.mydns.jp"></label>
       <p class="muted">${t("mc_port_note")}</p></div>
-    <label class="row" style="margin:6px 0"><input type="checkbox" data-k="bedrock" ${chk("bedrock", true)} style="width:auto;flex:none;min-width:0"> ${t("mc_bedrock")}</label>
-    <label class="row" style="margin:6px 0"><input type="checkbox" data-k="via" ${chk("via", true)} style="width:auto;flex:none;min-width:0"> ${t("mc_via")}</label>
+    <label class="chk"><input type="checkbox" data-k="bedrock" ${chk("bedrock", true)}><span>${t("mc_bedrock")}</span></label>
+    <label class="chk"><input type="checkbox" data-k="via" ${chk("via", true)}><span>${t("mc_via")}</span></label>
     <p class="muted">${t("mc_via_d")}</p>
     ${(() => { const ver = v("version", "LATEST"), auto = !ver || ver.toUpperCase() === "LATEST";
-      return `<label class="row" style="margin:6px 0"><input type="checkbox" data-mcauto ${auto ? "checked" : ""} style="width:auto;flex:none;min-width:0"> ${t("mc_auto_update")}</label>
+      return `<label class="chk"><input type="checkbox" data-mcauto ${auto ? "checked" : ""}><span>${t("mc_auto_update")}</span></label>
       <div data-mcpin class="${auto ? "hidden" : ""}"><label>${t("mc_pin_version")}<input data-k="version" value="${esc(auto ? (mc.version || "") : ver)}" placeholder="26.3"></label></div>
       <p class="muted">${t("mc_ver_now")}: <b>${esc(mc.version || "—")}</b>。${t(auto ? "mc_auto_note" : "mc_pin_note")}</p>`; })()}
-    <div class="ipgrid">
+    <label>${t("mc_motd")}<input data-k="motd" value="${esc(v("motd", "Multi Frost Server"))}"></label>
+    <div class="mcgrid">
       <label>${t("mc_memory")}<input data-k="memory" value="${esc(S.memory || "")}" placeholder="${esc(mc.memory_default || "4G")}"></label>
-      <label>${t("mc_motd")}<input data-k="motd" value="${esc(v("motd", "Multi Frost Server"))}"></label>
       <label>${t("mc_max")}<input data-k="max_players" type="number" min="1" max="50" value="${esc(v("max_players", 10))}"></label>
       <label>${t("mc_mode")}<select data-k="gamemode">${opt("gamemode", [["survival", t("mc_survival")], ["creative", t("mc_creative")], ["adventure", t("mc_adventure")]], "survival")}</select></label>
       <label>${t("mc_diff")}<select data-k="difficulty">${opt("difficulty", [["peaceful", t("mc_peaceful")], ["easy", t("mc_easy")], ["normal", t("mc_normal")], ["hard", t("mc_hard")]], "normal")}</select></label>
@@ -693,7 +697,8 @@ function mcSettings(m) {
       <label>${t("mc_sim")}<input data-k="sim_distance" type="number" min="3" max="32" value="${esc(v("sim_distance", 6))}"></label>
       <label>${t("mc_keep")}<input data-k="backup_keep" type="number" min="1" max="60" value="${esc(v("backup_keep", 7))}"></label>
     </div>
-    <label class="row" style="margin:6px 0"><input type="checkbox" data-k="backup_daily" ${chk("backup_daily", true)} style="width:auto;flex:none;min-width:0"> ${t("mc_daily")}</label>
+    <p class="muted">${t("mc_dist_note")}</p>
+    <label class="chk"><input type="checkbox" data-k="backup_daily" ${chk("backup_daily", true)}><span>${t("mc_daily")}</span></label>
     <div class="row"><button data-act="save">${t("save")}</button>${m.enabled ? `<button data-act="mc-apply">${t("mc_apply")}</button>` : ""}</div>
     <p class="muted">${t("mc_set_note")}</p></details>`;
 }
@@ -747,7 +752,7 @@ async function mcPlugins(card) {
   const have = d.plugins.map(p => p.name.toLowerCase());
   box.classList.remove("muted");
   box.innerHTML = `<p class="muted">${t("mc_pl_ver")}: ${esc(d.version || "—")}</p>
-    <table>${d.plugins.map(p => `<tr><td>${esc(p.name)}</td><td>${fmtBytes(p.size)}</td><td>${p.managed ? `<span class="chip">${t("mc_pl_auto")}</span>` : `<button data-mcpldel="${esc(p.name)}">${t("gm_del")}</button>`}</td></tr>`).join("") || `<tr><td class="muted">${t("gm_empty")}</td></tr>`}</table>
+    <table>${d.plugins.map(p => `<tr><td>${esc(p.name)}</td><td>${fmtBytes(p.size)}</td><td>${p.managed ? `<span class="chip" title="${esc(t(p.managed === "via" ? "mc_pl_auto_via" : "mc_pl_auto_d"))}">${t("mc_pl_auto")}</span>` : `<button data-mcpldel="${esc(p.name)}">${t("gm_del")}</button>`}</td></tr>`).join("") || `<tr><td class="muted">${t("gm_empty")}</td></tr>`}</table>
     <p><b>${t("mc_pl_rec")}</b></p>
     <div class="row">${d.recommended.map(([slug, name, desc]) => `<button data-mcins="${slug}" ${have.some(n => n.startsWith(slug)) ? "disabled" : ""} title="${esc(desc)}">＋ ${esc(name)}(${esc(desc)})</button>`).join("")}</div>
     <div class="row"><input data-mcq placeholder="${esc(t("mc_pl_search"))}"><button data-act="mc-search">${t("mc_search")}</button>
@@ -1022,7 +1027,7 @@ let CL = null;
 const CL_FIELD = {
   host: () => `<label><span>${t("cl_host")}</span><input data-f="host" autocapitalize="off" autocomplete="off" placeholder="192.168.1.20"></label>`,
   share: () => `<label><span>${t("cl_share")}</span><input data-f="share" autocapitalize="off" autocomplete="off" placeholder="${t("cl_share_ph")}"></label>`,
-  smb1: () => `<label class="row" style="margin:6px 0"><input type="checkbox" data-f="smb1" style="width:auto;flex:none;min-width:0"> ${t("cl_smb1")}</label><p class="muted">${t("cl_smb1_d")}</p>`,
+  smb1: () => `<label class="chk"><input type="checkbox" data-f="smb1"><span>${t("cl_smb1")}</span></label><p class="muted">${t("cl_smb1_d")}</p>`,
   domain: () => `<details><summary class="muted">${t("cl_domain")}</summary><input data-f="domain" autocapitalize="off" autocomplete="off" placeholder="WORKGROUP"></details>`,
   url: () => `<label><span>${t("cl_url")}</span><input data-f="url" autocapitalize="off" placeholder="https://"></label>`,
   user: (p) => `<label><span>${t(["mega", "filen"].includes(p) ? "cl_email" : "cl_user")}</span><input data-f="user" autocapitalize="off" autocomplete="off"></label>`,

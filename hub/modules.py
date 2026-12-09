@@ -601,6 +601,31 @@ def disable(job, mid):
     job.write("無効にしました(保存データは残っています)")
 
 
+_OMV_PW = {"t": 0, "v": "unknown"}
+
+
+def omv_default_password():
+    """openmediavault の管理者 admin が初期パスワード(openmediavault)のままか。
+    ログインは試さず、Pi の中の保存済みのパスワード(暗号化されたもの)と照らし合わせる。返り値: default / changed / unknown"""
+    if time.time() - _OMV_PW["t"] < 300:
+        return _OMV_PW["v"]
+    v = "unknown"
+    try:
+        with open("/etc/shadow", encoding="utf-8") as f:
+            h = next((ln.split(":")[1] for ln in f if ln.startswith("admin:")), "")
+        if h and h[0] == "$":
+            r = subprocess.run(["perl", "-e", "print crypt($ARGV[0], $ARGV[1])", "openmediavault", h],
+                               capture_output=True, text=True, timeout=20)
+            if r.returncode == 0 and r.stdout.startswith("$"):
+                v = "default" if r.stdout.strip() == h else "changed"
+        elif h:
+            v = "changed"    # 「!」や「*」:パスワードでは入れない状態
+    except (OSError, subprocess.SubprocessError):
+        pass
+    _OMV_PW.update(t=time.time(), v=v)
+    return v
+
+
 def status(mid, cfg):
     m = module_cfg(cfg, mid)
     d = mdef(mid)
@@ -615,6 +640,7 @@ def status(mid, cfg):
         st["installed"] = omv_installed()
         st["web_ports"] = listen_ports("nginx") if st["installed"] else []
         st["needs_fix"] = 80 in st["web_ports"]
+        st["default_pw"] = omv_default_password() if st["installed"] else "unknown"
     if mid == "vpn":
         st.update(vpn_status())
     from core import STORAGE_MODULES

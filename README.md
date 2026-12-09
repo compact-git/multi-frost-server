@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.44
+# Multi Frost Server v0.9.45
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -299,7 +299,7 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 
 | 機能 | 外から使えるもの | 自宅の IP | ルーターのポート開放 |
 |---|---|---|---|
-| Cloudflare Tunnel | Web の画面だけ(Nextcloud・地デジ・メディア・管理画面など)。https・自分のドメイン | 隠れる | いらない |
+| Cloudflare Tunnel | Web の画面だけ(Nextcloud・管理画面、地デジの番組表・録画予約など)。https・自分のドメイン。動画の視聴は VPN で | 隠れる | いらない |
 | DDNS(MyDNS.JP) | これだけでは何も公開しない。IP が変わっても同じ名前で家に届く「名札」。VPN や、マイクラの「ポート開放 + DDNS」と組み合わせる | 見える | 必要(使う機能の分) |
 | playit.gg 中継 | マイクラ(Java 版・統合版)だけ | 隠れる | いらない |
 | VPN(VPN Frost Server) | 自分や家族の端末から、家の中と同じようにすべての機能 | 見える(DDNS で接続) | 必要 |
@@ -365,7 +365,7 @@ VPN Frost Server 側で決めてほしいこと:
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.44 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.45 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 

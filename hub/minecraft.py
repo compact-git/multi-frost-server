@@ -406,11 +406,14 @@ def plugins_dir():
 
 def plugins():
     d = plugins_dir()
+    via = settings().get("via", True)
     res = []
     for p in sorted(glob.glob(os.path.join(d, "*.jar")), key=lambda x: os.path.basename(x).lower()):
         n = os.path.basename(p)
-        res.append({"name": n, "size": os.path.getsize(p),
-                    "managed": bool(re.match(r"(?i)(geyser|floodgate)", n))})
+        # キットが入れて、起動のたびに取り直すもの(ここで消しても次の起動でまた入る)
+        managed = "geyser" if re.match(r"(?i)(geyser|floodgate)", n) else \
+            ("via" if via and re.match(r"(?i)via(version|backwards)", n) else False)
+        res.append({"name": n, "size": os.path.getsize(p), "managed": managed})
     return res
 
 

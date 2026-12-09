@@ -113,7 +113,7 @@ function aiBody(m) {
       <div class="row"><button data-act="ai-models">${t("ai_models_reload")}</button><span data-aimodels class="muted">${t(AI_MODELS ? (AI_MODELS.source.groq === "api" ? "ai_models_api" : "ai_models_fb") : "ai_models_fb")}</span></div>
       <label>${t("ai_threshold")}<input data-k="threshold" type="number" min="0.2" max="0.95" step="0.05" value="${esc(v("threshold", 0.6))}"></label>
       <p class="muted">${t("ai_threshold_d")}</p>
-      <label class="row" style="margin:6px 0"><input type="checkbox" data-k="duck_radio" ${S.duck_radio === false ? "" : "checked"} style="width:auto;flex:none;min-width:0"> ${t("ai_duck")}</label>
+      <label class="chk"><input type="checkbox" data-k="duck_radio" ${S.duck_radio === false ? "" : "checked"}><span>${t("ai_duck")}</span></label>
     </details>
     <p class="muted">${t("ai_free_note")}</p>
     <button data-act="save">${t("save")}</button>`);

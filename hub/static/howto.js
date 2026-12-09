@@ -3,11 +3,11 @@ Object.assign(I18N.ja, {
 howto:"📖 使い方",
 
 net_table:`<table class="nettable"><tr><th>機能</th><th>外から使えるもの</th><th>自宅の IP</th><th>ルーターのポート開放</th></tr>
-<tr><td><b>Cloudflare Tunnel</b></td><td>Web の画面だけ(Nextcloud・地デジ・メディア・管理画面など)。https・自分のドメイン</td><td>隠れる</td><td>いらない</td></tr>
+<tr><td><b>Cloudflare Tunnel</b></td><td>Web の画面だけ(Nextcloud・管理画面、地デジの番組表・録画予約など)。https・自分のドメイン。<b>動画の視聴(地デジ・メディアサーバー)は VPN で</b>(Cloudflare の規約で動画の配信は制限されています)</td><td>隠れる</td><td>いらない</td></tr>
 <tr><td><b>DDNS</b>(MyDNS.JP)</td><td>これだけでは何も公開しない。IP が変わっても同じ名前で家に届く「名札」。VPN や、マイクラの「ポート開放」と組み合わせて使う</td><td>見える</td><td>必要(使う機能の分)</td></tr>
 <tr><td><b>playit.gg 中継</b></td><td>マイクラ(Java 版・統合版)だけ</td><td>隠れる</td><td>いらない</td></tr>
 <tr><td><b>VPN</b>(VPN Frost Server)</td><td>自分や家族の端末から、家の中と同じようにすべての機能</td><td>見える(DDNS で接続)</td><td>必要</td></tr></table>
-<p class="muted">迷ったら:Web の画面を外から見る → Cloudflare Tunnel/マイクラを視聴者と遊ぶ → playit.gg/家族が家の機能を全部使う → VPN + DDNS。</p>`,
+<p class="muted">迷ったら:Web の画面を外から見る → Cloudflare Tunnel/外で動画を見る → VPN/マイクラを視聴者と遊ぶ → playit.gg/家族が家の機能を全部使う → VPN + DDNS。</p>`,
 
 howto_minecraft:`<p><b>はじめに(playit.gg を使う場合)</b>:自宅の IP アドレスを出さずに公開できます。ルーターの設定はいりません。</p>
 <ol>
@@ -126,7 +126,7 @@ howto_game:`<ol>
 <li><b>遊ぶ</b>:USB のゲームパッドを挿すか Bluetooth のコントローラーの電源を入れ、「電源」を ON にします。TV に出た画面で機種を選び、ソフトを選んで「実行」します。</li>
 <li><b>メニュー・セーブ</b>:遊んでいる途中で START と SELECT を同時に押すとメニューが開き、ステートセーブ・ロードや終了ができます。終わるときはメニューの「終了」か、カードの「電源」を OFF にします。</li></ol>`,
 
-howto_tunnel:`<p class="affects"><b>影響するもの</b>:Web の画面(Nextcloud・地デジ・メディアサーバー・管理画面など)を、家の外から https で開けるようになります。<br><b>影響しないもの</b>:VPN・マイクラ(マイクラは playit.gg を使います)。自宅の IP アドレスは隠れたままです。</p>
+howto_tunnel:`<p class="affects"><b>影響するもの</b>:Web の画面(Nextcloud・管理画面、地デジの番組表・録画予約など)を、家の外から https で開けるようになります。動画の視聴(地デジ・メディアサーバー)は VPN を使ってください(Cloudflare の規約で、動画の配信は制限されています)。<br><b>影響しないもの</b>:VPN・マイクラ(マイクラは playit.gg を使います)。自宅の IP アドレスは隠れたままです。</p>
 <p>ルーターのポート開放はいりません。Cloudflare のアカウントと、Cloudflare に登録したドメインが必要です。</p>
 <ol>
 <li>Cloudflare の管理画面で「Zero Trust」を開き、「ネットワーク → トンネル」で新しいトンネルを作ります(種類は Cloudflared)。</li>
@@ -148,7 +148,7 @@ Object.assign(I18N.en, {
 howto:"📖 How to set up",
 
 net_table:`<table class="nettable"><tr><th>Feature</th><th>What becomes reachable</th><th>Home IP</th><th>Port forwarding</th></tr>
-<tr><td><b>Cloudflare Tunnel</b></td><td>Web pages only (Nextcloud, TV, media, admin), https on your domain</td><td>hidden</td><td>not needed</td></tr>
+<tr><td><b>Cloudflare Tunnel</b></td><td>Web pages only (Nextcloud, admin, TV guide and recording schedules), https on your domain. <b>Watch video (TV, media server) over VPN</b> (Cloudflare's terms restrict video delivery)</td><td>hidden</td><td>not needed</td></tr>
 <tr><td><b>DDNS</b></td><td>Nothing by itself: a name that follows your home IP. Used with VPN or Minecraft port forwarding</td><td>visible</td><td>needed</td></tr>
 <tr><td><b>playit.gg</b></td><td>Minecraft (Java & Bedrock) only</td><td>hidden</td><td>not needed</td></tr>
 <tr><td><b>VPN</b></td><td>Everything, for your own devices</td><td>visible (via DDNS)</td><td>needed</td></tr></table>`,

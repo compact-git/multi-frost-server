@@ -229,3 +229,11 @@ button.recording{background:#c0392b;border-color:#c0392b;color:#fff;animation:ai
   font-weight:700;font-size:13px;padding:5px 12px;border-radius:999px;cursor:pointer}
 .card .more:hover{background:rgba(255,207,110,.22)}
 .card.expanded{outline:1px solid rgba(127,211,255,.35)}
+/* マイクラの設定:2 列を同じ幅に、入力欄の高さをそろえる */
+.mcgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end}
+.mcgrid>label{min-width:0}
+.mcgrid input,.mcgrid select{width:100%}
+@media (max-width:360px){.mcgrid{grid-template-columns:1fr}}
+label.chk{display:flex;align-items:flex-start;gap:8px;margin:6px 0}
+label.chk input{width:auto;flex:none;min-width:0;margin-top:4px}
+label.chk span{flex:1;min-width:0}
