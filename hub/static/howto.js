@@ -100,6 +100,15 @@ howto_radio:`<ol>
 <li><b>録音をクラウドや NAS に保存</b>:先に「保存先 → クラウドストレージ」で Google ドライブや家の NAS をつなぎ、ラジオ画面の「録音の保存先」でそれを選びます。録音が終わるたびに、そこのフォルダへ移します。</li></ol>
 <p class="muted">レトロゲームの電源が ON の間は、Pi 本体では再生できません(ブラウザで再生します)。</p>`,
 
+howto_assistant:`<ol>
+<li><b>つなぐ</b>:USB マイク(またはマイクとスピーカーが一体の USB スピーカーフォン)を Pi に挿します。音はテレビ(HDMI)・USB スピーカー・3.5mm(Pi 4)から出せます。Bluetooth のヘッドセットも使えます。</li>
+<li><b>キーを作る</b>:「設定」の手順で、無料の <b>Groq の API キー</b>を作って貼り、「確認」→「保存」します(Gemini は使いたい人だけ)。</li>
+<li><b>ON にする</b>:スイッチを ON にします(数分〜10 分)。「マイク・スピーカー」で使う機器を選び、テストします。</li>
+<li><b>話しかける</b>:最初は英語の呼びかけ言葉「<b>Hey Jarvis</b>」がすぐ使えます。呼んで「ピッ」と鳴ったら質問します。答えは 3〜4 文の声で返ります。「画面に出して」と言うと、このカードに文字で詳しく出します。</li>
+<li><b>日本語の呼びかけ言葉</b>:「呼びかけ言葉」で「フロスト」などを選び、自分の声を何回か録ってから「学習する」を押します(Pi 5 で 30〜60 分ほど。夜 1 時からにもできます)。終わったら、その言葉を選びます。</li></ol>
+<p><b>できること</b>:調べもの(検索つきの AI が最新の情報を調べます)、英語の練習(英語で話しかけると英語で答えます。「〜は英語で何て言う?」「この発音で合ってる?」など)、雑談。</p>
+<p class="muted">会話は Pi のメモリーの中だけで、声は残しません。無料枠を使うので、1 日に使える回数には上限があります。聞き取り・答え・読み上げには、Groq・Google・Microsoft(Edge の読み上げ)のサービスを使うため、話した内容はそれらに送られます。呼びかけ言葉の聞き取りは Pi の中だけで行います。</p>`,
+
 howto_game:`<ol>
 <li><b>入れる</b>:スイッチを ON にすると、RetroArch と、この OS で使える各機種のエミュレーター(コア)を自動で入れます。NINTENDO64・PCエンジン・プレイステーション・NEOGEO・MAME(アーケード)のコアは、OS に無いので libretro の配布元から自動で取ってきます。コアは自分で追加する必要はありません。「ROM」の機種一覧で「エミュレーターなし」と出る機種は、「ROM」の「追加のコアを取得・更新」を押すと使えるようになることがあります。</li>
 <li><b>ROM を用意する</b>:ご自身が持っているソフトから、吸い出し機器(カートリッジ用の吸い出し器など)やパソコンのドライブで吸い出したファイルを使います。ディスクのソフトは <code>.cue</code> と <code>.bin</code>、または <code>.chd</code> にします。</li>
@@ -178,6 +187,12 @@ howto_cloud:`<ol><li>Set the admin user and password, save, turn ON (first start
 <li>The destination folder is shown in the app's auto upload settings.</li></ol>`,
 howto_radio:`<ol><li>Turn ON and press Open on the card.</li><li>Choose where to play and press a station.</li>
 <li>Reserve from the guide or by keywords.</li><li>Play or download recordings. To keep them in the cloud or on a NAS, connect it under Storage → Cloud storage and choose it as the recording destination.</li></ol>`,
+howto_assistant:`<ol><li>Plug a USB microphone (or a USB speakerphone) into the Pi. Sound can go to the TV (HDMI), a USB speaker or 3.5 mm (Pi 4). Bluetooth headsets also work.</li>
+<li>Create a free <b>Groq API key</b> following the steps in Settings, paste it, press Check and Save (Gemini is optional).</li>
+<li>Turn ON (a few to 10 minutes). Choose and test the devices under Microphone & speaker.</li>
+<li>Say "<b>Hey Jarvis</b>" (works right away), wait for the beep and ask. Answers are 3–4 spoken sentences; say "show it on the screen" for details on this card.</li>
+<li>For a Japanese wake word, pick one under Wake words, record your voice a few times and press Train (30–60 min on a Pi 5, or start at 1:00 AM). Then select it.</li></ol>
+<p class="muted">Conversations stay only in memory; voice is never kept. Speech recognition, answers and speech use Groq, Google and Microsoft (Edge speech), so what you say is sent to them. Wake word detection runs only on the Pi.</p>`,
 howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cores automatically. N64, PC Engine, PlayStation, NEOGEO and MAME (arcade) cores are downloaded from libretro (button "Get / update extra cores" under ROMs). NEOGEO needs <code>neogeo.zip</code> in the NEOGEO ROM folder; MAME uses MAME 2003-Plus (0.78) ROM sets.</li>
 <li>Use ROMs dumped from software you own; upload them under ROMs (zip is OK).</li>
 <li>BIOS (dumped from your own console): PlayStation <code>scph5500/5501/5502.bin</code> (required), PC Engine CD <code>syscard3.pce</code>, Disk System <code>disksys.rom</code>, optional GBA <code>gba_bios.bin</code>, DS <code>bios7.bin</code> <code>bios9.bin</code> <code>firmware.bin</code>.</li>

@@ -3,7 +3,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtBytes = n => { if (n == null) return "-"; const u = ["B","KB","MB","GB","TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + u[i]; };
 const host = location.hostname;
-const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", minecraft:"⛏", tunnel:"🌐", ddns:"🔁"};
+const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", assistant:"🤖", minecraft:"⛏", tunnel:"🌐", ddns:"🔁"};
 let STATUS = null;
 
 async function api(path, opt = {}) {
@@ -50,7 +50,7 @@ async function boot() {
   $("#ver").textContent = "Multi Frost Server v" + (me.kit || "?") + " — © compact";
   if (me.logged_in) {
     $("#auth").classList.add("hidden"); $("#main").classList.remove("hidden"); $("#tabs").classList.remove("hidden");
-    await refresh(); if (location.hash === "#radio") showPage("radio");
+    await refresh(); startActivity(); if (location.hash === "#radio") showPage("radio");
     const jid = new URLSearchParams(location.search).get("job"); if (jid) showJob(jid);
     return;
   }
@@ -108,7 +108,7 @@ function showJob(id, after) {
       if (j.state === "running") timer = setTimeout(tick, 1500); else { refresh(); after && after(j); }
     } catch (e) { timer = setTimeout(tick, 3000); }
   };
-  $("#job-close").onclick = () => { clearTimeout(timer); $("#job").classList.add("hidden"); refresh(); };
+  $("#job-close").onclick = () => { clearTimeout(timer); $("#job").classList.add("hidden"); refresh(); refreshActivity(); };
   tick();
 }
 
@@ -279,6 +279,7 @@ function cardBody(m) {
   case "media":
     return `<p class="muted">${t("media_kodi")}</p>`;
   case "game": return gameBody(m);
+  case "assistant": return aiBody(m);
   case "minecraft": return mcBody(m);
   case "radio":
     return `<p class="muted">${t("tab_radio")} → ${t("radio_live")} / ${t("radio_guide")} / ${t("radio_res")}</p>`;
@@ -352,7 +353,7 @@ function bindCard(m) {
   if (fb) fb.onclick = () => { UNFOLD.has(m.id) ? UNFOLD.delete(m.id) : UNFOLD.add(m.id); redrawCards(); };
   card.querySelector(".switch input").onchange = async e => {
     const on = e.target.checked;
-    if (!on && !confirm(t(m.id === "adblock" ? "ab_confirm_off" : m.id === "game" ? "gm_confirm_off" : "confirm_off"))) { e.target.checked = true; return; }
+    if (!on && !confirm(t(m.id === "adblock" ? "ab_confirm_off" : m.id === "game" ? "gm_confirm_off" : m.id === "assistant" ? "ai_confirm_off" : "confirm_off"))) { e.target.checked = true; return; }
     try {
       // ON にするときは、カードの「設定」に入れたまま保存していない内容も先に保存する
       if (on) {
@@ -417,6 +418,7 @@ function bindCard(m) {
     await post(`/api/module/${m.id}/settings`, body); const r = await post("/api/adblock/apply"); showJob(r.job);
   });
   if (m.id === "game") bindGame(card, m);
+  if (m.id === "assistant") bindAi(card, m);
   if (m.id === "minecraft") bindMc(card, m);
   if (m.id === "cloud") bindNc(card, m);
   act("nas-fix", async () => { const r = await post("/api/nas/fix"); showJob(r.job); });

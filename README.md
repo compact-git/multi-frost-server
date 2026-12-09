@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.38
+# Multi Frost Server v0.9.39
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -260,6 +260,22 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 - **録音の保存先**:ラジオ画面の「録音の保存先」で、「保存先 → クラウドストレージ」でつないだもの(Google ドライブ・Dropbox・家の NAS など)を選ぶと、録音が終わるたびにそこのフォルダへ移します。移し終えるまで Pi の録音は消しません。保存先がつながっていないときは Pi に残し、5分ごとに送り直します。
 - ラジオ画面は、ホームのラジオのカードの「開く」から開きます(`http://<Pi>/#radio` で直接も開けます)。
 
+### AI アシスタント(オマケ機能)
+
+呼びかけて話せる AI スピーカーです。調べもの(検索つきの AI)、英語の練習、雑談に使えます。無料枠だけで使える構成です。
+
+- **必要なもの**:USB マイク(またはマイクとスピーカーが一体の USB スピーカーフォン・USB ヘッドセット)、音を出す先(HDMI のテレビ・USB スピーカー・3.5mm)、無料の Groq の API キー。Bluetooth ヘッドセットも通話用の方式(HFP)で使えます(bluez-alsa)。
+- **ドライバー**:USB のマイク・スピーカーは USB オーディオの標準(UAC)なので、Pi OS に入っているドライバー(snd-usb-audio)でそのまま動きます。ON にすると、録音・再生の道具(alsa-utils)、FFmpeg、Bluetooth の音声(bluez-alsa-utils)を入れます。
+- **しくみ**:呼びかけ言葉の聞き取り(openWakeWord)と話し終わりの判定(webrtcvad)は Pi の中だけで動きます。呼びかけのあと、声を Groq(whisper-large-v3-turbo)で文字にし、AI(初期値は Groq の groq/compound。Gemini も選べ、語学の質問だけ別の AI にもできます)が答え、Edge-TTS で読み上げます(日本語と英語は別の声)。
+- **答え方**:3〜4 文の声だけ。「画面に出して」と頼んだときや、声だけでは説明しきれないときだけ、カードに文字で詳しく出します。話した言語で答えます。
+- **会話の扱い**:Pi のメモリーの中だけ(再起動・「会話を消す」で消えます)。声は残しません。「文字で保存」を押したときだけ「保存先/assistant/conversations」に文字で保存します。
+- **マイク・スピーカー**:このカードだけの設定です(ラジオやゲームの出力先とは別)。テストボタンで確かめられます。
+- **ブラウザから話す**:Cloudflare Tunnel(https)で管理画面を開いたときだけ、カードの「話す」でスマホなどのマイクを使えます。
+- **呼びかけ言葉**:英語の「Hey Jarvis」はすぐ使えます。日本語の候補(フロスト・ジャービス・キット・セバスチャン・アスラーダ)と自由な言葉は、Pi の中で学習してから使います。学習は別のサービス(`mfs-ww-train`)で動き、ブラウザを閉じても続き、止めるのは「中断」だけです。再起動しても続きから再開します。Pi 5 で約 30〜60 分、Pi 4 はその約 2 倍。数 GB の作業用データを使うので、保存先は microSD 以外(USB の SSD/HDD・キットの NAS)がおすすめです。
+- 学習用の声は Edge-TTS で作り、聞き間違いを減らすためのデータ(openWakeWord の公開データ)をダウンロードします。自分の声を録っておくと、その声に強く反応します。
+- 話している間は、ラジオの Pi 再生を一時停止します(生放送は終わったら再開)。
+- 聞き取り・答え・読み上げには Groq・Google・Microsoft のサービスを使うため、話した内容はそれらに送られます。
+
 ### マイクラサーバー(配信者が少人数の視聴者と遊ぶ)
 
 - **サーバー**:Paper(Spigot / Paper 用のプラグインが使える)を Docker(itzg/minecraft-server)で動かします。統合版(スマホ・Switch など)からも入れるよう、Geyser と Floodgate を自動で入れます(起動のたびに最新)。
@@ -349,7 +365,7 @@ VPN Frost Server 側で決めてほしいこと:
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.38 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.39 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -373,6 +389,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] マイクラ:itzg/minecraft-server(Paper)の Pi 5 での起動と 10 人時の負荷、Geyser / Floodgate での統合版の参加(online-mode のまま、NetherNet 方式と playit.gg の NetherNet トンネル、Configuration help の Geyser 設定の自動書き込み)、`fwhitelist`、playit.gg エージェント(ghcr.io/playit-cloud/playit-agent)の arm64 版と Java / Bedrock トンネル、RCON での参加者受付
 - [ ] ターミナル(`login -f` での一般ユーザーのログイン、sudo / su、Cloudflare Tunnel 経由の WebSocket)
 - [ ] Nextcloud:ログイン用 QR(`occ user:auth-tokens:add`)でのアプリのログインと、IP 変更時の trusted_domains の自動追加
+- [ ] AI アシスタント:venv への openWakeWord(onnxruntime)の導入、USB マイク・スピーカーでの呼びかけ・聞き取り・読み上げ、Bluetooth ヘッドセット(bluez-alsa の HFP)、Pi 5 / Pi 4 での呼びかけ言葉の学習時間と精度、再起動後の学習の再開、ラジオの一時停止と再開
 
 ## 8. 名前・場所の一覧
 
@@ -385,6 +402,7 @@ VPN Frost Server 側で決めてほしいこと:
 | 自動起動 | multi-frost-server-hub.service / mfs-wifi-guard.service |
 | マイクラ | コンテナ mfs-minecraft / mfs-playit、データは「保存先/minecraft」、バックアップは「保存先/minecraft-backups」 |
 | レトロゲーム | mfs-game.service(電源 ON の間だけ動く)/ ユーザー mfsgame / 設定 /var/lib/mfs-game |
+| AI アシスタント | mfs-assistant.service / Python の環境 /opt/mfs-assistant / 学習 mfs-ww-train / データは「保存先/assistant」 |
 | コンテナ名 | mfs-〇〇(例: mfs-mirakurun) |
 | イメージのミラー | ghcr.io/compact-git/multi-frost-server-mirror |
 | 導入ログ | /var/log/multi-frost-server-install.log |
@@ -395,7 +413,7 @@ VPN Frost Server 側で決めてほしいこと:
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py hlspull.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py netlink.py game.py nccloud.py minecraft.py term.py brand.json static/
+  app.py core.py modules.py radio.py hlspull.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py netlink.py game.py nccloud.py minecraft.py term.py assistant.py assistant_core.py wakeword.py wakeword_store.py yamlmerge.py static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品

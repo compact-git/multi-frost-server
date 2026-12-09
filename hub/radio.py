@@ -373,6 +373,8 @@ def _stray_alsa_ffmpeg():
                 args = f.read().split(b"\0")
         except OSError:
             continue
+        if any(b"mfs-say-" in a for a in args):   # AI アシスタントの読み上げは対象外
+            continue
         if args and os.path.basename(args[0]) == b"ffmpeg" and b"alsa" in args:
             i = args.index(b"alsa")
             if i > 0 and args[i - 1] == b"-f":
@@ -415,6 +417,25 @@ def local_play(kind, target, device=None, volume=80):
         raise RuntimeError("レトロゲームを使用中のため、Pi 本体では再生できません。ブラウザで再生してください")
     with _LOCAL_LOCK:
         return _local_play(kind, target, device, volume)
+
+
+DUCK = {"what": None}
+
+
+def duck(on):
+    """AI アシスタントが話す間だけ、Pi 再生を止めて、終わったら同じものを再生し直す。"""
+    if on:
+        st = local_status()
+        if st["playing"] and LOCAL["what"]:
+            DUCK["what"] = dict(LOCAL["what"], device=LOCAL["device"], volume=LOCAL["volume"])
+            local_stop()
+    else:
+        w, DUCK["what"] = DUCK["what"], None
+        if w and w.get("kind") == "live":   # 録音ファイルは頭からになるので、生放送だけ戻す
+            try:
+                local_play("live", w["target"], w.get("device"), w.get("volume", 80))
+            except Exception as e:  # noqa: BLE001
+                log(f"AI アシスタントのあとの再開に失敗: {e}")
 
 
 def _local_play(kind, target, device, volume):

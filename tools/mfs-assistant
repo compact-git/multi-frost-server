@@ -1,0 +1,220 @@
+#!/opt/mfs-assistant/bin/python
+"""Multi Frost Server の AI アシスタント(常駐)。
+
+マイクの音を Pi の中だけで聞き、呼びかけ言葉(openWakeWord)を聞き取ったときだけ、
+話した内容を Groq で文字にし、対話 AI に聞いて、Edge-TTS で読み上げる。
+会話の中身は /run/mfs-assistant/state.json(メモリ上)にだけ置き、再起動で消える。
+"""
+import io
+import json
+import math
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import wave
+
+KIT = os.environ.get("MFS_KIT_DIR", "/opt/multi-frost-server")
+sys.path.insert(0, os.path.join(KIT, "hub"))
+
+import numpy as np  # noqa: E402
+import webrtcvad  # noqa: E402
+
+import assistant_core as ac  # noqa: E402
+import wakeword  # noqa: E402
+
+RUN = "/run/mfs-assistant"
+STATE = os.path.join(RUN, "state.json")
+CMD = os.path.join(RUN, "cmd")
+RATE, FRAME = 16000, 1280          # 80 ms
+HIST = []                           # 一時的な会話の記憶(AI に渡す)
+TURNS = []                          # 画面用(最新 10 件)
+ST = {"state": "starting", "error": "", "wakeword": "", "since": time.time()}
+
+
+def save_state():
+    os.makedirs(RUN, exist_ok=True)
+    d = {**ST, "turns": TURNS[-10:], "updated": time.time()}
+    with open(STATE + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.replace(STATE + ".tmp", STATE)
+
+
+def set_state(s, err=""):
+    ST["state"], ST["error"], ST["since"] = s, err, time.time()
+    save_state()
+
+
+def check_cmd():
+    try:
+        with open(CMD, encoding="utf-8") as f:
+            c = f.read().strip()
+        os.remove(CMD)
+    except FileNotFoundError:
+        return
+    if c == "clear":
+        HIST.clear()
+        TURNS.clear()
+        save_state()
+
+
+def beep(dev, up=True):
+    t = np.arange(int(RATE * 0.12)) / RATE
+    f0, f1 = (880, 1320) if up else (1320, 880)
+    tone = np.concatenate([np.sin(2 * math.pi * f0 * t), np.sin(2 * math.pi * f1 * t)]) * 0.25
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes((tone * 32767).astype(np.int16).tobytes())
+    subprocess.run(["aplay", "-q", *(["-D", dev] if dev else []), "-"], input=buf.getvalue(), timeout=5,
+                   stderr=subprocess.DEVNULL)
+
+
+def play(files, dev):
+    for f in files:
+        subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", f, "-ac", "2", "-ar", "48000",
+                        "-f", "alsa", dev or "default"], timeout=180)
+
+
+def to_wav(pcm):
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(pcm)
+    return buf.getvalue()
+
+
+def radio_duck(on):
+    """話している間は、ラジオの Pi 再生を一時停止する(管理画面に頼む。Pi の中からだけ受け付ける)。"""
+    try:
+        import urllib.request
+        urllib.request.urlopen(urllib.request.Request(
+            "http://127.0.0.1:%s/api/internal/radio-duck?on=%d" % (os.environ.get("MFS_PORT", "80"), 1 if on else 0),
+            method="POST", headers={"X-MFS": "1"}), timeout=8).read()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+class Mic:
+    def __init__(self, dev):
+        self.p = subprocess.Popen(["arecord", "-q", *(["-D", dev] if dev else []), "-f", "S16_LE", "-r", str(RATE),
+                                   "-c", "1", "-t", "raw"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def read(self):
+        b = self.p.stdout.read(FRAME * 2)
+        if not b or len(b) < FRAME * 2:
+            err = self.p.stderr.read().decode("utf-8", "replace")[-300:] if self.p.poll() is not None else ""
+            raise RuntimeError("マイクから音を取れません。マイクの設定を確認してください " + err)
+        return b
+
+    def close(self):
+        self.p.kill()
+
+
+def listen_utterance(mic, vad, max_sec=12, wait_sec=5):
+    """話し始めを待ち、話し終わり(約 0.9 秒の無音)までを返す。"""
+    out, speaking, silent, waited = bytearray(), False, 0, 0
+    start = time.time()
+    while time.time() - start < max_sec:
+        b = mic.read()
+        voiced = sum(vad.is_speech(b[i:i + 640], RATE) for i in range(0, len(b), 640))
+        if voiced >= 2:
+            speaking, silent = True, 0
+            out += b
+        elif speaking:
+            out += b
+            silent += 1
+            if silent >= 11:
+                break
+        else:
+            waited += 1
+            if waited * FRAME / RATE > wait_sec:
+                break
+    return bytes(out) if speaking else b""
+
+
+def answer(pcm, s):
+    set_state("thinking")
+    text, lang = ac.stt(to_wav(pcm), "voice.wav", s)
+    if not text:
+        return
+    speech, screen = ac.chat(HIST, text, s)
+    HIST.extend([{"role": "user", "content": text}, {"role": "assistant", "content": speech + (("\n" + screen) if screen else "")}])
+    del HIST[:-24]
+    TURNS.append({"t": time.time(), "heard": text, "reply": speech, "screen": screen})
+    set_state("speaking")
+    with tempfile.TemporaryDirectory(prefix="mfs-say-") as d:
+        files = ac.tts_files(speech, d, s)
+        if s.get("duck_radio", True):
+            radio_duck(True)
+        try:
+            play(files, s.get("speaker"))
+        finally:
+            if s.get("duck_radio", True):
+                radio_duck(False)
+
+
+def _cfg_mtime():
+    from core import CONFIG_PATH
+    try:
+        return os.path.getmtime(CONFIG_PATH)
+    except OSError:
+        return 0
+
+
+def main():
+    os.makedirs(RUN, exist_ok=True)
+    vad = webrtcvad.Vad(2)
+    while True:
+        s = ac.settings()
+        try:
+            det = wakeword.Detector(s.get("wakeword"), float(s.get("threshold") or 0.6))
+        except Exception as e:  # noqa: BLE001
+            set_state("error", f"呼びかけ言葉を読み込めません: {e}")
+            time.sleep(20)
+            continue
+        ST["wakeword"] = det.label
+        mic = None
+        try:
+            mic = Mic(s.get("mic"))
+            set_state("idle")
+            stamp = _cfg_mtime()
+            n = 0
+            while True:
+                b = mic.read()
+                check_cmd()
+                if det.hit(np.frombuffer(b, dtype=np.int16)):
+                    beep(s.get("speaker"))
+                    set_state("listening")
+                    pcm = listen_utterance(mic, vad)
+                    if pcm:
+                        try:
+                            answer(pcm, s)
+                        except Exception as e:  # noqa: BLE001
+                            TURNS.append({"t": time.time(), "heard": "", "reply": "", "screen": "", "error": str(e)})
+                            beep(s.get("speaker"), up=False)
+                    det.reset()
+                    mic.close()              # 話している間にたまった音(読み上げの声)を捨てる
+                    mic = Mic(s.get("mic"))
+                    set_state("idle")
+                n += 1
+                if n % 125 == 0:   # 10 秒ごとに設定の変更を確かめる
+                    if _cfg_mtime() != stamp:
+                        break
+        except Exception as e:  # noqa: BLE001
+            set_state("error", str(e))
+            time.sleep(10)
+        finally:
+            if mic:
+                mic.close()
+
+
+if __name__ == "__main__":
+    threading.current_thread().name = "assistant"
+    main()

@@ -29,6 +29,9 @@ import term  # noqa: E402
 import radio  # noqa: E402
 import storage  # noqa: E402
 import adblock  # noqa: E402
+import assistant  # noqa: E402
+import assistant_core  # noqa: E402
+import wakeword_store  # noqa: E402
 import cloud  # noqa: E402
 import wifi  # noqa: E402
 from core import JOBS, SESSIONS, load_config, module_cfg, save_config, start_job  # noqa: E402
@@ -43,6 +46,8 @@ SETTING_KEYS = {
     "ddns": {"mydns_id", "mydns_password", "mydns_ipv6", "custom_urls", "interval_min"},
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
     "game": {"audio_device"},
+    "assistant": {"llm", "groq_key", "gemini_key", "groq_model", "gemini_model", "lang_llm", "stt_model",
+                  "voice_ja", "voice_en", "mic", "speaker", "wakeword", "threshold", "duck_radio"},
     "minecraft": {"eula", "version", "memory", "motd", "difficulty", "gamemode", "view_distance", "sim_distance",
                   "max_players", "bedrock", "publish", "playit_key", "playit_geyser", "addr_java", "addr_bedrock", "public_name",
                   "backup_daily", "backup_keep", "via"},
@@ -224,6 +229,15 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             j = JOBS.get(m.group(1))
             return self.send_json(j.as_dict()) if j else self.err("no job", 404)
+        if p == "/api/activity":   # 画面上部の「実行中の作業」
+            tr = cfg.get("assistant_training")
+            act = [{"id": j.id, "title": j.title, "state": j.state} for j in JOBS.values() if j.state == "running"]
+            if tr:
+                st = assistant.status(cfg, full=False)["training"]
+                act.append({"id": "ww-train", "name": "assistant:train", "label": st.get("name", ""),
+                            "percent": st.get("percent", 0), "eta": st.get("eta", ""), "step": st.get("step", ""),
+                            "scheduled": not st.get("running"), "state": "running"})
+            return self.send_json(act)
         if p == "/api/jobs":
             return self.send_json([j.as_dict() for j in JOBS.values() if j.state == "running"])
         if p == "/api/disks":
@@ -294,6 +308,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(minecraft.modrinth_search(q.get("q", "")))
         if p == "/api/game/bt":
             return self.send_json(game.bt_status())
+        if p == "/api/assistant":
+            return self.send_json(assistant.status(cfg, full=not q.get("lite")))
+        m = re.fullmatch(r"/api/assistant/audio/([\w.-]+)", p)
+        if m:
+            f = assistant.web_audio_path(m.group(1))
+            return self.send_file(f, "audio/mpeg") if f else self.err("not found", 404)
         if p == "/api/game/log":
             return self.send_json(game.log())
         if p == "/api/game/power":
@@ -376,11 +396,71 @@ class Handler(BaseHTTPRequestHandler):
                     "Set-Cookie": f"{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"})
             if p == "/api/net/confirm":
                 return self.send_json(netcfg.confirm(self.body_json().get("token") or None, self.headers.get("Host", "")))
+            if p == "/api/internal/radio-duck":   # AI アシスタント(Pi の中)からだけ
+                if self.headers.get("CF-Connecting-IP") or self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self.err("forbidden", 403)
+                on = parse_qs(urlparse(self.path).query).get("on", ["0"])[0] == "1"
+                radio.duck(on)
+                return self.send_json({"ok": True})
             if not self.authed():
                 return self.err("login required", 401)
             return self.route_write(method, p)
         except Exception as e:  # noqa: BLE001
             return self.err(e, 500)
+
+    def route_assistant(self, p):
+        q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+        ctype = self.headers.get("Content-Type", "")
+        if p == "/api/assistant/talk":
+            return self.send_json(assistant.talk(self.body_raw(8 * 1024 * 1024), ctype))
+        if p == "/api/assistant/sample":
+            ext = "webm" if "webm" in ctype else ("ogg" if "ogg" in ctype else "wav")
+            return self.send_json({"count": wakeword_store.save_user_sample(q.get("id", ""), self.body_raw(4 * 1024 * 1024), ext)})
+        if p == "/api/assistant/import":
+            wakeword_store.import_model(q.get("id", ""), self.body_raw(32 * 1024 * 1024))
+            return self.send_json({"ok": True})
+        d = self.body_json()
+        if p == "/api/assistant/keys":
+            s = assistant_core.settings()
+            for k in ("groq_key", "gemini_key"):   # 保存前に試すとき
+                v = (d.get(k) or "").strip()
+                if v and v != "********":
+                    s[k] = v
+            return self.send_json(assistant_core.check_keys(s))
+        if p == "/api/assistant/test":
+            if d.get("kind") == "mic":
+                return self.send_json(assistant.test_mic(d.get("dev", "")))
+            return self.send_json(assistant.test_speaker(d.get("dev", "")))
+        if p == "/api/assistant/save":
+            return self.send_json(assistant.save_text())
+        if p == "/api/assistant/clear":
+            assistant.clear()
+            return self.send_json({"ok": True})
+        if p == "/api/assistant/ww":
+            act, ident = d.get("action"), d.get("id", "")
+            if act == "add":
+                ident = wakeword_store.add(d.get("name", ""), d.get("phrase", ""))
+                return self.send_json({"id": ident, "list": wakeword_store.listing()})
+            if act == "rename":
+                wakeword_store.rename(ident, d.get("name", ""))
+            elif act == "remove":
+                wakeword_store.remove(ident)
+            elif act == "select":
+                if ident not in [w["id"] for w in wakeword_store.listing()]:
+                    return self.err("その呼びかけ言葉はありません")
+                cfg = load_config()
+                module_cfg(cfg, "assistant")["settings"]["wakeword"] = ident
+                save_config(cfg)
+            elif act == "start":
+                wakeword_store.start(ident, "night" if d.get("when") == "night" else "now")
+            elif act == "cancel":
+                wakeword_store.cancel()
+            elif act == "record":
+                return self.send_json({"count": assistant.record_sample_pi(ident), "list": wakeword_store.listing()})
+            else:
+                return self.err("bad action")
+            return self.send_json({"list": wakeword_store.listing()})
+        return self.err("not found", 404)
 
     def login_ok(self):
         tok = SESSIONS.create()
@@ -604,6 +684,8 @@ class Handler(BaseHTTPRequestHandler):
             if act == "remove":
                 return self.send_json(game.bt_remove(d.get("mac", "")))
             return self.err("bad action")
+        if p.startswith("/api/assistant/"):
+            return self.route_assistant(p)
         if p == "/api/game/rom":
             q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
             if method == "DELETE":
@@ -688,6 +770,7 @@ def main():
         pass
     nccloud.start()
     minecraft.start()
+    assistant.start()
     modules.PORT80["release"] = release_main
     modules.PORT80["reclaim"] = lambda: serve(MAIN_PORT)
     serve(MAIN_PORT)

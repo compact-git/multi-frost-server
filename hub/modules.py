@@ -24,6 +24,7 @@ MODULES = [
     {"id": "cloud",  "kind": "compose",  "port": 8081},
     {"id": "radio",  "kind": "internal", "port": None},
     {"id": "game",   "kind": "internal", "port": None},
+    {"id": "assistant", "kind": "internal", "port": None},
     {"id": "minecraft", "kind": "compose", "port": None},
     {"id": "tunnel", "kind": "compose",  "port": None},
     {"id": "ddns",   "kind": "internal", "port": None},
@@ -558,6 +559,15 @@ def enable(job, mid):
             game.write_unit()
             run("systemctl daemon-reload", job, check=False)
 
+    elif mid == "assistant":
+        import assistant
+        if not assistant.installed():
+            assistant.install(job)
+        else:
+            assistant.write_unit()
+            run("systemctl daemon-reload", job, check=False)
+            run(["systemctl", "enable", "--now", "mfs-assistant"], job, check=False)
+
     elif mid in ("radio", "ddns"):
         pass  # Hub 内で動く
 
@@ -581,6 +591,9 @@ def disable(job, mid):
     elif mid == "game":
         import game
         game.uninstall(job)
+    elif mid == "assistant":
+        import assistant
+        assistant.uninstall(job)
     elif mid == "vpn":
         job.write("VPN の停止は VPN Frost Server の画面で行ってください(ここでは表示を切り替えるだけです)")
     m["enabled"] = False
@@ -592,7 +605,7 @@ def status(mid, cfg):
     m = module_cfg(cfg, mid)
     d = mdef(mid)
     st = {"id": mid, "enabled": m["enabled"], "kind": d["kind"], "port": d["port"],
-          "settings": {k: ("********" if "password" in k or k in ("token", "playit_key", "playit_geyser") else v)
+          "settings": {k: ("********" if "password" in k or k in ("token", "playit_key", "playit_geyser", "groq_key", "gemini_key") else v)
                        for k, v in m["settings"].items() if k not in ("db_password", "db_root_password")}}
     if d["kind"] == "compose":
         st["containers"] = project_containers(mid)
@@ -615,6 +628,9 @@ def status(mid, cfg):
         import game
         st.update(game.status(cfg))
         st["audio_devices"] = __import__("radio").audio_devices()
+    if mid == "assistant":
+        import assistant
+        st["ai"] = assistant.status(cfg, full=False)
     if mid == "cloud" and m["enabled"]:
         import nccloud
         st["mobile"] = nccloud.addresses(cfg)
