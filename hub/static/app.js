@@ -306,6 +306,18 @@ function cardBody(m) {
 
 const HOWTO_OPEN = new Set();
 let DRAG_ID = null;
+// 保存していない変更を取り消す:保存済みの値でカードを描き直す(開いていた欄は開いたまま)
+function resetCard(id) {
+  const m = STATUS.modules.find(x => x.id === id), old = $("#card-" + id);
+  if (!m || !old) return;
+  const open = [...old.querySelectorAll("details")].map(d => d.open);
+  const tmp = document.createElement("div"); tmp.innerHTML = cardHtml(m);
+  old.replaceWith(tmp.firstElementChild);
+  bindCard(m);
+  $("#card-" + id).querySelectorAll("details").forEach((d, i) => { if (open[i]) d.open = true; });
+  applyCardLayout();
+  toast(t("discarded"));
+}
 function bindCard(m) {
   const card = $("#card-" + m.id);
   if (REORDER) {
@@ -373,8 +385,9 @@ function bindCard(m) {
     saveBtns.forEach(b => b.classList.toggle("dirty", d));
     if (d && !bar) {
       bar = document.createElement("div"); bar.className = "dirtybar";
-      bar.innerHTML = `<span>⚠ ${t("unsaved")}</span><button>${t("save")}</button>`;
-      bar.querySelector("button").onclick = doSave;
+      bar.innerHTML = `<span>⚠ ${t("unsaved")}</span><button data-dbcancel>${t("discard")}</button><button data-dbsave>${t("save")}</button>`;
+      bar.querySelector("[data-dbsave]").onclick = doSave;
+      bar.querySelector("[data-dbcancel]").onclick = () => { if (confirm(t("discard_q"))) resetCard(m.id); };
       card.appendChild(bar); applyCardLayout && setTimeout(applyCardLayout, 0);
     } else if (!d && bar) { bar.remove(); bar = null; }
   };
