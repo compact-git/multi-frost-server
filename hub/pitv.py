@@ -214,8 +214,13 @@ def _shim_conf(name):
             c = json.load(f)
     except (OSError, ValueError):
         c = {}
-    c.update({"player_name": name, "enable_gui": False, "fullscreen": True, "mpv_ext": False,
-              "hwdec": "auto-safe"})
+    # 名前は Jellyfin への通信の見出し(HTTP ヘッダー)にそのまま入るので、日本語などは % で表す
+    # (そのままだと latin-1 で送れずログインに失敗する。Jellyfin 側で元の文字に戻して表示される)
+    from urllib.parse import quote
+    pname = name if name.isascii() else quote(name, safe=" ")
+    # hwdec は Shim 3.x が受け付ける値(no / auto / auto-copy / over-1080p)にする
+    c.update({"player_name": pname, "enable_gui": False, "fullscreen": True, "mpv_ext": False,
+              "hwdec": "auto"})
     with open(conf, "w", encoding="utf-8") as f:
         json.dump(c, f, ensure_ascii=False, indent=2)
     with open(os.path.join(SHIM_HOME, "mpv.conf"), "w", encoding="utf-8") as f:
