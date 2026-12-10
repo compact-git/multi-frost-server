@@ -99,8 +99,27 @@ def tv_audio_device(cfg=None):
     s = settings(cfg)
     if s["tv_audio"] == "speaker" and enabled(cfg):
         return "alsa/mfs_out"
-    hd = next((d["id"] for d in devices() if d["id"].startswith("hdmi:")), "")
+    hd = connected_hdmi() or next((d["id"] for d in devices() if d["id"].startswith("hdmi:")), "")
     return f"alsa/{hd}" if hd else "auto"
+
+
+def connected_hdmi():
+    """テレビがつながっている HDMI 端子の音の出し先。Pi 4/5 は HDMI が 2 つあり、音は映像と同じ端子からしか出ない。
+    /sys/class/drm の HDMI-A-1 / HDMI-A-2 が vc4hdmi0 / vc4hdmi1 に当たる。わからなければ空。"""
+    import glob
+    hdmis = [d["id"] for d in devices() if d["id"].startswith("hdmi:")]
+    for path in sorted(glob.glob("/sys/class/drm/card*-HDMI-A-*/status")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                if f.read().strip() != "connected":
+                    continue
+        except OSError:
+            continue
+        n = int(re.search(r"HDMI-A-(\d+)", path).group(1)) - 1
+        for d in hdmis:
+            if re.search(rf"CARD=vc4hdmi{n},", d):
+                return d
+    return ""
 
 
 def test_speaker():
