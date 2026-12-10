@@ -125,11 +125,11 @@ howto_music:`<ol>
 <li><b>音楽フォルダーを選ぶ</b>:「音楽フォルダー」で NAS の音楽のフォルダーを追加して保存します。</li>
 <li><b>Music Assistant の最初の設定</b>(初回だけ。「開く」から):
   <ol><li>管理者のアカウントを作ります。<b>Music Assistant が起動してから 15 分以内</b>に作らないと「Access Denied(Setup was not completed within 15 minutes…)」と出て作れなくなります。そのときは、このカードのスイッチを OFF → ON にして(Music Assistant の再起動)、すぐに「開く」から作ってください。アカウントを作ったあとは時間の制限はありません。</li>
-  <li>Settings(歯車)→ <b>Providers</b> → <b>ADD A NEW PROVIDER</b> →「<b>Filesystem (local disk)</b>」を選び、「<b>Path</b>」に、カードでコピーしたパスを入れて保存します。フォルダーが何か所かあるときは、この操作をフォルダーの数だけくり返します。</li>
-  <li>同じく <b>ADD A NEW PROVIDER</b> →「<b>Squeezelite</b>」(古い版では「Slimproto (Squeezebox players)」)を選んで、そのまま保存します。少しすると、Pi の名前のプレーヤーが出ます。</li></ol></li>
+  <li><b>Settings</b> → <b>Music sources</b> → <b>+ Add a music source</b> →「<b>Filesystem (local disk)</b>」を選び、「<b>Path</b>」に、カードでコピーしたパスを入れて保存します。フォルダーが何か所かあるときは、この操作をフォルダーの数だけくり返します。</li>
+  <li><b>Settings</b> → <b>Player providers</b> → <b>+ Add a player provider</b> →「<b>Squeezelite</b>」を選んで、そのまま保存します。少しすると、Pi の名前のプレーヤーが出ます。</li></ol></li>
 <li><b>聴く</b>:曲を選び、画面の下のプレーヤーで「Pi の名前」(Pi のスピーカー)か「この端末」を選びます。</li></ol>
 <p class="muted">Music Assistant の画面は日本語に対応していないため、英語などで表示されます(言語の一覧に日本語はありません)。画面の名前は、版によって少し違うことがあります。家族は「家族向けのページ」の「音楽」から開きます。</p>
-<p class="muted"><b>クラウドストレージ(<code>/srv/mfs-cloud/…</code>)のフォルダーは、音楽フォルダーにしないでください。</b>Music Assistant は曲を 1 曲ずつ読んで調べるため、クラウドだと読み込みが詰まって Pi 全体が重くなり、ネットワークまで止まることがあります。曲は NAS のディスクに置いてください。どうしても使うときは、Music Assistant の Providers でそのフォルダーの提供元を開き、自動で読み直す間隔(Sync interval など)を長くするか止めて、曲を足したときだけメニューの「Sync now」で読み直します。</p>`,
+<p class="muted"><b>クラウドストレージ(<code>/srv/mfs-cloud/…</code>)のフォルダーは、音楽フォルダーにしないでください。</b>Music Assistant は曲を 1 曲ずつ読んで調べるため、クラウドだと読み込みが詰まって Pi 全体が重くなり、ネットワークまで止まることがあります。曲は NAS のディスクに置いてください。どうしても使うときは、Music Assistant の Music sources でそのフォルダーの提供元を開き、自動で読み直す間隔(Sync interval など)を長くするか止めて、曲を足したときだけメニューの「Sync now」で読み直します。</p>`,
 
 howto_game:`<ol>
 <li><b>入れる</b>:スイッチを ON にすると、RetroArch と、この OS で使える各機種のエミュレーター(コア)を自動で入れます。NINTENDO64・PCエンジン・プレイステーション・NEOGEO・MAME(アーケード)のコアは、OS に無いので libretro の配布元から自動で取ってきます。コアは自分で追加する必要はありません。「ROM」の機種一覧で「エミュレーターなし」と出る機種は、「ROM」の「追加のコアを取得・更新」を押すと使えるようになることがあります。</li>
@@ -224,7 +224,7 @@ howto_audio:`<ol><li>Connect a USB speaker, 3.5 mm (Pi 4) or the HDMI TV.</li>
 howto_music:`<ol><li>Turn ON Pi audio output first and choose the default speaker.</li>
 <li>Turn ON (installs Music Assistant and the Pi speaker player).</li>
 <li>Add your NAS music folders under Music folders and save.</li>
-<li>First time in Music Assistant (Open): create the admin account within 15 minutes of Music Assistant starting (otherwise it shows "Access Denied"; turn this card OFF → ON and try again right away); Settings → Providers → ADD A NEW PROVIDER → "Filesystem (local disk)", put the copied path in "Path" (repeat for each folder); then ADD A NEW PROVIDER → "Squeezelite" (older versions: "Slimproto (Squeezebox players)"). A player with the Pi's name appears.</li>
+<li>First time in Music Assistant (Open): create the admin account within 15 minutes of Music Assistant starting (otherwise it shows "Access Denied"; turn this card OFF → ON and try again right away); Settings → Music sources → + Add a music source → "Filesystem (local disk)", put the copied path in "Path" (repeat for each folder); Settings → Player providers → + Add a player provider → "Squeezelite". A player with the Pi's name appears.</li>
 <li>Pick music and choose the Pi or "This device" as the player.</li></ol>
 <p class="muted"><b>Do not use cloud storage folders (<code>/srv/mfs-cloud/…</code>) as music folders.</b> Music Assistant reads every file, which can stall the cloud mount and slow down the whole Pi, even the network. If you must, lengthen or turn off the provider's automatic sync interval and use "Sync now" after adding music.</p>`,
 howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cores automatically. N64, PC Engine, PlayStation, NEOGEO and MAME (arcade) cores are downloaded from libretro (button "Get / update extra cores" under ROMs). NEOGEO needs <code>neogeo.zip</code> in the NEOGEO ROM folder; MAME uses MAME 2003-Plus (0.78) ROM sets.</li>

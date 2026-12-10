@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.51
+# Multi Frost Server v0.9.52
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -122,7 +122,7 @@ Docker は、Pi(arm64)向けに Docker 公式のリポジトリから入れま�
 | 省電力を切る | Pi の Wi-Fi は、省電力中に応答しなくなることがあります。NetworkManager と `iw` の両方で省電力を切ります | 初回起動の最初(準備ツール)と導入時 |
 | 認証タイムアウト対策 | Pi の Wi-Fi 部品(brcmfmac)が認証で時間切れ(`status_code=16`)になり、つながらなくなる問題への対策です。`feature_disable=0x82000` を設定します(WIRES-X Pi キットと同じ対処)。準備ツールは bootfs の `cmdline.txt` に `brcmfmac.feature_disable=0x82000` を書き足すので、初回起動の最初からドライバがこの設定で読み込まれます。**初期状態では入れません。** Pi 5(BCM4345/6、2024年10月版ファームウェア)と WPA2 のルーターの組み合わせで、入れると逆に `status_code=16` でつながらなくなる例を確認したためです。入れずにつながらない場合だけ、準備ツールのチェックで入れます(WPA3 だけのルーターでは使えません) | 準備ツールでチェックした場合だけ、初回起動の最初から |
 | 見張りと自動復旧 | 30秒ごとにゲートウェイへ ping を送ります。続けて失敗したら、再接続 → NetworkManager の再起動 → ドライバの読み直し の順に自動で直します | 導入後。常に動作 |
-| 認証タイムアウト対策の自動切り替え | 見張りが、時間切れ(`status_code=16`)が10分に2回以上起きたのを見つけると、`/etc/modprobe.d/mfs-brcmfmac.conf` に `roamoff=1 feature_disable=0x82000` を書いてドライバを読み直します(再起動なし)。入れても10分たって続くときは外して戻し、次の起動からは自動では入れません(手で切り替えると、自動の判断もやり直します)。手で入れた対策や、準備ツールが入れた対策には触れません | v0.9.51 から。見張りが ON のとき |
+| 認証タイムアウト対策の自動切り替え | 見張りが、時間切れ(`status_code=16`)が10分に2回以上起きたのを見つけると、`/etc/modprobe.d/mfs-brcmfmac.conf` に `roamoff=1 feature_disable=0x82000` を書いてドライバを読み直します(再起動なし)。入れても10分たって続くときは外して戻し、次の起動からは自動では入れません(手で切り替えると、自動の判断もやり直します)。手で入れた対策や、準備ツールが入れた対策には触れません | v0.9.52 から。見張りが ON のとき |
 
 - 管理画面の「設定 → Wi-Fi」で、接続先・電波・省電力の状態・自動復旧の回数を確認できます。
 - 認証タイムアウト対策と見張りは、その画面で ON / OFF できます。
@@ -280,7 +280,7 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 | スマホで撮った写真・動画 | オンラインストレージ(Nextcloud) |
 
 - **Pi の音声出力**:Pi から鳴らす音の出し先(標準の音声出力先)を 1 か所で選びます。ラジオの Pi 再生・音楽・AirPlay・Bluetooth が使います(ALSA の `mfs_out`)。USB・3.5mm のスピーカーは dmix で同時に鳴らせます。AirPlay は shairport-sync、Bluetooth は bluez-alsa(A2DP)と bt-agent(暗証番号なし・「ペアリングを受け付ける」を押した 2 分間だけ)。
-- **音楽**:Music Assistant(Docker・ポート 8095)と、Pi のスピーカー用の Squeezelite。NAS のフォルダーは Pi と同じパスで見えるので、カードでコピーしたパスを Music Assistant の Providers →「Filesystem (local disk)」の「Path」に入れます。最初の設定(管理者・Filesystem・Squeezelite)は Music Assistant の画面で行います。曲の読み込みで Pi 全体を巻き込まないよう、コンテナにメモリ 1.5GB・CPU 2 つ分の上限を付けています(Pi の OS でメモリの上限が使えない設定のときは、CPU の上限だけ効きます)。クラウドのフォルダーを選ぶと注意が出ます。
+- **音楽**:Music Assistant(Docker・ポート 8095)と、Pi のスピーカー用の Squeezelite。NAS のフォルダーは Pi と同じパスで見えるので、カードでコピーしたパスを Music Assistant の Settings → Music sources →「Filesystem (local disk)」の「Path」に入れます。最初の設定(管理者・Filesystem・Squeezelite)は Music Assistant の画面で行います。曲の読み込みで Pi 全体を巻き込まないよう、コンテナにメモリ 1.5GB・CPU 2 つ分の上限を付けています(Pi の OS でメモリの上限が使えない設定のときは、CPU の上限だけ効きます)。クラウドのフォルダーを選ぶと注意が出ます。
 - **Pi のテレビ(HDMI)**:
   - Jellyfin:カードで Jellyfin のアカウントを入れると、Jellyfin MPV Shim が入り、Jellyfin アプリの「再生先」に Pi が出ます(スマホがリモコン)。
   - 地デジ:カードで「使えるようにする」と mpv が入り、家族向けのページから放送・録画を Pi のテレビに映せます(Pi 5 は無変換、Pi 4 は 720p)。
@@ -399,7 +399,7 @@ VPN Frost Server 側で決めてほしいこと:
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.51 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.52 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
