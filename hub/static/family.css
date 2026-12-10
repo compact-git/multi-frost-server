@@ -24,3 +24,11 @@
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:90vw;padding:10px 16px;border-radius:12px;
   background:rgba(20,40,56,.95);border:1px solid var(--line);z-index:20;white-space:pre-wrap}
 details.fhow summary{cursor:pointer;color:var(--accent)}
+.fplay{position:sticky;top:56px;z-index:4;max-width:640px;margin:0 auto;padding:0 14px}
+.fplayrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding:8px 10px;border-radius:12px;
+  border:1px solid rgba(110,231,168,.45);background:rgba(11,22,32,.92);backdrop-filter:blur(6px)}
+.fplayrow.hidden{display:none}
+.fplayt{flex:1 1 160px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fplayrow audio{flex:1 1 220px;height:36px;max-width:100%}
+.fplayrow button{padding:10px 16px;font-size:15px;border-radius:10px;border:1px solid rgba(255,140,140,.55);
+  background:rgba(255,140,140,.12);color:var(--text);cursor:pointer}

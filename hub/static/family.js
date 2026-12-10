@@ -14,7 +14,7 @@ const W = {
     "In the Jellyfin app, choose \"%s\" as the playback device (cast icon) to play on the Pi's TV."],
   app_dl: ["アプリを入れる", "Get the app"],
   radio: ["ラジオ", "Radio"], here: ["この端末で聴く", "Listen here"], onpi: ["Pi のスピーカーで鳴らす", "Play on the Pi speaker"],
-  pi_now: ["Pi のスピーカーで再生中", "Playing on the Pi speaker"], recs: ["録音した番組", "Recordings"], guide: ["今日の番組表", "Today's guide"],
+  pi_now: ["Pi のスピーカーで再生中", "Playing on the Pi speaker"], here_now: ["この端末で再生中", "Playing on this device"], recs: ["録音した番組", "Recordings"], guide: ["今日の番組表", "Today's guide"],
   reserve: ["録音を予約", "Record"], reserved: ["予約しました", "Scheduled"], no_recs: ["まだありません", "None yet"],
   pick_station: ["放送局を選んでください", "Choose a station"],
   music: ["音楽", "Music"], music_d: ["NAS の曲を聴きます(Music Assistant)。画面の下で、聴く場所(この端末 / Pi のスピーカー)を選べます。",
@@ -107,10 +107,14 @@ function bind(by) {
 // ------------------------------------------------------------ ラジオ
 const R = {station: null, tab: "live"};
 async function radioUi(info) {
+  info = R.info = info || R.info || {};
   const box = $("#radio");
   let st;
   try { st = await get("/api/family/radio/stations"); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   const loc = await get("/api/family/radio/local").catch(() => ({}));
+  const first = !Object.keys(P.names).length;
+  st.stations.forEach(x => P.names[x.id] = x.name);
+  if (first) piNow();   // 上の表示を局名で出し直す
   const name = id => (st.stations.find(s => s.id === id) || {}).name || id;
   box.innerHTML = `${loc.playing ? `<div class="fnow">🔊 ${t("pi_now")}: <b>${esc(loc.what && loc.what.kind === "live" ? name(loc.what.target) : (loc.what || {}).target || "")}</b>
       <div class="fbtns"><button data-rstop>${t("stop")}</button></div>
@@ -119,7 +123,7 @@ async function radioUi(info) {
     <div data-rbody></div>`;
   box.querySelectorAll("[data-rt]").forEach(b => b.onclick = () => { R.tab = b.dataset.rt; radioUi(info); });
   const stop = box.querySelector("[data-rstop]");
-  if (stop) stop.onclick = async () => { await post("/api/family/radio/local", {action: "stop"}).catch(e => toast(e.message)); radioUi(info); };
+  if (stop) stop.onclick = stopPi;
   const vol = box.querySelector("[data-rvol]");
   if (vol) vol.onchange = async () => { await post("/api/family/radio/local", {kind: loc.what.kind, target: loc.what.target, volume: +vol.value}).catch(e => toast(e.message)); };
   const body = box.querySelector("[data-rbody]");
@@ -128,7 +132,7 @@ async function radioUi(info) {
     const list = (Array.isArray(recs) ? recs : recs.recordings || []);
     body.innerHTML = list.length ? `<div class="flist">${list.slice(0, 50).map(r => `<button data-rec="${esc(r.name)}">${esc(r.name.replace(/\.m4a$/, ""))}</button>`).join("")}</div>`
       : `<p class="muted">${t("no_recs")}</p>`;
-    body.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => playHere("/api/family/radio/file/" + encodeURIComponent(b.dataset.rec)));
+    body.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => playHere("/api/family/radio/file/" + encodeURIComponent(b.dataset.rec), b.dataset.rec.replace(/\.m4a$/, "")));
     return;
   }
   body.innerHTML = `<div class="flist">${st.stations.map(s => `<button data-st="${esc(s.id)}" class="${R.station === s.id ? "on" : ""}">${esc(s.name)}</button>`).join("")}</div>
@@ -138,9 +142,9 @@ async function radioUi(info) {
   if (!R.station) { act.innerHTML = `<p class="muted">${t("pick_station")}</p>`; return; }
   act.innerHTML = `<div class="fbtns"><button class="primary" data-here>${t("here")}</button><button data-pi>${t("onpi")}</button></div>
     <details class="fhow"><summary>${t("guide")}</summary><div data-guide>…</div></details>`;
-  act.querySelector("[data-here]").onclick = () => playHere("/api/family/radio/live/" + R.station + "?fmt=mp3");
+  act.querySelector("[data-here]").onclick = () => playHere("/api/family/radio/live/" + R.station + "?fmt=mp3", name(R.station));
   act.querySelector("[data-pi]").onclick = async () => {
-    try { await post("/api/family/radio/local", {kind: "live", target: R.station}); radioUi(info); } catch (e) { toast(e.message); }
+    try { await post("/api/family/radio/local", {kind: "live", target: R.station}); radioUi(info); piNow(); } catch (e) { toast(e.message); }
   };
   act.querySelector("details").addEventListener("toggle", async e => {
     if (!e.target.open) return;
@@ -159,7 +163,39 @@ async function radioUi(info) {
     });
   });
 }
-function playHere(url) { const a = $("#fam-audio"); a.src = url; a.controls = true; a.classList.remove("hidden"); a.play().catch(() => {}); a.scrollIntoView({block: "nearest"}); }
+// ------------------------------------------------------------ 再生中の表示(画面の上に出したまま)
+function playHere(url, title) {
+  const a = $("#fam-audio");
+  a.src = url; a.play().catch(() => {});
+  $("#fam-here-t").textContent = `${t("here_now")}: ${title || ""}`;
+  $("#fam-here").classList.remove("hidden");
+}
+function stopHere() {
+  const a = $("#fam-audio");
+  a.pause(); a.removeAttribute("src"); a.load();   // 生放送は src を外さないと受け取り続ける
+  $("#fam-here").classList.add("hidden");
+}
+const P = {timer: null, names: {}};
+async function piNow() {
+  clearTimeout(P.timer);
+  if (!STATE || !STATE.items.some(x => x.id === "radio")) return;
+  let loc = {};
+  try { loc = await get("/api/family/radio/local"); } catch (e) { /* 次の確認で */ }
+  const row = $("#fam-pi");
+  if (loc.playing) {
+    const w = loc.what || {};
+    $("#fam-pi-t").textContent = `${t("pi_now")}: ${w.kind === "live" ? (P.names[w.target] || w.target || "") : (w.target || "").replace(/\.m4a$/, "")}`;
+    row.classList.remove("hidden");
+  } else row.classList.add("hidden");
+  P.timer = setTimeout(piNow, loc.playing ? 10000 : 30000);
+}
+async function stopPi() {
+  const b = $("#fam-pi-stop"); b.disabled = true;
+  try { await post("/api/family/radio/local", {action: "stop"}); } catch (e) { toast(e.message); }
+  b.disabled = false;
+  piNow();
+  if ($("#radio")) radioUi();
+}
 
 // ------------------------------------------------------------ Pi のテレビで見る(地デジ・録画)
 const T = {tab: "live", timer: null};
@@ -201,4 +237,13 @@ async function pitvUi() {
   if (st.playing) T.timer = setTimeout(pitvUi, 15000);
 }
 
-load();
+const fitPlay = () => { $("#fam-play").style.top = ($(".bar") || {}).offsetHeight + "px"; };
+fitPlay(); addEventListener("resize", fitPlay);
+$("#fam-here-stop").textContent = t("stop");
+$("#fam-pi-stop").textContent = t("stop");
+$("#fam-here-stop").onclick = stopHere;
+$("#fam-pi-stop").onclick = stopPi;
+// 生放送が切れたり、ほかの端末で止めたりしたとき
+$("#fam-audio").addEventListener("ended", stopHere);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) piNow(); });
+load().then(piNow);

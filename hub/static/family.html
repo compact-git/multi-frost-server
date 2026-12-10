@@ -14,13 +14,18 @@
   <header class="bar">
     <div class="brand"><span class="logo">❄</span><span id="fam-name">Multi Frost <b>Server</b></span></div>
   </header>
+  <!-- 再生中の音(この端末・Pi のスピーカー)は、どこまでスクロールしても上に出して止められるようにする -->
+  <div id="fam-play" class="fplay">
+    <div id="fam-here" class="fplayrow hidden"><span class="fplayt">📱 <span id="fam-here-t"></span></span>
+      <audio id="fam-audio" controls preload="none"></audio><button id="fam-here-stop"></button></div>
+    <div id="fam-pi" class="fplayrow hidden"><span class="fplayt">🔊 <span id="fam-pi-t"></span></span><button id="fam-pi-stop"></button></div>
+  </div>
   <main id="fam" class="fam">
     <p class="muted center">…</p>
   </main>
   <p class="muted center" style="margin:24px 0">© compact</p>
 </div>
 <div id="toast" class="toast hidden"></div>
-<audio id="fam-audio" preload="none"></audio>
 <script src="/static/family.js"></script>
 </body>
 </html>
