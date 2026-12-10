@@ -1,0 +1,17 @@
+# 音楽: Music Assistant(NAS の曲を、Pi のスピーカーや開いている端末で聴く)
+# NAS のフォルダーは Pi と同じパス(/srv など)で見えるので、Music Assistant の「ローカルファイル」にそのまま入れる。
+services:
+  music-assistant:
+    image: ${MUSIC_ASSISTANT_IMAGE}
+    container_name: mfs-music-assistant
+    network_mode: host        # Squeezelite(Pi のスピーカー)や端末の自動検出のため
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ${MFS_STATE}/resolv.conf:/etc/resolv.conf:ro
+      - ${MFS_STATE}/music/data:/data
+      - ${MFS_DATA}:${MFS_DATA}:ro
+      - /srv:/srv:ro,rslave
+      - /mnt:/mnt:ro,rslave
+      - /media:/media:ro,rslave
+    restart: unless-stopped

@@ -22,9 +22,11 @@ MODULES = [
     {"id": "nas",    "kind": "omv",      "port": 8080},
     {"id": "tv",     "kind": "compose",  "port": 8888},
     {"id": "media",  "kind": "compose",  "port": 8096},
+    {"id": "music",  "kind": "compose",  "port": 8095},
     {"id": "cloud",  "kind": "compose",  "port": 8081},
     {"id": "radio",  "kind": "internal", "port": None},
     {"id": "game",   "kind": "internal", "port": None},
+    {"id": "audio",  "kind": "internal", "port": None},
     {"id": "assistant", "kind": "internal", "port": None},
     {"id": "minecraft", "kind": "compose", "port": None},
     {"id": "tunnel", "kind": "compose",  "port": None},
@@ -810,6 +812,20 @@ def enable(job, mid):
             run("systemctl daemon-reload", job, check=False)
             run(["systemctl", "enable", "--now", "mfs-assistant"], job, check=False)
 
+    elif mid == "audio":
+        import audio
+        audio.install(job)
+
+    elif mid == "music":
+        import music
+        os.makedirs(os.path.join(STATE_DIR, "music", "data"), exist_ok=True)
+        write_env(mid, {**common_env(cfg, mid), "MUSIC_ASSISTANT_IMAGE": VERSIONS["MUSIC_ASSISTANT_IMAGE"]})
+        ensure_image(job, VERSIONS["MUSIC_ASSISTANT_IMAGE"])
+        compose(job, mid, "up", "-d")
+        music.install_host(job)
+        job.write("Music Assistant を開いて、最初の設定(管理者の作成・音楽フォルダー・Pi のスピーカー)をしてください。"
+                  "手順はカードの「使い方」にあります")
+
     elif mid in ("radio", "ddns"):
         pass  # Hub 内で動く
 
@@ -836,6 +852,12 @@ def disable(job, mid):
     elif mid == "assistant":
         import assistant
         assistant.uninstall(job)
+    elif mid == "audio":
+        import audio
+        audio.uninstall(job)
+    elif mid == "music":
+        import music
+        music.uninstall_host()
     elif mid == "vpn":
         job.write("VPN の停止は VPN Frost Server の画面で行ってください(ここでは表示を切り替えるだけです)")
     m["enabled"] = False
@@ -899,6 +921,18 @@ def status(mid, cfg):
     if mid == "assistant":
         import assistant
         st["ai"] = assistant.status(cfg, full=False)
+    if mid == "audio" and m["enabled"]:
+        import audio
+        st["audio"] = audio.status(cfg)
+    if mid == "music":
+        import music
+        st["music"] = music.status(cfg)
+    if mid == "media" and m["enabled"]:
+        import pitv
+        st["shim"] = pitv.shim_status()
+    if mid == "tv" and m["enabled"]:
+        import pitv
+        st["pitv"] = {"installed": pitv.installed()}
     if mid == "cloud" and m["enabled"]:
         import nccloud
         st["mobile"] = nccloud.addresses(cfg)

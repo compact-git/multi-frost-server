@@ -3,7 +3,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtBytes = n => { if (n == null) return "-"; const u = ["B","KB","MB","GB","TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + u[i]; };
 const host = location.hostname;
-const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", assistant:"🤖", minecraft:"⛏", tunnel:"🌐", ddns:"🔁"};
+const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", audio:"🔊", music:"🎵", assistant:"🤖", minecraft:"⛏", tunnel:"🌐", ddns:"🔁"};
 let STATUS = null;
 
 async function api(path, opt = {}) {
@@ -101,7 +101,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = async () => {
   showPage(b.dataset.tab);
   if (!(await freshTab(b.dataset.tab))) return;
   if (b.dataset.tab === "storage") { loadStorageFeatures(); loadStorage(); loadCloud(); }
-  if (b.dataset.tab === "settings") { loadLink(); loadIp(); loadDns(); loadWifi(); loadUpdate(); if (!window._conInit) { window._conInit = true; initTerm(); } }
+  if (b.dataset.tab === "settings") { loadLink(); loadIp(); loadDns(); loadWifi(); loadUpdate(); loadFamilySet(); if (!window._conInit) { window._conInit = true; initTerm(); } }
 });
 
 // ------------------------------------------------------------ ジョブ
@@ -357,6 +357,7 @@ function cardBody(m) {
         <p class="muted">${t("tv_enc_del_d")}</p>
         <button data-act="save">${t("save")}</button></details>
       ${m.enabled ? `<details data-tvorder><summary>${t("tv_order")}</summary><p class="muted">${t("tv_order_d")}</p><div data-tvchs class="muted">…</div></details>` : ""}
+      ${tvPitvSection(m)}
       <details><summary>${t("tv_vlc")}</summary><div class="muted">${t("tv_vlc_d")}</div>
         <a class="btnlink" href="/api/tv/vlc-windows.zip" download>⬇ ${t("tv_vlc_win")}</a></details>
       <details data-adv><summary>${t("tv_adv")}</summary>
@@ -405,8 +406,9 @@ function cardBody(m) {
       <p class="muted">${t("ab_notes")}</p></details>`;
     return h;
   }
-  case "media":
-    return `<p class="muted">${t("media_kodi")}</p>`;
+  case "media": return mediaBody(m);
+  case "audio": return audioBody(m);
+  case "music": return musicBody(m);
   case "game": return gameBody(m);
   case "assistant": return aiBody(m);
   case "minecraft": return mcBody(m);
@@ -549,6 +551,9 @@ function bindCard(m) {
   });
   if (m.id === "game") bindGame(card, m);
   if (m.id === "assistant") bindAi(card, m);
+  if (m.id === "audio") bindAudio(card, m);
+  if (m.id === "music") bindMusic(card, m);
+  if (m.id === "media") bindMedia(card, m);
   if (m.id === "minecraft") bindMc(card, m);
   if (m.id === "cloud") bindNc(card, m);
   act("nas-fix", async () => { const r = await post("/api/nas/fix"); showJob(r.job); });
@@ -562,6 +567,7 @@ function bindCard(m) {
   act("scan", async () => { const r = await post("/api/tv/scan"); showJob(r.job); });
   const tvo = card.querySelector("[data-tvorder]");
   if (tvo) tvo.addEventListener("toggle", () => { if (tvo.open) tvOrderLoad(card); });
+  act("tv-pitv", async () => { try { const r = await post("/api/tv/pitv-install"); showJob(r.job); } catch (e) { toast(e.message); } });
   act("tv-card", async e => {
     const out = card.querySelector("[data-tvcard]"), b = e.target;
     b.disabled = true; out.className = "muted"; out.textContent = t("tv_cardtest_now");

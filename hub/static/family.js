@@ -1,0 +1,204 @@
+"use strict";
+// 家族向けのページ:家族が普段使う画面への入り口と、ラジオ・テレビ(Pi)・ゲームの電源・Bluetooth のペアリングだけ。
+const EN = !/^ja/i.test(navigator.language || "ja");
+const W = {
+  load_err: ["読み込めませんでした", "Could not load"],
+  tv: ["テレビ・録画", "TV & recordings"], tv_open: ["この端末で見る", "Watch on this device"],
+  tv_d: ["番組表・放送・録画を、この端末で見ます(EPGStation)。", "Watch the guide, live TV and recordings on this device (EPGStation)."],
+  pitv: ["Pi のテレビで見る", "Watch on the Pi's TV"], pitv_ch: ["放送中", "Live"], pitv_rec: ["録画", "Recordings"],
+  pitv_now: ["テレビで再生中", "Playing on the TV"], stop: ["止める", "Stop"], pause: ["一時停止 / 再開", "Pause / resume"],
+  back: ["◀ 30 秒", "◀ 30 s"], fwd: ["30 秒 ▶", "30 s ▶"], vol: ["音量", "Volume"],
+  media: ["動画", "Videos"], media_d: ["NAS の動画を見ます(Jellyfin)。スマホ・テレビの Jellyfin アプリでも見られます。",
+    "Watch videos from the NAS (Jellyfin). The Jellyfin app works on phones and TVs too."],
+  media_open: ["Jellyfin を開く", "Open Jellyfin"], media_shim: ["Jellyfin アプリの再生ボタンの横にある「再生先」(キャストのマーク)で「%s」を選ぶと、Pi のテレビに映ります。",
+    "In the Jellyfin app, choose \"%s\" as the playback device (cast icon) to play on the Pi's TV."],
+  app_dl: ["アプリを入れる", "Get the app"],
+  radio: ["ラジオ", "Radio"], here: ["この端末で聴く", "Listen here"], onpi: ["Pi のスピーカーで鳴らす", "Play on the Pi speaker"],
+  pi_now: ["Pi のスピーカーで再生中", "Playing on the Pi speaker"], recs: ["録音した番組", "Recordings"], guide: ["今日の番組表", "Today's guide"],
+  reserve: ["録音を予約", "Record"], reserved: ["予約しました", "Scheduled"], no_recs: ["まだありません", "None yet"],
+  pick_station: ["放送局を選んでください", "Choose a station"],
+  music: ["音楽", "Music"], music_d: ["NAS の曲を聴きます(Music Assistant)。画面の下で、聴く場所(この端末 / Pi のスピーカー)を選べます。",
+    "Listen to music from the NAS (Music Assistant). Choose where to play (this device / the Pi speaker) at the bottom of its screen."],
+  music_open: ["Music Assistant を開く", "Open Music Assistant"],
+  speaker: ["家のスピーカーで鳴らす", "Play on the home speaker"],
+  speaker_d: ["スマホ・PC のアプリで再生している音を、Pi のスピーカーから鳴らせます。", "Play the sound from apps on your phone or PC through the Pi speaker."],
+  airplay: ["iPhone・iPad・Mac:コントロールセンター(またはアプリ)の AirPlay のマークから「%s」を選びます。",
+    "iPhone, iPad, Mac: choose \"%s\" from the AirPlay icon (Control Center or the app)."],
+  bt: ["Android・iPhone・PC:Bluetooth の設定で「%s」を選びます。初めての端末は、先に下のボタンを押してから選びます(2 分間)。",
+    "Android, iPhone, PC: pick \"%s\" in Bluetooth settings. For a new device, press the button below first (2 minutes)."],
+  pair: ["ペアリングを受け付ける(2 分間)", "Accept pairing (2 minutes)"], pairing: ["受け付け中(あと %s 秒)", "Accepting (%s s left)"],
+  game: ["レトロゲーム", "Retro games"], game_on: ["電源を入れる(テレビに映す)", "Turn on (show on the TV)"], game_off: ["電源を切る", "Turn off"],
+  game_d: ["コントローラーの START と SELECT を同時に押すとメニューが開きます。", "Press START and SELECT together for the menu."],
+  game_state_on: ["電源 ON", "ON"], game_state_off: ["電源 OFF", "OFF"],
+  cloud: ["写真・ファイル", "Photos & files"], cloud_d: ["スマホの写真のバックアップや、ファイルの置き場です(Nextcloud)。", "Phone photo backup and file storage (Nextcloud)."],
+  cloud_open: ["Nextcloud を開く", "Open Nextcloud"],
+  nas: ["NAS(共有フォルダー)", "NAS (shared folders)"], nas_d: ["アドレスをコピーして、端末のファイルの画面で開きます。ユーザー名とパスワードは、家の管理者に聞いてください。",
+    "Copy the address and open it in your device's file manager. Ask the home admin for the user name and password."],
+  nas_how: ["開き方", "How to open"],
+  nas_how_body: ["<b>Windows</b>:エクスプローラーのアドレス欄に \\\\ で始まるアドレスを貼る<br><b>Mac</b>:Finder の「移動」→「サーバへ接続」に smb:// のアドレスを入れる<br><b>iPhone・iPad</b>:「ファイル」アプリ →「…」→「サーバへ接続」に smb:// のアドレス<br><b>Android</b>:SMB に対応したファイルアプリ(例:CX ファイルエクスプローラー)で「ネットワーク」から追加",
+    "<b>Windows</b>: paste the \\\\ address into File Explorer<br><b>Mac</b>: Finder → Go → Connect to Server, enter the smb:// address<br><b>iPhone/iPad</b>: Files app → … → Connect to Server<br><b>Android</b>: use a file manager with SMB support"],
+  copy: ["コピー", "Copy"], copied: ["コピーしました", "Copied"], busy: ["使用中", "In use"], none: ["今使える機能はありません。家の管理者に聞いてください。", "Nothing is available right now. Ask the home admin."],
+};
+const t = (k, ...a) => { let s = (W[k] || [k, k])[EN ? 1 : 0]; a.forEach(x => s = s.replace("%s", x)); return s; };
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+let toastT = null;
+function toast(msg) { const el = $("#toast"); el.textContent = msg; el.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add("hidden"), 3500); }
+async function get(u) { const r = await fetch(u, {cache: "no-store"}); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; }
+async function post(u, body) {
+  const r = await fetch(u, {method: "POST", cache: "no-store", headers: {"X-MFS": "1", "Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j;
+}
+function copy(s) { try { navigator.clipboard.writeText(s); } catch (e) { /* 古いブラウザ */ } toast(t("copied")); }
+
+const ICO = {tv: "📺", media: "🎞", radio: "📻", music: "🎵", speaker: "🔊", game: "🎮", cloud: "☁", nas: "🗄"};
+const card = (id, title, body) => `<section class="fcard" id="f-${id}"><h2><span class="ico">${ICO[id]}</span>${esc(title)}</h2>${body}</section>`;
+let STATE = null;
+
+async function load() {
+  try { STATE = await get("/api/family/state"); } catch (e) { $("#fam").innerHTML = `<p class="err">${t("load_err")}: ${esc(e.message)}</p>`; return; }
+  $("#fam-name").textContent = STATE.name;
+  document.title = STATE.name;
+  const by = Object.fromEntries(STATE.items.map(x => [x.id, x]));
+  let h = "";
+  if (by.tv) h += card("tv", t("tv"), `<p class="muted">${t("tv_d")}</p>
+    <div class="fbtns"><a class="primary" href="${esc(by.tv.url)}" target="_blank" rel="noopener">${t("tv_open")}</a></div>
+    ${by.tv.pitv ? `<h3 style="margin:10px 0 0;font-size:15px">${t("pitv")}</h3><div id="pitv"></div>` : ""}`);
+  if (by.media) h += card("media", t("media"), `<p class="muted">${t("media_d")}</p>
+    <div class="fbtns"><a class="primary" href="${esc(by.media.url)}" target="_blank" rel="noopener">${t("media_open")}</a>
+      <a href="https://jellyfin.org/downloads/" target="_blank" rel="noopener">${t("app_dl")}</a></div>
+    ${by.media.shim ? `<p class="muted">📺 ${t("media_shim", esc(STATE.name))}</p>` : ""}`);
+  if (by.radio) h += card("radio", t("radio"), `<div id="radio">…</div>`);
+  if (by.music) h += card("music", t("music"), `<p class="muted">${t("music_d")}</p>
+    <div class="fbtns"><a class="primary" href="${esc(by.music.url)}" target="_blank" rel="noopener">${t("music_open")}</a></div>`);
+  if (by.speaker) {
+    const s = by.speaker;
+    h += card("speaker", t("speaker"), `<p class="muted">${t("speaker_d")}</p>
+      ${s.airplay ? `<p>${t("airplay", esc(s.name))}</p>` : ""}
+      ${s.bluetooth ? `<p>${t("bt", esc(s.name))}</p>${s.pair ? `<div class="fbtns"><button data-pair>${s.pairing_left ? t("pairing", s.pairing_left) : t("pair")}</button></div>` : ""}` : ""}`);
+  }
+  if (by.game) h += card("game", t("game"), `<p><span class="chip ${by.game.on ? "ok" : ""}">${t(by.game.on ? "game_state_on" : "game_state_off")}</span></p>
+    ${!by.game.on && by.game.busy ? `<p class="muted">${t("busy")}</p>` : ""}
+    <div class="fbtns">${by.game.on ? `<button data-game="0">${t("game_off")}</button>` : `<button class="primary" data-game="1" ${by.game.busy ? "disabled" : ""}>${t("game_on")}</button>`}</div>
+    <p class="muted">${t("game_d")}</p>`);
+  if (by.cloud) h += card("cloud", t("cloud"), `<p class="muted">${t("cloud_d")}</p>
+    <div class="fbtns"><a class="primary" href="${esc(by.cloud.url)}" target="_blank" rel="noopener">${t("cloud_open")}</a>
+      <a href="https://nextcloud.com/install/#install-clients" target="_blank" rel="noopener">${t("app_dl")}</a></div>`);
+  if (by.nas) h += card("nas", t("nas"), `<p class="muted">${t("nas_d")}</p>
+    ${by.nas.shares.map(n => { const w = `\\\\${by.nas.ip}\\${n}`, u = `smb://${by.nas.ip}/${n}`;
+      return `<p style="margin:10px 0 0"><b>${esc(n)}</b></p><div class="fcode"><code>${esc(w)}</code><button data-copy="${esc(w)}">${t("copy")}</button></div>
+        <div class="fcode"><code>${esc(u)}</code><button data-copy="${esc(u)}">${t("copy")}</button></div>`; }).join("")}
+    <details class="fhow"><summary>${t("nas_how")}</summary><p class="muted">${t("nas_how_body")}</p></details>`);
+  $("#fam").innerHTML = h || `<p class="muted center">${t("none")}</p>`;
+  bind(by);
+}
+
+function bind(by) {
+  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copy(b.dataset.copy));
+  const pb = $("[data-pair]");
+  if (pb) pb.onclick = async () => { pb.disabled = true; try { await post("/api/family/pair"); load(); } catch (e) { toast(e.message); pb.disabled = false; } };
+  document.querySelectorAll("[data-game]").forEach(b => b.onclick = async () => {
+    b.disabled = true; try { await post("/api/family/game", {on: b.dataset.game === "1"}); } catch (e) { toast(e.message); } load();
+  });
+  if (by.radio) radioUi(by.radio);
+  if (by.tv && by.tv.pitv) pitvUi();
+}
+
+// ------------------------------------------------------------ ラジオ
+const R = {station: null, tab: "live"};
+async function radioUi(info) {
+  const box = $("#radio");
+  let st;
+  try { st = await get("/api/family/radio/stations"); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const loc = await get("/api/family/radio/local").catch(() => ({}));
+  const name = id => (st.stations.find(s => s.id === id) || {}).name || id;
+  box.innerHTML = `${loc.playing ? `<div class="fnow">🔊 ${t("pi_now")}: <b>${esc(loc.what && loc.what.kind === "live" ? name(loc.what.target) : (loc.what || {}).target || "")}</b>
+      <div class="fbtns"><button data-rstop>${t("stop")}</button></div>
+      <div class="fvol">${t("vol")}<input type="range" min="0" max="150" value="${loc.volume || 80}" data-rvol></div></div>` : ""}
+    <div class="ftabs"><button data-rt="live" class="${R.tab === "live" ? "on" : ""}">${t("radio")}</button><button data-rt="recs" class="${R.tab === "recs" ? "on" : ""}">${t("recs")}</button></div>
+    <div data-rbody></div>`;
+  box.querySelectorAll("[data-rt]").forEach(b => b.onclick = () => { R.tab = b.dataset.rt; radioUi(info); });
+  const stop = box.querySelector("[data-rstop]");
+  if (stop) stop.onclick = async () => { await post("/api/family/radio/local", {action: "stop"}).catch(e => toast(e.message)); radioUi(info); };
+  const vol = box.querySelector("[data-rvol]");
+  if (vol) vol.onchange = async () => { await post("/api/family/radio/local", {kind: loc.what.kind, target: loc.what.target, volume: +vol.value}).catch(e => toast(e.message)); };
+  const body = box.querySelector("[data-rbody]");
+  if (R.tab === "recs") {
+    const recs = await get("/api/family/radio/recordings").catch(() => []);
+    const list = (Array.isArray(recs) ? recs : recs.recordings || []);
+    body.innerHTML = list.length ? `<div class="flist">${list.slice(0, 50).map(r => `<button data-rec="${esc(r.name)}">${esc(r.name.replace(/\.m4a$/, ""))}</button>`).join("")}</div>`
+      : `<p class="muted">${t("no_recs")}</p>`;
+    body.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => playHere("/api/family/radio/file/" + encodeURIComponent(b.dataset.rec)));
+    return;
+  }
+  body.innerHTML = `<div class="flist">${st.stations.map(s => `<button data-st="${esc(s.id)}" class="${R.station === s.id ? "on" : ""}">${esc(s.name)}</button>`).join("")}</div>
+    <div data-ract></div>`;
+  body.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { R.station = b.dataset.st; radioUi(info); });
+  const act = body.querySelector("[data-ract]");
+  if (!R.station) { act.innerHTML = `<p class="muted">${t("pick_station")}</p>`; return; }
+  act.innerHTML = `<div class="fbtns"><button class="primary" data-here>${t("here")}</button><button data-pi>${t("onpi")}</button></div>
+    <details class="fhow"><summary>${t("guide")}</summary><div data-guide>…</div></details>`;
+  act.querySelector("[data-here]").onclick = () => playHere("/api/family/radio/live/" + R.station + "?fmt=mp3");
+  act.querySelector("[data-pi]").onclick = async () => {
+    try { await post("/api/family/radio/local", {kind: "live", target: R.station}); radioUi(info); } catch (e) { toast(e.message); }
+  };
+  act.querySelector("details").addEventListener("toggle", async e => {
+    if (!e.target.open) return;
+    const g = act.querySelector("[data-guide]");
+    let ps;
+    try { ps = await get("/api/family/radio/programs?station=" + encodeURIComponent(R.station)); } catch (x) { g.textContent = x.message; return; }
+    const now = new Date(), stamp = d => `${d.slice(8, 10)}:${d.slice(10, 12)}`;
+    const nowS = now.getFullYear() + String(now.getMonth() + 1).padStart(2, "0") + String(now.getDate()).padStart(2, "0") + String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0") + "00";
+    g.innerHTML = `<div class="flist">${ps.filter(p => p.to > nowS).map((p, i) => `<div class="fnow" style="border-color:var(--line);background:transparent">
+        <b>${stamp(p.ft)}–${stamp(p.to)}</b> ${esc(p.title)}<span class="sub muted">${esc(p.pfm)}</span>
+        ${info.reserve && p.ft > nowS ? `<div class="fbtns"><button data-res="${i}">${t("reserve")}</button></div>` : ""}</div>`).join("")}</div>`;
+    const future = ps.filter(p => p.to > nowS);
+    g.querySelectorAll("[data-res]").forEach(b => b.onclick = async () => {
+      const p = future[+b.dataset.res];
+      try { await post("/api/family/radio/reserve", p); toast(t("reserved")); b.disabled = true; } catch (x) { toast(x.message); }
+    });
+  });
+}
+function playHere(url) { const a = $("#fam-audio"); a.src = url; a.controls = true; a.classList.remove("hidden"); a.play().catch(() => {}); a.scrollIntoView({block: "nearest"}); }
+
+// ------------------------------------------------------------ Pi のテレビで見る(地デジ・録画)
+const T = {tab: "live", timer: null};
+async function pitvUi() {
+  const box = $("#pitv");
+  if (!box) return;
+  let st;
+  try { st = await get("/api/family/pitv"); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  box.innerHTML = `${st.playing ? `<div class="fnow">📺 ${t("pitv_now")}: <b>${esc((st.what || {}).title || "")}</b>
+      <div class="fbtns"><button data-tc="pause">${t("pause")}</button>${st.what.kind === "recorded" ? `<button data-tc="back">${t("back")}</button><button data-tc="fwd">${t("fwd")}</button>` : ""}<button data-tc="stop">${t("stop")}</button></div>
+      <div class="fvol">${t("vol")}<input type="range" min="0" max="130" value="${Math.round(st.volume || 100)}" data-tvol></div></div>`
+      : st.busy ? `<p class="muted">${t("busy")}</p>` : ""}
+    <div class="ftabs"><button data-tt="live" class="${T.tab === "live" ? "on" : ""}">${t("pitv_ch")}</button><button data-tt="rec" class="${T.tab === "rec" ? "on" : ""}">${t("pitv_rec")}</button></div>
+    <div data-tbody>…</div>`;
+  box.querySelectorAll("[data-tt]").forEach(b => b.onclick = () => { T.tab = b.dataset.tt; pitvUi(); });
+  box.querySelectorAll("[data-tc]").forEach(b => b.onclick = async () => {
+    const a = b.dataset.tc;
+    try {
+      if (a === "stop") await post("/api/family/pitv", {action: "stop"});
+      else if (a === "pause") await post("/api/family/pitv", {action: "pause"});
+      else await post("/api/family/pitv", {action: "seek", value: a === "back" ? -30 : 30});
+    } catch (e) { toast(e.message); }
+    pitvUi();
+  });
+  const vol = box.querySelector("[data-tvol]");
+  if (vol) vol.onchange = () => post("/api/family/pitv", {action: "volume", value: +vol.value}).catch(e => toast(e.message));
+  const body = box.querySelector("[data-tbody]");
+  try {
+    const list = T.tab === "live" ? await get("/api/family/pitv/channels") : await get("/api/family/pitv/recorded");
+    body.innerHTML = `<div class="flist">${list.map((x, i) => `<button data-tp="${i}">${esc(x.name)}${x.startAt ? `<span class="sub">${new Date(x.startAt).toLocaleString()}</span>` : ""}</button>`).join("")}</div>`;
+    body.querySelectorAll("[data-tp]").forEach(b => b.onclick = async () => {
+      const x = list[+b.dataset.tp];
+      b.disabled = true;
+      try { await post("/api/family/pitv", {action: "play", kind: T.tab === "live" ? "live" : "recorded", id: x.id, title: x.name}); } catch (e) { toast(e.message); }
+      pitvUi();
+    });
+  } catch (e) { body.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  clearTimeout(T.timer);
+  if (st.playing) T.timer = setTimeout(pitvUi, 15000);
+}
+
+load();

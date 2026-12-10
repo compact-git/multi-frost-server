@@ -403,6 +403,10 @@ def power(on):
         return status_power()
     if not installed():
         raise RuntimeError("レトロゲームがまだ入っていません。先にカードのスイッチで ON にしてください")
+    import pitv
+    b = pitv.busy(exclude="game")      # テレビ(HDMI)は、先に使っているほうを優先
+    if b:
+        raise RuntimeError(pitv.BUSY_MSG[b])
     import radio
     radio.local_stop()            # HDMI の音をゲームに渡す
     write_config()

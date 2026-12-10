@@ -159,6 +159,12 @@ def devices():
             else:
                 spk.append({"id": f"plughw:CARD={c['id']},DEV=0", "name": label})
     bt = _bt_devices()
+    try:
+        import audio
+        if audio.out_device() == "mfs_out":
+            spk.insert(0, {"id": "mfs_out", "name": "Pi の音声出力(標準のスピーカー)"})
+    except Exception:  # noqa: BLE001
+        pass
     return {"mics": mics + bt, "speakers": spk + bt}
 
 

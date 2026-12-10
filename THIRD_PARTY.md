@@ -14,6 +14,10 @@
 | NAS | openmediavault 8 | GPL-3.0 | openmediavault / omv-extras |
 | クラウド | Nextcloud / MariaDB / Redis | AGPL-3.0 / GPL-2.0 / BSD・RSAL ほか | Docker Hub 公式イメージ |
 | メディア | Jellyfin | GPL-2.0 | Docker Hub jellyfin/jellyfin |
+| メディア | Jellyfin MPV Shim / mpv | GPL-3.0 / GPL-2.0+ | PyPI / Debian(使うときだけ) |
+| 音楽 | Music Assistant | Apache-2.0 | GHCR music-assistant/server |
+| 音楽 | Squeezelite | GPL-3.0 | Debian |
+| Pi の音声出力 | shairport-sync / bluez-alsa / bluez-tools | MIT / MIT / GPL-2.0 | Debian |
 | 外部公開 | cloudflared | Apache-2.0 | Docker Hub cloudflare/cloudflared |
 | レトロゲーム | RetroArch / libretro の各コア | GPL-3.0 ほか(コアごとに異なる) | Debian |
 | レトロゲーム(追加のコア) | Mupen64Plus-Next・Beetle PCE FAST・PCSX ReARMed・FinalBurn Neo・MAME 2003-Plus | GPL-2.0 ほか。FinalBurn Neo と MAME 2003-Plus は非営利に限る独自ライセンス | 導入時に buildbot.libretro.com から取得(キットには含まない) |

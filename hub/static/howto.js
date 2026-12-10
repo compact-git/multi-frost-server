@@ -105,6 +105,24 @@ howto_assistant:`<ol>
 <p><b>できること</b>:調べもの(検索つきの AI が最新の情報を調べます)、英語の練習(英語で話しかけると英語で答えます。「〜は英語で何て言う?」「この発音で合ってる?」など)、雑談。</p>
 <p class="muted">会話は Pi のメモリーの中だけで、声は残しません。無料枠を使うので、1 日に使える回数には上限があります。聞き取り・答え・読み上げには、Groq・Google・Microsoft(Edge の読み上げ)のサービスを使うため、話した内容はそれらに送られます。呼びかけ言葉の聞き取りは Pi の中だけで行います。</p>`,
 
+howto_audio:`<ol>
+<li><b>スピーカーをつなぐ</b>:USB スピーカー・3.5mm(Pi 4)・HDMI のテレビのどれかにつなぎます。</li>
+<li><b>ON にする</b>:スイッチを ON にすると、AirPlay と Bluetooth の受け手を入れます(数分)。</li>
+<li><b>標準のスピーカーを選ぶ</b>:「スピーカー」で出し先と Pi の名前(例:リビング)を決めて「テスト」→「保存」します。</li>
+<li><b>スマホから鳴らす</b>:iPhone は AirPlay のマークから Pi の名前を選びます。Android・PC は「ペアリングを受け付ける」を押してから、Bluetooth の設定で Pi の名前を選びます。</li></ol>
+<p class="muted">家族は「家族向けのページ」の「家のスピーカーで鳴らす」から、同じ手順を見られます。</p>`,
+
+howto_music:`<ol>
+<li><b>先に「Pi の音声出力」を ON</b>にして、標準のスピーカーを選んでおきます(Pi のスピーカーで鳴らすため)。</li>
+<li><b>ON にする</b>:Music Assistant と、Pi のスピーカー(Squeezelite)を入れます(数分)。</li>
+<li><b>音楽フォルダーを選ぶ</b>:「音楽フォルダー」で NAS の音楽のフォルダーを追加して保存します。</li>
+<li><b>Music Assistant の最初の設定</b>(初回だけ。「開く」から):
+  <ol><li>管理者のアカウントを作ります。</li>
+  <li>設定 →「音楽の提供元」→ 追加 →「ローカルファイル」を選び、「フォルダー」に、カードでコピーしたパスを入れて保存します。</li>
+  <li>設定 →「プレーヤーの提供元」→ 追加 →「Squeezelite」を選んで保存します。少しすると、Pi の名前のプレーヤーが出ます。</li></ol></li>
+<li><b>聴く</b>:曲を選び、画面の下のプレーヤーで「Pi の名前」(Pi のスピーカー)か「この端末」を選びます。</li></ol>
+<p class="muted">Music Assistant の画面の名前は、版によって少し違うことがあります。家族は「家族向けのページ」の「音楽」から開きます。</p>`,
+
 howto_game:`<ol>
 <li><b>入れる</b>:スイッチを ON にすると、RetroArch と、この OS で使える各機種のエミュレーター(コア)を自動で入れます。NINTENDO64・PCエンジン・プレイステーション・NEOGEO・MAME(アーケード)のコアは、OS に無いので libretro の配布元から自動で取ってきます。コアは自分で追加する必要はありません。「ROM」の機種一覧で「エミュレーターなし」と出る機種は、「ROM」の「追加のコアを取得・更新」を押すと使えるようになることがあります。</li>
 <li><b>ROM を用意する</b>:ご自身が持っているソフトから、吸い出し機器(カートリッジ用の吸い出し器など)やパソコンのドライブで吸い出したファイルを使います。ディスクのソフトは <code>.cue</code> と <code>.bin</code>、または <code>.chd</code> にします。</li>
@@ -185,6 +203,15 @@ howto_assistant:`<ol><li>Plug a USB microphone (or a USB speakerphone) into the 
 <li>Say "<b>Hey Jarvis</b>" (works right away), wait for the beep and ask. Answers are 3–4 spoken sentences; say "show it on the screen" for details on this card.</li>
 <li>For a Japanese wake word, pick one under Wake words, record your voice a few times and press Train (30–60 min on a Pi 5, or start at 1:00 AM). Then select it.</li></ol>
 <p class="muted">Conversations stay only in memory; voice is never kept. Speech recognition, answers and speech use Groq, Google and Microsoft (Edge speech), so what you say is sent to them. Wake word detection runs only on the Pi.</p>`,
+howto_audio:`<ol><li>Connect a USB speaker, 3.5 mm (Pi 4) or the HDMI TV.</li>
+<li>Turn ON (installs the AirPlay and Bluetooth receivers).</li>
+<li>Under Speaker, choose the default speaker and the Pi name, Test and Save.</li>
+<li>iPhone: pick the Pi from the AirPlay icon. Android/PC: press Accept pairing, then pick the Pi in Bluetooth settings.</li></ol>`,
+howto_music:`<ol><li>Turn ON Pi audio output first and choose the default speaker.</li>
+<li>Turn ON (installs Music Assistant and the Pi speaker player).</li>
+<li>Add your NAS music folders under Music folders and save.</li>
+<li>First time in Music Assistant (Open): create the admin account; Settings → Music sources → add Local files with the copied path; Settings → Player providers → add Squeezelite. A player with the Pi's name appears.</li>
+<li>Pick music and choose the Pi or "This device" as the player.</li></ol>`,
 howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cores automatically. N64, PC Engine, PlayStation, NEOGEO and MAME (arcade) cores are downloaded from libretro (button "Get / update extra cores" under ROMs). NEOGEO needs <code>neogeo.zip</code> in the NEOGEO ROM folder; MAME uses MAME 2003-Plus (0.78) ROM sets.</li>
 <li>Use ROMs dumped from software you own; upload them under ROMs (zip is OK).</li>
 <li>BIOS (dumped from your own console): PlayStation <code>scph5500/5501/5502.bin</code> (required), PC Engine CD <code>syscard3.pce</code>, Disk System <code>disksys.rom</code>, optional GBA <code>gba_bios.bin</code>, DS <code>bios7.bin</code> <code>bios9.bin</code> <code>firmware.bin</code>.</li>

@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.49
+# Multi Frost Server v0.9.50
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -262,6 +262,31 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 - **録音の保存先**:ラジオ画面の「録音の保存先」で、「保存先 → クラウドストレージ」でつないだもの(Google ドライブ・Dropbox・家の NAS など)を選ぶと、録音が終わるたびにそこのフォルダへ移します。移し終えるまで Pi の録音は消しません。保存先がつながっていないときは Pi に残し、5分ごとに送り直します。
 - ラジオ画面は、ホームのラジオのカードの「開く」から開きます(`http://<Pi>/#radio` で直接も開けます)。
 
+### 音楽・Pi の音声出力・Pi のテレビ
+
+役割は次のように分けています(中のアプリができることを全部使うのではなく、担当を 1 つに決めています)。
+
+| やりたいこと | 使うもの |
+|---|---|
+| NAS の動画を見る | メディアサーバー(Jellyfin。主に動画の再生用) |
+| NAS の曲を聴く | 音楽(Music Assistant。主に音楽の再生用) |
+| スマホ・PC のアプリの音(サブスクなど)を家のスピーカーで鳴らす | Pi の音声出力(AirPlay・Bluetooth の受け手) |
+| スマホで撮った写真・動画 | オンラインストレージ(Nextcloud) |
+
+- **Pi の音声出力**:Pi から鳴らす音の出し先(標準のスピーカー)を 1 か所で選びます。ラジオの Pi 再生・音楽・AirPlay・Bluetooth が使います(ALSA の `mfs_out`)。USB・3.5mm のスピーカーは dmix で同時に鳴らせます。AirPlay は shairport-sync、Bluetooth は bluez-alsa(A2DP)と bt-agent(暗証番号なし・「ペアリングを受け付ける」を押した 2 分間だけ)。
+- **音楽**:Music Assistant(Docker・ポート 8095)と、Pi のスピーカー用の Squeezelite。NAS のフォルダーは Pi と同じパスで見えるので、カードでコピーしたパスを Music Assistant の「ローカルファイル」に入れます。最初の設定(管理者・ローカルファイル・Squeezelite)は Music Assistant の画面で行います。
+- **Pi のテレビ(HDMI)**:
+  - Jellyfin:カードで Jellyfin のアカウントを入れると、Jellyfin MPV Shim が入り、Jellyfin アプリの「再生先」に Pi が出ます(スマホがリモコン)。
+  - 地デジ:カードで「使えるようにする」と mpv が入り、家族向けのページから放送・録画を Pi のテレビに映せます(Pi 5 は無変換、Pi 4 は 720p)。
+  - レトロゲーム・地デジ・Jellyfin は、先に使っているほうを優先します(あとから使おうとすると「使用中」)。
+
+### 家族向けのページ
+
+`http://<Pi>/family` は、家族が普段使う画面への入り口です。ログインなしで開けて、設定は変えられません。家の Wi-Fi・LAN(または VPN)から開いたときだけ使えます(Cloudflare Tunnel など外からは開けません)。
+
+- 出すもの(使える状態のものだけ):テレビ・録画(EPGStation と Pi のテレビで見る)、動画(Jellyfin)、ラジオ(この端末で聴く・Pi のスピーカーで鳴らす・録音を聴く・予約)、音楽(Music Assistant)、家のスピーカーで鳴らす(AirPlay・Bluetooth の手順とペアリングのボタン)、レトロゲーム(電源の ON/OFF)、写真・ファイル(Nextcloud)、NAS(共有フォルダーのアドレスと開き方)。
+- 管理画面の「設定 → 家族向けのページ」で、ページを使うか、出す機能、家族に許可する操作(ラジオの予約・Bluetooth のペアリング)を選べます。
+
 ### AI アシスタント(オマケ機能)
 
 呼びかけて話せる AI スピーカーです。調べもの(検索つきの AI)、英語の練習、雑談に使えます。無料枠だけで使える構成です。
@@ -368,7 +393,7 @@ VPN Frost Server 側で決めてほしいこと:
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.49 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.50 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -380,6 +405,7 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] PX-S1UD の認識(smsusb ドライバ + `isdbt_rio.inp`)
 - [ ] Mirakurun 4.0.0-beta.18 + dvbv5-zap + dvbconf のチャンネル名と、チャンネルスキャンの結果
 - [ ] コンテナ内 pcscd + arib-b25-stream-test による B-CAS での解除
+- [ ] Pi の音声出力(dmix の mfs_out・shairport-sync・bluez-alsa の A2DP の受け手・bt-agent)、Music Assistant と Squeezelite、Jellyfin MPV Shim の DRM 出力とログイン、地デジの Pi のテレビでの再生(mpv)、HDMI の取り合い、家族向けのページ
 - [ ] 地デジ:録画後の MP4 の自動変換(EPGStation の API)、Windows の VLC 準備ファイル、ブラウザでの HLS の初期値
 - [ ] EPGStation の版(`versions.lock` に v2.10.0-debian と書いた行は要確認)と、Pi 5 での 720p / 1080p 変換時の CPU 負荷・遅延
 - [ ] openmediavault 8 の導入(`-n -r`)と、8080 番への移動(`omv-rpc WebGui setSettings`)
@@ -417,7 +443,7 @@ VPN Frost Server 側で決めてほしいこと:
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py hlspull.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py netlink.py game.py nccloud.py minecraft.py term.py assistant.py assistant_core.py wakeword.py wakeword_store.py yamlmerge.py static/
+  app.py core.py modules.py radio.py hlspull.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py netlink.py game.py nccloud.py minecraft.py term.py assistant.py assistant_core.py wakeword.py wakeword_store.py yamlmerge.py audio.py music.py pitv.py family.py static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品

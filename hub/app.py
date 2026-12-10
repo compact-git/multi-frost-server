@@ -30,6 +30,10 @@ import radio  # noqa: E402
 import storage  # noqa: E402
 import adblock  # noqa: E402
 import assistant  # noqa: E402
+import audio  # noqa: E402
+import family  # noqa: E402
+import music  # noqa: E402
+import pitv  # noqa: E402
 import assistant_core  # noqa: E402
 import wakeword_store  # noqa: E402
 import cloud  # noqa: E402
@@ -44,6 +48,8 @@ SETTING_KEYS = {
     "tunnel": {"token", "hosts_json"},
     "radio": {"buffer_sec"},
     "tv": {"encode_mp4", "encode_delete_ts"},
+    "audio": {"device", "name", "airplay", "bluetooth", "tv_audio"},
+    "music": {"dirs"},
     "ddns": {"mydns_id", "mydns_password", "mydns_ipv6", "custom_urls", "interval_min"},
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
     "game": {"audio_device"},
@@ -101,9 +107,9 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("too large")
         return self.rfile.read(n)
 
-    def send_index(self):
+    def send_index(self, page="index.html"):
         """index.html の /static/… に版番号を付けて返す(キットを更新したら必ず新しい画面のファイルを読む)。"""
-        with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
+        with open(os.path.join(STATIC, page), encoding="utf-8") as f:
             html = f.read()
         v = re.sub(r"[^\w.-]", "", str(core.VERSIONS.get("KIT_VERSION") or "0"))
         html = re.sub(r'((?:src|href)="/static/[^"?]+\.(?:js|css))"', rf'\1?v={v}"', html)
@@ -187,6 +193,81 @@ class Handler(BaseHTTPRequestHandler):
             ws.send(json.dumps({"t": "error", "msg": f"端末を開けませんでした: {e}"}, ensure_ascii=False), 1)
             ws.close()
 
+    def route_family(self, method, p, q):
+        if not family.allowed(self):
+            if p == "/family":
+                body = ("<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+                        "<title>Multi Frost Server</title><body style='font-family:sans-serif;padding:24px'>"
+                        "<p>このページは、家の Wi-Fi・LAN(または VPN)につないでいるときだけ開けます。</p>").encode()
+                self.send_response(403)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                return self.wfile.write(body)
+            return self.err("家の中からだけ使えます", 403)
+        hide = set(family.settings()["hide"])
+        need = lambda fid: fid not in hide   # noqa: E731
+        if method == "GET":
+            if p == "/family":
+                return self.send_index("family.html")
+            if p == "/api/family/state":
+                host = (self.headers.get("Host") or "").rsplit(":", 1)[0] if not (self.headers.get("Host") or "").startswith("[") \
+                    else (self.headers.get("Host") or "").split("]")[0] + "]"
+                if not family.hostname_ok(host):
+                    host = family._lan_ip()
+                return self.send_json(family.state(self, host))
+            if p.startswith("/api/family/radio/") and need("radio") and module_cfg(load_config(), "radio")["enabled"]:
+                sub = p[len("/api/family/radio/"):]
+                if sub == "stations":
+                    return self.send_json(radio.stations())
+                if sub == "programs":
+                    return self.send_json(radio.programs(q.get("station", ""), q.get("date")))
+                if sub == "recordings":
+                    return self.send_json(radio.recordings())
+                if sub == "local":
+                    st = radio.local_status()
+                    return self.send_json({k: st[k] for k in ("playing", "what", "volume", "game_on")})
+                m = re.fullmatch(r"live/([A-Z0-9\-_]+)", sub)
+                if m:
+                    return self.stream_live(m.group(1), q.get("fmt", "mp3"))
+                m = re.fullmatch(r"file/(.+)", sub)
+                if m:
+                    f = radio.find_rec(os.path.basename(unquote(m.group(1))))
+                    return self.send_file(f, "audio/mp4") if f else self.err("not found", 404)
+            if p.startswith("/api/family/pitv") and need("tv"):
+                if p == "/api/family/pitv":
+                    return self.send_json(pitv.status())
+                if p == "/api/family/pitv/channels":
+                    return self.send_json(pitv.channels())
+                if p == "/api/family/pitv/recorded":
+                    return self.send_json(pitv.recorded())
+            return self.err("not found", 404)
+        d = self.body_json()
+        if p == "/api/family/radio/local" and need("radio"):
+            if d.get("action") == "stop":
+                radio.local_stop()
+            else:
+                radio.local_play(d.get("kind", "live"), d.get("target", ""), None, d.get("volume", 80))
+            st = radio.local_status()
+            return self.send_json({k: st[k] for k in ("playing", "what", "volume", "game_on")})
+        if p == "/api/family/radio/reserve" and need("radio"):
+            ok = family.radio_reserve(d)
+            return self.send_json({"ok": ok}) if ok else self.err("重複している、または終了済みの番組です")
+        if p == "/api/family/game" and need("game"):
+            return self.send_json(family.game_power(bool(d.get("on"))))
+        if p == "/api/family/pair" and need("speaker"):
+            if not family.settings()["bt_pair"]:
+                return self.err("家族向けのページからのペアリングは、管理者が止めています")
+            return self.send_json(audio.pairing_open())
+        if p == "/api/family/pitv" and need("tv"):
+            act = d.get("action")
+            if act == "play":
+                return self.send_json(pitv.play(d.get("kind", "live"), d.get("id", 0), d.get("title", "")))
+            if act == "stop":
+                return self.send_json(pitv.stop())
+            return self.send_json(pitv.control(act, d.get("value")))
+        return self.err("not found", 404)
+
     def assistant_ws(self, q):
         if self.headers.get("Upgrade", "").lower() != "websocket" or not self.headers.get("Sec-WebSocket-Key"):
             return self.err("websocket only", 400)
@@ -216,6 +297,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(f)
             if p == "/api/term/ws":
                 return self.term_ws(q)
+            if p == "/family" or p.startswith("/api/family/"):   # 家族向けのページ(ログインなし・家の中だけ)
+                return self.route_family("GET", p, q)
             if p == "/api/me":
                 cfg = load_config()
                 return self.send_json({"setup": cfg["admin"] is None, "logged_in": self.authed(),
@@ -329,6 +412,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(modules.tv_channels())
             except Exception:  # noqa: BLE001
                 return self.err("EPGStation からチャンネルを取れませんでした。地デジを ON にして、チャンネルスキャンを済ませてください")
+        if p == "/api/family-settings":
+            return self.send_json(family.settings(cfg))
         if p == "/api/tv/vlc-windows.zip":   # Windows で「外部アプリで再生」を VLC で開く準備
             blob = modules.vlc_windows_zip()
             name = f"vlc-link-setup-v{core.VERSIONS.get('KIT_VERSION', '0')}.zip"
@@ -431,6 +516,13 @@ class Handler(BaseHTTPRequestHandler):
                     "Set-Cookie": f"{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"})
             if p == "/api/net/confirm":
                 return self.send_json(netcfg.confirm(self.body_json().get("token") or None, self.headers.get("Host", "")))
+            if p.startswith("/api/family/"):
+                return self.route_family(method, p, {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()})
+            if p == "/api/internal/audio-start":   # AirPlay などが鳴り始めた(あとから鳴らしたほうを優先)
+                if self.headers.get("CF-Connecting-IP") or self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self.err("forbidden", 403)
+                radio.local_stop()
+                return self.send_json({"ok": True})
             if p == "/api/internal/radio-duck":   # AI アシスタント(Pi の中)からだけ
                 if self.headers.get("CF-Connecting-IP") or self.client_address[0] not in ("127.0.0.1", "::1"):
                     return self.err("forbidden", 403)
@@ -532,6 +624,11 @@ class Handler(BaseHTTPRequestHandler):
                 s = module_cfg(cfg, mid)["settings"]
                 if mid == "tv" and data.get("encode_mp4") and not s.get("encode_mp4"):
                     s["encode_since"] = time.time()    # ON にした後の録画から MP4 を作る
+                if mid == "music" and isinstance(data.get("dirs"), str):   # 音楽フォルダーの一覧(JSON の文字列で届く)
+                    try:
+                        data["dirs"] = [x for x in json.loads(data["dirs"]) if isinstance(x, str) and x.startswith("/")]
+                    except ValueError:
+                        data.pop("dirs")
                 for k, v in data.items():
                     if k in SETTING_KEYS.get(mid, set()) and v != "********":
                         if k == "hosts_json":     # Cloudflare Tunnel の公開ホスト名の一覧
@@ -543,6 +640,13 @@ class Handler(BaseHTTPRequestHandler):
                     threading.Thread(target=lambda: nccloud.sync_domains(force=True), daemon=True).start()
                 if mid == "cloud":
                     nccloud.sync_external_soon()
+                if mid == "audio" and module_cfg(cfg, "audio")["enabled"]:   # 出し先・名前・AirPlay・Bluetooth を反映
+                    def _apply():
+                        audio.apply()
+                        if module_cfg(load_config(), "music")["enabled"]:
+                            music.write_unit()
+                            subprocess.run(["systemctl", "restart", music.UNIT], capture_output=True)
+                    threading.Thread(target=_apply, daemon=True).start()
                 return self.send_json({"ok": True})
             fn = modules.enable if act == "enable" else modules.disable
             job = start_job(f"{mid}:{act}", fn, mid)
@@ -633,6 +737,37 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"job": start_job("nas:port-fix", lambda job: modules.omv_set_port(job, 8080)).id})
         if p == "/api/tv/firmware/fetch":
             return self.send_json({"job": start_job("tv:firmware", modules.fetch_firmware).id})
+        if p == "/api/audio/test":
+            return self.send_json(audio.test_speaker())
+        if p == "/api/audio/pair":
+            return self.send_json(audio.pairing_open())
+        if p == "/api/audio/bt-remove":
+            return self.send_json(game.bt_remove(self.body_json().get("mac", "")))
+        if p == "/api/media/shim":
+            d = self.body_json()
+            if d.get("action") == "off":
+                pitv.shim_off()
+                return self.send_json({"ok": True})
+            if not d.get("username"):
+                return self.err("Jellyfin のユーザー名を入れてください")
+            job = start_job("media:pi-tv", pitv.shim_setup, "http://127.0.0.1:8096", d.get("username", ""),
+                            d.get("password", ""), audio.settings()["name"])
+            return self.send_json({"job": job.id})
+        if p == "/api/tv/pitv-install":
+            job = start_job("tv:pi-tv", pitv.install)
+            return self.send_json({"job": job.id})
+        if p == "/api/family-settings":
+            d = self.body_json()
+            cfg = load_config()
+            f = dict(cfg.get("family") or {})
+            for k in ("enabled", "radio_reserve", "bt_pair"):
+                if k in d:
+                    f[k] = bool(d[k])
+            if isinstance(d.get("hide"), list):
+                f["hide"] = [x for x in d["hide"] if x in family.FEATURES]
+            cfg["family"] = f
+            save_config(cfg)
+            return self.send_json(family.settings(cfg))
         if p == "/api/tv/channel-order":
             order = self.body_json().get("order") or []
             if not isinstance(order, list) or not all(isinstance(x, int) for x in order):

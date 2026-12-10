@@ -324,9 +324,17 @@ _LOCAL_LOCK = threading.RLock()   # 再生ボタンの連打などで 2 つ同�
 _LOCAL_ALL = []                   # これまでに始めた Pi 再生(取りこぼしを止めるため)
 
 
-def audio_devices():
-    """/proc/asound/cards から出力先を作る(HDMI は hdmi: プラグイン、それ以外は plughw:)。"""
+def audio_devices(shared=True):
+    """/proc/asound/cards から出力先を作る(HDMI は hdmi: プラグイン、それ以外は plughw:)。
+    「Pi の音声出力」を使っているときは、その標準のスピーカー(mfs_out)を先頭に置く。"""
     devs = []
+    if shared:
+        try:
+            import audio
+            if audio.out_device() == "mfs_out":
+                devs.append({"id": "mfs_out", "name": "Pi の音声出力(標準のスピーカー)"})
+        except Exception:  # noqa: BLE001
+            pass
     try:
         with open("/proc/asound/cards", encoding="utf-8", errors="ignore") as f:
             for line in f:
