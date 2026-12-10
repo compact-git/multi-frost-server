@@ -3,7 +3,7 @@
 #  - Raspberry Pi OS Lite 64bit(Debian 13 trixie)を想定。Pi 5 推奨、Pi 4 対応。
 #  - 通常は cloud-init(初回起動時)から自動で実行される。利用者がターミナルを開く必要はない。
 #  - 使い方: bash install.sh            … このファイルと同じ場所にあるキットを導入
-#            bash install.sh --tag v0.9.50 … GitHub からキットを取得して導入
+#            bash install.sh --tag v0.9.51 … GitHub からキットを取得して導入
 set -euo pipefail
 
 REPO="compact-git/multi-frost-server"
@@ -87,7 +87,7 @@ systemctl disable --now pcscd.socket pcscd.service 2>/dev/null || true
 #  省電力を切る(Pi の Wi-Fi は省電力中に応答しなくなることがある)
 mkdir -p /etc/NetworkManager/conf.d /etc/multi-frost-server
 printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/mfs-wifi-powersave.conf
-[ -f /etc/multi-frost-server/wifi-guard.conf ] || printf 'ENABLED=1\nINTERVAL=30\n' > /etc/multi-frost-server/wifi-guard.conf
+[ -f /etc/multi-frost-server/wifi-guard.conf ] || printf 'ENABLED=1\nINTERVAL=30\nAUTO_CHIP=1\n' > /etc/multi-frost-server/wifi-guard.conf
 apt-get install -y --no-install-recommends iw
 
 # ---- rclone(公式版を版・チェックサム固定で入れる。取れなければミラー)

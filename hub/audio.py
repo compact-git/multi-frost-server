@@ -1,6 +1,6 @@
-"""Pi の音声出力:Pi から音を出す仕組みをまとめる(標準のスピーカー・AirPlay・Bluetooth)。
+"""Pi の音声出力:Pi から音を出す仕組みをまとめる(標準の音声出力先・AirPlay・Bluetooth)。
 
-- 標準のスピーカーは ALSA の「mfs_out」という名前にまとめる。HDMI 以外(USB・3.5mm)は dmix で
+- 標準の音声出力先は ALSA の「mfs_out」という名前にまとめる。HDMI 以外(USB・3.5mm)は dmix で
   いくつもの音を同時に鳴らせる(ラジオ・音楽・AirPlay・Bluetooth が取り合わない)。HDMI は混ぜられないので直接。
 - AirPlay の受け手は shairport-sync、Bluetooth の受け手は bluealsa(A2DP)+ bluealsa-aplay。
   ペアリングは bt-agent(暗証番号なしで受け付ける)。受け付けるのは「ペアリングを受け付ける」を押した 2 分間だけ。
@@ -39,7 +39,7 @@ def enabled(cfg=None):
     return module_cfg(cfg or load_config(), "audio")["enabled"]
 
 
-# ---------------------------------------------------------------- 標準のスピーカー(mfs_out)
+# ---------------------------------------------------------------- 標準の音声出力先(mfs_out)
 def devices():
     import radio
     return radio.audio_devices(shared=False)
@@ -83,14 +83,14 @@ ctl.mfs_out {{
 }}
 """
     os.makedirs(os.path.dirname(ALSA_CONF), exist_ok=True)
-    head = "# Multi Frost Server が書き出す「Pi の音声出力」(標準のスピーカー)。管理画面で変えると上書きします\n"
+    head = "# Multi Frost Server が書き出す「Pi の音声出力」(標準の音声出力先)。管理画面で変えると上書きします\n"
     with open(ALSA_CONF, "w", encoding="utf-8") as f:
         f.write(head + text)
     return dev
 
 
 def out_device(cfg=None):
-    """ほかの機能が「標準のスピーカー」で鳴らすときの ALSA の名前。"""
+    """ほかの機能が「標準の音声出力先」で鳴らすときの ALSA の名前。"""
     return "mfs_out" if enabled(cfg) and os.path.exists(ALSA_CONF) else "default"
 
 
@@ -238,7 +238,7 @@ def apply(job=None):
     s = settings(cfg)
     dev = write_alsa(cfg)
     if job:
-        job.write(f"標準のスピーカー: {dev}")
+        job.write(f"標準の音声出力先: {dev}")
     write_shairport(cfg)
     if shutil.which("bluealsa"):
         import assistant
@@ -256,7 +256,7 @@ def apply(job=None):
     svc(UNITS["btagent"], s["bluetooth"] and bt_ok)
     if s["bluetooth"]:
         _bt("system-alias", s["name"])
-    # 標準のスピーカーを使う機能(音楽)も、新しい出し先で鳴らし直す
+    # 標準の音声出力先を使う機能(音楽)も、新しい出し先で鳴らし直す
     subprocess.run(["systemctl", "try-restart", "mfs-squeezelite", "mfs-jfshim"], capture_output=True)
 
 

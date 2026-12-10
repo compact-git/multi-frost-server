@@ -15,3 +15,7 @@ services:
       - /mnt:/mnt:ro,rslave
       - /media:/media:ro,rslave
     restart: unless-stopped
+    # 曲の読み込み(ffprobe)が詰まっても Pi 全体を巻き込まないよう、メモリと CPU に上限を付ける
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 2.0

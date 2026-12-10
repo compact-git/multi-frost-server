@@ -1435,7 +1435,8 @@ async function loadWifi() {
 
   const c = w.counts || {};
   $("#wifi").innerHTML = `
-    ${w.wired ? `<p class="muted">${t("wf_wired")}</p>` : ""}
+    ${w.wired ? `<p class="muted">${t("wf_wired")}</p>` : `<p class="pwarn">${t("wf_lan_rec")}</p>`}
+    ${c.deferred ? `<p class="muted">${t("wf_deferred").replace("%s", esc(c.deferred))}</p>` : ""}
     <table class="compact"><tr><td>${t("wf_conn")}</td><td>${esc(w.ssid || "—")} ${w.security ? `<span class="chip">${esc(w.security)}</span>` : ""}</td></tr>
       <tr><td>${t("wf_signal")}</td><td>${esc(w.signal ?? "—")}</td></tr>
       <tr><td>${t("wf_ps")}</td><td>${esc(w.powersave || "—")}</td></tr>
@@ -1443,7 +1444,7 @@ async function loadWifi() {
     ${w.rej16 >= 3 ? `<p class="err">⚠ ${t("wf_rej").replace("%n", w.rej16)}</p>` : ""}
     <div class="row"><label class="switch"><input type="checkbox" id="wf-guard" ${w.guard ? "checked" : ""}><span></span></label> ${t("wf_guard")}</div>
     <p class="muted">${t("wf_guard_d")}</p>
-    <div class="row"><label class="switch"><input type="checkbox" id="wf-chip" ${w.chip_fix.length ? "checked" : ""}><span></span></label> ${t("wf_chip")}</div>
+    <div class="row"><label class="switch"><input type="checkbox" id="wf-chip" ${w.chip_fix.length ? "checked" : ""}><span></span></label> ${t("wf_chip")}${w.chip_auto ? ` <span class="chip">${t("wf_chip_auto")}</span>` : ""}</div>
     <p class="muted">${t("wf_chip_d")}</p>`;
   $("#wf-guard").onchange = e => post("/api/wifi", {guard: e.target.checked}).then(loadWifi);
   $("#wf-chip").onchange = async e => {

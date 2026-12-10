@@ -70,8 +70,9 @@ howto_media:`<ol>
 <ul><li>保存先が <code>/srv/multi-frost-server</code>(初期値)なら、メディアは <code>/data/srv/multi-frost-server/media</code></li>
 <li>NAS のディスクなら <code>/data/srv/dev-disk-by-uuid-…/media</code></li>
 <li>地デジの録画は <code>…/tv</code>、ラジオの録音は <code>…/radio</code></li>
-<li>クラウドストレージは <code>/data/srv/mfs-cloud/&lt;名前&gt;</code></li></ul></li>
-<li>見るときは、ブラウザのほか、Jellyfin アプリ(iPhone / Android / テレビ)や、Kodi の「Jellyfin for Kodi」アドオンが使えます。</li></ol>`,
+<li>クラウドストレージは <code>/data/srv/mfs-cloud/&lt;名前&gt;</code>(おすすめしません。下の注意を参照)</li></ul></li>
+<li>見るときは、ブラウザのほか、Jellyfin アプリ(iPhone / Android / テレビ)や、Kodi の「Jellyfin for Kodi」アドオンが使えます。</li></ol>
+<p class="muted"><b>クラウドストレージのフォルダーをライブラリにすると</b>、Jellyfin がファイルを 1 つずつ読んで調べるため、読み込みが詰まって Pi 全体が重くなり、ネットワークまで止まることがあります。動画は NAS のディスクに置くのがおすすめです。使うときは、そのライブラリの設定で「リアルタイム監視」を OFF にし、「ダッシュボード → スケジュールされたタスク」の「メディアライブラリのスキャン」の間隔を長くして、ファイルを足したときだけ手動でスキャンします。</p>`,
 
 howto_cloud:`<ol>
 <li>「設定」で管理者のユーザー名とパスワードを決めて「保存」し、スイッチを ON にします。初回は起動に数分かかります。</li>
@@ -86,7 +87,13 @@ howto_cloud:`<ol>
 iPhone はアプリを長く閉じていると送るのが止まるので、ときどき Nextcloud アプリを開いてください(開くと続きから送ります)。</li>
 <li><b>Android</b>:アプリのメニュー →「自動アップロード」で、カメラのフォルダー(DCIM/Camera など)を ON にします。Android の設定で、Nextcloud を「電池の最適化」の対象から外すと、閉じていても送り続けます。<br>
 「Wi-Fi のときだけ」「充電中だけ」も選べます。</li>
-<li>送り先のフォルダーは、アプリの自動アップロードの設定で確認・変更できます。</li></ol>`,
+<li>送り先のフォルダーは、アプリの自動アップロードの設定で確認・変更できます。</li></ol>
+<p><b>家の中だけで送る(外に出さない)場合</b></p>
+<ol>
+<li>ログイン用 QR のアドレスを、Pi の IP アドレス(<code>http://192.168.…</code>)にして読み取ります。Cloudflare Tunnel は使いません。</li>
+<li>家の Wi-Fi につながっているあいだだけ送られます。外にいるあいだに撮った分は、家に帰って Wi-Fi につながったときにまとめて送られます(VPN でつないでいるあいだも送れます)。</li>
+<li><b>iPhone</b> は、裏で送る時間を iPhone が決めるため、家に帰っても送られないことがあります。<b>家に帰ったら Nextcloud アプリを開く</b>のが確実です(開いているあいだに送ります)。</li>
+<li><b>Android</b> は、自動アップロードの設定で「Wi-Fi のときだけ」を ON にしておくと、家の外ではモバイル通信を使わずに待ちます。</li></ol>`,
 
 howto_radio:`<ol>
 <li>スイッチを ON にし、カードの「開く」を押します(スマホなら、開いた画面をホーム画面に追加しておくと便利です)。</li>
@@ -108,20 +115,21 @@ howto_assistant:`<ol>
 howto_audio:`<ol>
 <li><b>スピーカーをつなぐ</b>:USB スピーカー・3.5mm(Pi 4)・HDMI のテレビのどれかにつなぎます。</li>
 <li><b>ON にする</b>:スイッチを ON にすると、AirPlay と Bluetooth の受け手を入れます(数分)。</li>
-<li><b>標準のスピーカーを選ぶ</b>:「スピーカー」で出し先と Pi の名前(例:リビング)を決めて「テスト」→「保存」します。</li>
+<li><b>標準の音声出力先を選ぶ</b>:「スピーカー」で出し先と Pi の名前(例:リビング)を決めて「テスト」→「保存」します。</li>
 <li><b>スマホから鳴らす</b>:iPhone は AirPlay のマークから Pi の名前を選びます。Android・PC は「ペアリングを受け付ける」を押してから、Bluetooth の設定で Pi の名前を選びます。</li></ol>
 <p class="muted">家族は「家族向けのページ」の「家のスピーカーで鳴らす」から、同じ手順を見られます。</p>`,
 
 howto_music:`<ol>
-<li><b>先に「Pi の音声出力」を ON</b>にして、標準のスピーカーを選んでおきます(Pi のスピーカーで鳴らすため)。</li>
+<li><b>先に「Pi の音声出力」を ON</b>にして、標準の音声出力先を選んでおきます(Pi のスピーカーで鳴らすため)。</li>
 <li><b>ON にする</b>:Music Assistant と、Pi のスピーカー(Squeezelite)を入れます(数分)。</li>
 <li><b>音楽フォルダーを選ぶ</b>:「音楽フォルダー」で NAS の音楽のフォルダーを追加して保存します。</li>
 <li><b>Music Assistant の最初の設定</b>(初回だけ。「開く」から):
   <ol><li>管理者のアカウントを作ります。<b>Music Assistant が起動してから 15 分以内</b>に作らないと「Access Denied(Setup was not completed within 15 minutes…)」と出て作れなくなります。そのときは、このカードのスイッチを OFF → ON にして(Music Assistant の再起動)、すぐに「開く」から作ってください。アカウントを作ったあとは時間の制限はありません。</li>
-  <li>設定 →「音楽の提供元」→ 追加 →「ローカルファイル」を選び、「フォルダー」に、カードでコピーしたパスを入れて保存します。</li>
-  <li>設定 →「プレーヤーの提供元」→ 追加 →「Squeezelite」を選んで保存します。少しすると、Pi の名前のプレーヤーが出ます。</li></ol></li>
+  <li>Settings(歯車)→ <b>Providers</b> → <b>ADD A NEW PROVIDER</b> →「<b>Filesystem (local disk)</b>」を選び、「<b>Path</b>」に、カードでコピーしたパスを入れて保存します。フォルダーが何か所かあるときは、この操作をフォルダーの数だけくり返します。</li>
+  <li>同じく <b>ADD A NEW PROVIDER</b> →「<b>Squeezelite</b>」(古い版では「Slimproto (Squeezebox players)」)を選んで、そのまま保存します。少しすると、Pi の名前のプレーヤーが出ます。</li></ol></li>
 <li><b>聴く</b>:曲を選び、画面の下のプレーヤーで「Pi の名前」(Pi のスピーカー)か「この端末」を選びます。</li></ol>
-<p class="muted">Music Assistant の画面は日本語に対応していないため、英語などで表示されます(言語の一覧に日本語はありません)。画面の名前は、版によって少し違うことがあります。家族は「家族向けのページ」の「音楽」から開きます。</p>`,
+<p class="muted">Music Assistant の画面は日本語に対応していないため、英語などで表示されます(言語の一覧に日本語はありません)。画面の名前は、版によって少し違うことがあります。家族は「家族向けのページ」の「音楽」から開きます。</p>
+<p class="muted"><b>クラウドストレージ(<code>/srv/mfs-cloud/…</code>)のフォルダーは、音楽フォルダーにしないでください。</b>Music Assistant は曲を 1 曲ずつ読んで調べるため、クラウドだと読み込みが詰まって Pi 全体が重くなり、ネットワークまで止まることがあります。曲は NAS のディスクに置いてください。どうしても使うときは、Music Assistant の Providers でそのフォルダーの提供元を開き、自動で読み直す間隔(Sync interval など)を長くするか止めて、曲を足したときだけメニューの「Sync now」で読み直します。</p>`,
 
 howto_game:`<ol>
 <li><b>入れる</b>:スイッチを ON にすると、RetroArch と、この OS で使える各機種のエミュレーター(コア)を自動で入れます。NINTENDO64・PCエンジン・プレイステーション・NEOGEO・MAME(アーケード)のコアは、OS に無いので libretro の配布元から自動で取ってきます。コアは自分で追加する必要はありません。「ROM」の機種一覧で「エミュレーターなし」と出る機種は、「ROM」の「追加のコアを取得・更新」を押すと使えるようになることがあります。</li>
@@ -186,15 +194,21 @@ howto_tv:`<ol><li>Plug in the PX-S1UD and the B-CAS card reader, connect the ant
 <li>Open EPGStation to record from the guide or watch live (720p is smooth on Pi 5).</li></ol>`,
 howto_media:`<ol><li>Turn ON, open Jellyfin and create the admin user.</li>
 <li>Put media on a NAS shared folder (set the media location to the NAS disk, share its <code>media</code> folder by SMB, copy files from a PC).</li>
-<li>Dashboard → Libraries → Add. Use the Pi path with <code>/data</code> in front, e.g. <code>/data/srv/multi-frost-server/media</code>, <code>/data/srv/multi-frost-server/tv</code>, <code>/data/srv/mfs-cloud/NAME</code>.</li>
-<li>Watch in a browser, Jellyfin apps, or Kodi with "Jellyfin for Kodi".</li></ol>`,
+<li>Dashboard → Libraries → Add. Use the Pi path with <code>/data</code> in front, e.g. <code>/data/srv/multi-frost-server/media</code>, <code>/data/srv/multi-frost-server/tv</code>, <code>/data/srv/mfs-cloud/NAME</code> (not recommended, see below).</li>
+<li>Watch in a browser, Jellyfin apps, or Kodi with "Jellyfin for Kodi".</li></ol>
+<p class="muted">A cloud storage library makes Jellyfin read every file, which can stall the mount and slow down the whole Pi. Prefer NAS disks; if you use cloud folders, turn off real-time monitoring for that library and lengthen the library scan task interval.</p>`,
 howto_cloud:`<ol><li>Set the admin user and password, save, turn ON (first start takes minutes).</li>
 <li>Open Nextcloud and log in.</li></ol>
 <p><b>Phone photo backup</b></p>
 <ol><li>Install the Nextcloud app and scan the Login QR from "Use with the mobile app".</li>
 <li>iPhone: More → Settings → Auto upload ON; enable Background App Refresh; open the app now and then.</li>
 <li>Android: menu → Auto upload, turn on the camera folder; exclude Nextcloud from battery optimization.</li>
-<li>The destination folder is shown in the app's auto upload settings.</li></ol>`,
+<li>The destination folder is shown in the app's auto upload settings.</li></ol>
+<p><b>LAN only (nothing exposed outside)</b></p>
+<ol><li>Use the Pi's IP address (<code>http://192.168.…</code>) in the login QR; no Cloudflare Tunnel.</li>
+<li>Uploads happen only on the home Wi-Fi (or over VPN); photos taken outside are sent when you get home.</li>
+<li>iPhone decides when background uploads run, so open the Nextcloud app after getting home to be sure.</li>
+<li>Android: turn on "Wi-Fi only" in auto upload.</li></ol>`,
 howto_radio:`<ol><li>Turn ON and press Open on the card.</li><li>Choose where to play and press a station.</li>
 <li>Reserve from the guide or by keywords.</li><li>Play or download recordings. To keep them in the cloud or on a NAS, connect it under Storage → Cloud storage and choose it as the recording destination.</li></ol>`,
 howto_assistant:`<ol><li>Plug a USB microphone (or a USB speakerphone) into the Pi. Sound can go to the TV (HDMI), a USB speaker or 3.5 mm (Pi 4). Bluetooth headsets also work.</li>
@@ -210,8 +224,9 @@ howto_audio:`<ol><li>Connect a USB speaker, 3.5 mm (Pi 4) or the HDMI TV.</li>
 howto_music:`<ol><li>Turn ON Pi audio output first and choose the default speaker.</li>
 <li>Turn ON (installs Music Assistant and the Pi speaker player).</li>
 <li>Add your NAS music folders under Music folders and save.</li>
-<li>First time in Music Assistant (Open): create the admin account within 15 minutes of Music Assistant starting (otherwise it shows "Access Denied"; turn this card OFF → ON and try again right away); Settings → Music sources → add Local files with the copied path; Settings → Player providers → add Squeezelite. A player with the Pi's name appears.</li>
-<li>Pick music and choose the Pi or "This device" as the player.</li></ol>`,
+<li>First time in Music Assistant (Open): create the admin account within 15 minutes of Music Assistant starting (otherwise it shows "Access Denied"; turn this card OFF → ON and try again right away); Settings → Providers → ADD A NEW PROVIDER → "Filesystem (local disk)", put the copied path in "Path" (repeat for each folder); then ADD A NEW PROVIDER → "Squeezelite" (older versions: "Slimproto (Squeezebox players)"). A player with the Pi's name appears.</li>
+<li>Pick music and choose the Pi or "This device" as the player.</li></ol>
+<p class="muted"><b>Do not use cloud storage folders (<code>/srv/mfs-cloud/…</code>) as music folders.</b> Music Assistant reads every file, which can stall the cloud mount and slow down the whole Pi, even the network. If you must, lengthen or turn off the provider's automatic sync interval and use "Sync now" after adding music.</p>`,
 howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cores automatically. N64, PC Engine, PlayStation, NEOGEO and MAME (arcade) cores are downloaded from libretro (button "Get / update extra cores" under ROMs). NEOGEO needs <code>neogeo.zip</code> in the NEOGEO ROM folder; MAME uses MAME 2003-Plus (0.78) ROM sets.</li>
 <li>Use ROMs dumped from software you own; upload them under ROMs (zip is OK).</li>
 <li>BIOS (dumped from your own console): PlayStation <code>scph5500/5501/5502.bin</code> (required), PC Engine CD <code>syscard3.pce</code>, Disk System <code>disksys.rom</code>, optional GBA <code>gba_bios.bin</code>, DS <code>bios7.bin</code> <code>bios9.bin</code> <code>firmware.bin</code>.</li>

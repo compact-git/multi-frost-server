@@ -527,6 +527,36 @@ def tv_auto_encode():
             json.dump(sorted(done)[-500:], f)
 
 
+def compose_refresh():
+    """管理画面の起動時:キットの更新で compose.yml が変わった機能(ON のもの)だけ、コンテナを作り直す。
+    (例: v0.9.51 で Music Assistant にメモリと CPU の上限を付けた)"""
+    import hashlib
+
+    def loop():
+        time.sleep(40)
+        cfg = load_config()
+        for mid in ("music",):
+            try:
+                if not module_cfg(cfg, mid)["enabled"] or not os.path.exists(env_path(mid)):
+                    continue
+                with open(os.path.join(KIT_DIR, "modules", mid, "compose.yml"), "rb") as f:
+                    h = hashlib.sha256(f.read()).hexdigest()
+                mark = os.path.join(STATE_DIR, mid, "compose.sha256")
+                try:
+                    with open(mark, encoding="utf-8") as f:
+                        if f.read().strip() == h:
+                            continue
+                except FileNotFoundError:
+                    pass
+                if compose(None, mid, "up", "-d")[0] == 0:
+                    os.makedirs(os.path.dirname(mark), exist_ok=True)
+                    with open(mark, "w", encoding="utf-8") as f:
+                        f.write(h + "\n")
+            except Exception:  # noqa: BLE001
+                pass
+    threading.Thread(target=loop, daemon=True).start()
+
+
 def tv_start():
     """管理画面の起動時:EPGStation の設定を今のキットの内容で書き直し(変わっていれば EPGStation を再起動)、
     録画のあとの MP4 変換を見張る。"""

@@ -1,7 +1,7 @@
 "use strict";
 // ------------------------------------------------------------ Pi の音声出力・音楽・家族向けのページ(管理画面)
 
-// Pi の音声出力(標準のスピーカー・AirPlay・Bluetooth)
+// Pi の音声出力(標準の音声出力先・AirPlay・Bluetooth)
 function audioBody(m) {
   const S = m.settings || {}, st = m.audio || {};
   if (!m.enabled || !st.settings) return `<p class="muted">${t("au_intro")}</p>`;
@@ -55,6 +55,8 @@ function bindAudio(card, m) {
 }
 
 // 音楽(Music Assistant)
+// クラウドストレージ(rclone / WebDAV)の下は、曲の読み込みで詰まりやすい
+const isCloudPath = p => /^\/srv\/mfs-(cloud|webdav)(\/|$)/.test(p || "");
 function musicBody(m) {
   const st = m.music || {}, dirs = (m.settings || {}).dirs || st.dirs || [];
   return `<p class="muted">${t("mu_main")}</p>
@@ -62,7 +64,7 @@ function musicBody(m) {
     <details><summary>${t("mu_dirs")} (${dirs.length})</summary>
       <p class="muted">${t("mu_dirs_d")}</p>
       <input type="hidden" data-k="dirs" value="${esc(JSON.stringify(dirs))}">
-      <div data-mudirs>${dirs.map((d, i) => `<div class="row"><code style="flex:1;word-break:break-all">${esc(d)}</code>
+      <div data-mudirs>${dirs.map((d, i) => `<div class="row"><code style="flex:1;word-break:break-all">${esc(d)}</code>${isCloudPath(d) ? `<span class="chip warn">${t("mu_cloud")}</span>` : ""}
         <button data-mucopy="${i}">${t("mc_copy")}</button><button data-murm="${i}">${t("del")}</button></div>`).join("") || `<p class="muted">${t("mu_dirs_none")}</p>`}</div>
       <button data-act="mu-add">＋ ${t("mu_add")}</button>
       <div data-mubrowse class="hidden"></div>
@@ -77,7 +79,7 @@ function bindMusic(card, m) {
   const list = () => { try { return JSON.parse(hid.value || "[]"); } catch (e) { return []; } };
   const setList = l => { hid.value = JSON.stringify(l); hid.dispatchEvent(new Event("input", {bubbles: true}));
     const box = card.querySelector("[data-mudirs]");
-    box.innerHTML = l.map((d, i) => `<div class="row"><code style="flex:1;word-break:break-all">${esc(d)}</code>
+    box.innerHTML = l.map((d, i) => `<div class="row"><code style="flex:1;word-break:break-all">${esc(d)}</code>${isCloudPath(d) ? `<span class="chip warn">${t("mu_cloud")}</span>` : ""}
       <button data-mucopy="${i}">${t("mc_copy")}</button><button data-murm="${i}">${t("del")}</button></div>`).join("") || `<p class="muted">${t("mu_dirs_none")}</p>`;
     bindRows(); };
   const bindRows = () => {
@@ -100,6 +102,7 @@ function bindMusic(card, m) {
     if (q("[data-up]")) q("[data-up]").onclick = () => browse(d.parent || "");
     q("[data-close]").onclick = () => { box.classList.add("hidden"); box.innerHTML = ""; };
     if (q("[data-use]")) q("[data-use]").onclick = () => {
+      if (isCloudPath(d.path) && !confirm(t("mu_cloud_warn"))) return;
       const l = list(); if (!l.includes(d.path)) l.push(d.path); setList(l); box.classList.add("hidden"); box.innerHTML = "";
     };
   };

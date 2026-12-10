@@ -72,7 +72,7 @@ ExecStartPre=/bin/mkdir -p ${MFS_MOUNT}
 ExecStart=/usr/bin/env rclone mount mfs-%i:${MFS_PATH} ${MFS_MOUNT} --config /etc/multi-frost-server/rclone.conf \\
   --allow-other --gid 33 --umask 0002 $MFS_RO --vfs-cache-mode full --vfs-cache-max-size ${MFS_CACHE}G --vfs-cache-max-age 168h \\
   --vfs-write-back 10s --dir-cache-time 1h --cache-dir /var/cache/mfs-cloud/%i --transfers 4 --checkers 8 \\
-  --low-level-retries 10 --log-level NOTICE
+  --contimeout 15s --timeout 30s --low-level-retries 3 --log-level NOTICE
 ExecStop=/bin/fusermount3 -uz ${MFS_MOUNT}
 Restart=on-failure
 RestartSec=30
@@ -167,8 +167,68 @@ def jellyfin_path(e):
     return "/data" + mount_path(e)   # /srv/... → /data/srv/...
 
 
+def _run_limited(cmd, secs):
+    """詰まったマウントでは stat なども返ってこない(D 状態)ので、待ちきれなければ放っておく。
+    戻り値: 終了コード。時間切れは None。"""
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return 1
+    try:
+        return p.wait(secs)
+    except subprocess.TimeoutExpired:
+        try:
+            p.kill()
+        except OSError:
+            pass
+        threading.Thread(target=p.wait, daemon=True).start()   # 戻ってきたら片付ける
+        return None
+
+
+STUCK = {}   # 名前 → 続けて応答しなかった回数
+
+
 def mounted(e):
-    return subprocess.run(["mountpoint", "-q", mount_path(e)]).returncode == 0
+    if STUCK.get(e["name"], 0) >= 1:
+        return False
+    return _run_limited(["mountpoint", "-q", mount_path(e)], 5) == 0
+
+
+def _watch_once():
+    for e in entries():
+        unit = unit_name(e)
+        if sh(["systemctl", "is-active", unit]) != "active":
+            STUCK.pop(e["name"], None)
+            continue
+        path = mount_path(e)
+        if _run_limited(["stat", "-c", "%i", path], 15) == 0:
+            STUCK.pop(e["name"], None)
+            continue
+        n = STUCK[e["name"]] = STUCK.get(e["name"], 0) + 1
+        if n < 2:
+            continue
+        # 2 回続けて応答なし → 外して(遅延アンマウント)つなぎ直す
+        subprocess.run(["logger", "-t", "mfs-cloud", f"{e['name']}: mount not responding, remounting"],
+                       capture_output=True)
+        if e.get("smb1"):
+            _run_limited(["umount", "-l", path], 20)
+        else:
+            _run_limited(["fusermount3", "-uz", path], 20)
+        _run_limited(["systemctl", "restart", unit], 120)
+        STUCK[e["name"]] = 0
+
+
+def watch():
+    """クラウドのマウントが詰まったら自動でつなぎ直す(1 分ごと)。"""
+    def loop():
+        time.sleep(120)
+        while True:
+            try:
+                _watch_once()
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(60)
+    threading.Thread(target=loop, daemon=True).start()
 
 
 def status():

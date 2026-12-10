@@ -326,13 +326,13 @@ _LOCAL_ALL = []                   # これまでに始めた Pi 再生(取りこ
 
 def audio_devices(shared=True):
     """/proc/asound/cards から出力先を作る(HDMI は hdmi: プラグイン、それ以外は plughw:)。
-    「Pi の音声出力」を使っているときは、その標準のスピーカー(mfs_out)を先頭に置く。"""
+    「Pi の音声出力」を使っているときは、その標準の音声出力先(mfs_out)を先頭に置く。"""
     devs = []
     if shared:
         try:
             import audio
             if audio.out_device() == "mfs_out":
-                devs.append({"id": "mfs_out", "name": "Pi の音声出力(標準のスピーカー)"})
+                devs.append({"id": "mfs_out", "name": "Pi の音声出力(標準の音声出力先)"})
         except Exception:  # noqa: BLE001
             pass
     try:

@@ -1,7 +1,7 @@
 """音楽(Music Assistant)。NAS の曲を、Pi のスピーカー(Squeezelite)や開いている端末で聴く。
 
 Music Assistant 自体は Docker(modules/music/compose.yml)。Pi のスピーカーは Squeezelite で、
-「Pi の音声出力」の標準のスピーカー(mfs_out)から鳴らす。
+「Pi の音声出力」の標準の音声出力先(mfs_out)から鳴らす。
 """
 import os
 import shutil

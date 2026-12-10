@@ -3,27 +3,73 @@
 #  - 省電力を切る
 #  - 既定の経路が Wi-Fi のとき、ゲートウェイへの ping が続けて失敗したら段階的に復旧
 #      1) 再接続 → 2) NetworkManager 再起動 → 3) Wi-Fi ドライバ(brcmfmac)の読み直し
+#  - 認証の時間切れ(status_code=16)が 10 分に 2 回以上続いたら、ドライバの対策を自動で入れて読み直す
+#    (自動で入れた対策でも続くときは 1 回だけ外して戻す。起動ごとに 1 往復まで)
+#  - VPN Frost SE / WIRES-X Pi キットの見張り(vfse-wifi-watch / wx-wifi-watch)が動いていれば任せる
 #  - 状態を /var/lib/multi-frost-server/wifi-guard.json に書く(管理画面に表示)
 CONF=/etc/multi-frost-server/wifi-guard.conf
 STATE=/var/lib/multi-frost-server/wifi-guard.json
 IFACE=wlan0
 ENABLED=1
 INTERVAL=30
+AUTO_CHIP=1
+CHIP_CONF=/etc/modprobe.d/mfs-brcmfmac.conf
+CHIP_OPT="options brcmfmac roamoff=1 feature_disable=0x82000"
+AUTO_MARK="# mfs-wifi-guard auto"
+RUNDIR=/run/mfs-wifi-guard
+AUTO_FAILED=/var/lib/multi-frost-server/wifi-chip-auto-failed   # 自動で入れて効かなかった(次の起動からは入れない)
 [ -f "$CONF" ] && . "$CONF"
+mkdir -p "$RUNDIR"
+# 前の起動で自動で入れた対策が残っていれば、この起動でも 10 分ようすを見る(続けば外す)
+grep -qs "$AUTO_MARK" "$CHIP_CONF" && [ ! -e "$RUNDIR/chip-on" ] && touch "$RUNDIR/chip-on"
 
-reconnects=0; nm_restarts=0; driver_reloads=0; fails=0; last_action=""; last_time=""
+reconnects=0; nm_restarts=0; driver_reloads=0; fails=0; last_action=""; last_time=""; deferred=""; chip_auto=""
 save() {
   mkdir -p "$(dirname "$STATE")"
-  printf '{"enabled":%s,"reconnects":%d,"nm_restarts":%d,"driver_reloads":%d,"fails":%d,"last_action":"%s","last_time":"%s","updated":"%s"}\n' \
+  printf '{"enabled":%s,"reconnects":%d,"nm_restarts":%d,"driver_reloads":%d,"fails":%d,"last_action":"%s","last_time":"%s","deferred":"%s","chip_auto":"%s","updated":"%s"}\n' \
     "$([ "$ENABLED" = 1 ] && echo true || echo false)" "$reconnects" "$nm_restarts" "$driver_reloads" "$fails" \
-    "$last_action" "$last_time" "$(date '+%F %T')" > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"
+    "$last_action" "$last_time" "$deferred" "$chip_auto" "$(date '+%F %T')" > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"
 }
 act() { last_action="$1"; last_time="$(date '+%F %T')"; logger -t mfs-wifi-guard "$1"; }
+reload_driver() {
+  # Pi 4/5 は brcmfmac の下に部品ごとの小さなモジュール(cyw/bca/wcc)が載るので、まとめて外す
+  modprobe -r brcmfmac_cyw brcmfmac_bca brcmfmac_wcc brcmfmac 2>/dev/null; sleep 2; modprobe brcmfmac
+}
+other_watch() {
+  local u
+  for u in vfse-wifi-watch wx-wifi-watch; do
+    systemctl is-active --quiet "$u.service" 2>/dev/null && { echo "$u"; return 0; }
+  done
+  return 1
+}
+chip_fixed() { grep -qs 'feature_disable=0x82000' /etc/modprobe.d/*.conf /boot/firmware/cmdline.txt; }
+rej16_recent() {
+  journalctl --since "-10min" --no-pager -o cat -g 'status_code=16' 2>/dev/null | grep -c 'ASSOC-REJECT'
+}
+chip_check() {
+  [ "$AUTO_CHIP" = 1 ] || return 0
+  [ "$(rej16_recent)" -ge 2 ] || return 0
+  if ! chip_fixed; then
+    [ -e "$RUNDIR/chip-on" ] || [ -e "$AUTO_FAILED" ] && return 0
+    touch "$RUNDIR/chip-on"
+    printf '%s\n%s\n' "$AUTO_MARK" "$CHIP_OPT" > "$CHIP_CONF"
+    act "chip fix on (status_code=16)"; chip_auto="on $(date '+%F %T')"
+    driver_reloads=$((driver_reloads + 1)); reload_driver; fails=0
+  elif grep -qs "$AUTO_MARK" "$CHIP_CONF" && [ -e "$RUNDIR/chip-on" ] && [ ! -e "$RUNDIR/chip-off" ] \
+       && [ $(( $(date +%s) - $(stat -c %Y "$RUNDIR/chip-on") )) -ge 600 ]; then
+    # 自動で入れても 10 分たって続く → このルーターとは相性が悪いので外す
+    touch "$RUNDIR/chip-off"; rm -f "$CHIP_CONF"; mkdir -p "$(dirname "$AUTO_FAILED")"; date '+%F %T' > "$AUTO_FAILED"
+    act "chip fix off (still status_code=16)"; chip_auto="off $(date '+%F %T')"
+    driver_reloads=$((driver_reloads + 1)); reload_driver; fails=0
+  fi
+}
 
 while true; do
   [ -f "$CONF" ] && . "$CONF"
-  if [ "$ENABLED" = 1 ] && [ -d "/sys/class/net/$IFACE" ]; then
+  deferred=$(other_watch)
+  if [ "$ENABLED" = 1 ] && [ -d "/sys/class/net/$IFACE" ] && [ -z "$deferred" ]; then
     iw dev "$IFACE" set power_save off 2>/dev/null
+    chip_check
     gw=$(ip -4 route show default dev "$IFACE" 2>/dev/null | awk '{print $3; exit}')
     wired=$(ip -4 route show default | grep -v "dev $IFACE" | head -n1)
     if [ -n "$wired" ] && [ -z "$gw" ]; then
@@ -40,7 +86,7 @@ while true; do
         systemctl restart NetworkManager
       elif [ "$fails" -eq 9 ]; then
         act "reload brcmfmac"; driver_reloads=$((driver_reloads + 1))
-        modprobe -r brcmfmac_wcc brcmfmac 2>/dev/null; sleep 2; modprobe brcmfmac
+        reload_driver
       elif [ "$fails" -ge 12 ]; then
         fails=2                     # 最初の段階からやり直す
       fi

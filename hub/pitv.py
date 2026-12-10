@@ -282,7 +282,8 @@ def shim_setup(job, server, username, password, name):
                            + (detail.replace(password, "****") if password else detail))
     write_shim_unit()
     run(["systemctl", "enable", "--now", SHIM_UNIT], job, check=False)
-    job.write(f"できました。スマホの Jellyfin アプリの「再生先」に「{name}」が出ます")
+    job.write(f"できました。Jellyfin(スマホのアプリやブラウザ)で見たい作品を開き、画面の右上にあるキャストのボタン"
+              f"(四角に電波のマーク)を押すと、再生先の一覧に「{name}」が出ます。選ぶと Pi のテレビで再生されます")
 
 
 def write_shim_unit():

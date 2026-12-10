@@ -961,6 +961,7 @@ ALT_PORT = int(os.environ.get("MFS_ALT_PORT", "8090"))
 def main():
     core.ensure_ssh_group()
     threading.Thread(target=cloud.migrate, daemon=True).start()   # v0.2.11 の外部 WebDAV から移行
+    cloud.watch()   # 詰まったクラウドのマウントをつなぎ直す
     radio.start()
     ddns.start()
     try:
@@ -970,6 +971,7 @@ def main():
     nccloud.start()
     minecraft.start()
     modules.tv_start()
+    modules.compose_refresh()
     assistant.start()
     modules.PORT80["release"] = release_main
     modules.PORT80["reclaim"] = lambda: serve(MAIN_PORT)

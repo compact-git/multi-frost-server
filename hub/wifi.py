@@ -9,7 +9,9 @@ from core import STATE_DIR, sh
 
 GUARD_CONF = "/etc/multi-frost-server/wifi-guard.conf"
 CHIP_CONF = "/etc/modprobe.d/mfs-brcmfmac.conf"
-CHIP_OPT = "options brcmfmac feature_disable=0x82000"
+CHIP_OPT = "options brcmfmac roamoff=1 feature_disable=0x82000"
+AUTO_MARK = "# mfs-wifi-guard auto"
+AUTO_FAILED = "/var/lib/multi-frost-server/wifi-chip-auto-failed"
 CMDLINE = "/boot/firmware/cmdline.txt"
 CMDLINE_OPT = "brcmfmac.feature_disable=0x82000"
 
@@ -43,6 +45,11 @@ def chip_fix_files():
 def status():
     st = {"iface": os.path.isdir("/sys/class/net/wlan0"), "guard": _guard_enabled(),
           "chip_fix": chip_fix_files(), "chip_loaded": os.path.isdir("/sys/module/brcmfmac")}
+    try:
+        with open(CHIP_CONF, encoding="utf-8") as f:
+            st["chip_auto"] = AUTO_MARK in f.read()
+    except OSError:
+        st["chip_auto"] = False
     for line in sh(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "dev", "wifi"]).splitlines():
         parts = line.split(":")
         if parts and parts[0] == "yes" and len(parts) >= 4:
@@ -64,13 +71,18 @@ def status():
 def set_guard(on):
     os.makedirs(os.path.dirname(GUARD_CONF), exist_ok=True)
     with open(GUARD_CONF, "w", encoding="utf-8") as f:
-        f.write(f"ENABLED={1 if on else 0}\nINTERVAL=30\n")
+        f.write(f"ENABLED={1 if on else 0}\nINTERVAL=30\nAUTO_CHIP=1\n")
 
 
 def set_chip_fix(on):
     """WPA2(または WPA2/WPA3 混在)のルーター向け。WPA3 専用ルーターではつながらなくなる。再起動で反映。"""
+    try:
+        os.remove(AUTO_FAILED)   # 手で切り替えたら、自動の判断もやり直す
+    except OSError:
+        pass
     if on:
-        if not chip_fix_files():
+        # 手で ON にしたものは見張りが自動で外さない(目印を付けずに書き直す)
+        if not chip_fix_files() or os.path.exists(CHIP_CONF):
             with open(CHIP_CONF, "w", encoding="utf-8") as f:
                 f.write(CHIP_OPT + "\n")
     else:
