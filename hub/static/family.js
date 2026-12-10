@@ -5,29 +5,29 @@ const W = {
   load_err: ["読み込めませんでした", "Could not load"],
   tv: ["テレビ・録画", "TV & recordings"], tv_open: ["この端末で見る", "Watch on this device"],
   tv_d: ["番組表・放送・録画を、この端末で見ます(EPGStation)。", "Watch the guide, live TV and recordings on this device (EPGStation)."],
-  pitv: ["Pi のテレビで見る", "Watch on the Pi's TV"], pitv_ch: ["放送中", "Live"], pitv_rec: ["録画", "Recordings"],
-  pitv_now: ["テレビで再生中", "Playing on the TV"], stop: ["止める", "Stop"], pause: ["一時停止 / 再開", "Pause / resume"],
+  pitv: ["{pi}のディスプレイで見る", "Watch on {pi}'s display"], pitv_ch: ["放送中", "Live"], pitv_rec: ["録画", "Recordings"],
+  pitv_now: ["{pi}のディスプレイで再生中", "Playing on {pi}'s display"], stop: ["止める", "Stop"], pause: ["一時停止 / 再開", "Pause / resume"],
   back: ["◀ 30 秒", "◀ 30 s"], fwd: ["30 秒 ▶", "30 s ▶"], vol: ["音量", "Volume"],
   media: ["動画", "Videos"], media_d: ["NAS の動画を見ます(Jellyfin)。スマホ・テレビの Jellyfin アプリでも見られます。",
     "Watch videos from the NAS (Jellyfin). The Jellyfin app works on phones and TVs too."],
-  media_open: ["Jellyfin を開く", "Open Jellyfin"], media_shim: ["Jellyfin アプリの再生ボタンの横にある「再生先」(キャストのマーク)で「%s」を選ぶと、Pi のテレビに映ります。",
-    "In the Jellyfin app, choose \"%s\" as the playback device (cast icon) to play on the Pi's TV."],
+  media_open: ["Jellyfin を開く", "Open Jellyfin"], media_shim: ["Jellyfin アプリの再生ボタンの横にある「再生先」(キャストのマーク)で「%s」を選ぶと、{pi}のディスプレイに映ります。",
+    "In the Jellyfin app, choose \"%s\" as the playback device (cast icon) to play on {pi}'s display."],
   app_dl: ["アプリを入れる", "Get the app"],
-  radio: ["ラジオ", "Radio"], here: ["この端末で聴く", "Listen here"], onpi: ["Pi のスピーカーで鳴らす", "Play on the Pi speaker"],
-  pi_now: ["Pi のスピーカーで再生中", "Playing on the Pi speaker"], here_now: ["この端末で再生中", "Playing on this device"], recs: ["録音した番組", "Recordings"], guide: ["今日の番組表", "Today's guide"],
+  radio: ["ラジオ", "Radio"], here: ["この端末で聴く", "Listen here"], onpi: ["{pi}のスピーカーで鳴らす", "Play on {pi}'s speaker"],
+  pi_now: ["{pi}のスピーカーで再生中", "Playing on {pi}'s speaker"], here_now: ["この端末で再生中", "Playing on this device"], recs: ["録音した番組", "Recordings"], guide: ["今日の番組表", "Today's guide"],
   reserve: ["録音を予約", "Record"], reserved: ["予約しました", "Scheduled"], no_recs: ["まだありません", "None yet"],
   pick_station: ["放送局を選んでください", "Choose a station"],
-  music: ["音楽", "Music"], music_d: ["NAS の曲を聴きます(Music Assistant)。画面の下で、聴く場所(この端末 / Pi のスピーカー)を選べます。",
-    "Listen to music from the NAS (Music Assistant). Choose where to play (this device / the Pi speaker) at the bottom of its screen."],
+  music: ["音楽", "Music"], music_d: ["NAS の曲を聴きます(Music Assistant)。画面の下で、聴く場所(この端末 / {pi}のスピーカー)を選べます。",
+    "Listen to music from the NAS (Music Assistant). Choose where to play (this device / {pi}'s speaker) at the bottom of its screen."],
   music_open: ["Music Assistant を開く", "Open Music Assistant"],
-  speaker: ["家のスピーカーで鳴らす", "Play on the home speaker"],
-  speaker_d: ["スマホ・PC のアプリで再生している音を、Pi のスピーカーから鳴らせます。", "Play the sound from apps on your phone or PC through the Pi speaker."],
+  speaker: ["{pi}のスピーカーで鳴らす", "Play on {pi}'s speaker"],
+  speaker_d: ["スマホ・PC のアプリで再生している音を、{pi}のスピーカーから鳴らせます。", "Play the sound from apps on your phone or PC through {pi}'s speaker."],
   airplay: ["iPhone・iPad・Mac:コントロールセンター(またはアプリ)の AirPlay のマークから「%s」を選びます。",
     "iPhone, iPad, Mac: choose \"%s\" from the AirPlay icon (Control Center or the app)."],
   bt: ["Android・iPhone・PC:Bluetooth の設定で「%s」を選びます。初めての端末は、先に下のボタンを押してから選びます(2 分間)。",
     "Android, iPhone, PC: pick \"%s\" in Bluetooth settings. For a new device, press the button below first (2 minutes)."],
   pair: ["ペアリングを受け付ける(2 分間)", "Accept pairing (2 minutes)"], pairing: ["受け付け中(あと %s 秒)", "Accepting (%s s left)"],
-  game: ["レトロゲーム", "Retro games"], game_on: ["電源を入れる(テレビに映す)", "Turn on (show on the TV)"], game_off: ["電源を切る", "Turn off"],
+  game: ["レトロゲーム", "Retro games"], game_on: ["電源を入れる({pi}のディスプレイに映す)", "Turn on (show on {pi}'s display)"], game_off: ["電源を切る", "Turn off"],
   game_d: ["コントローラーの START と SELECT を同時に押すとメニューが開きます。", "Press START and SELECT together for the menu."],
   game_state_on: ["電源 ON", "ON"], game_state_off: ["電源 OFF", "OFF"],
   cloud: ["写真・ファイル", "Photos & files"], cloud_d: ["スマホの写真のバックアップや、ファイルの置き場です(Nextcloud)。", "Phone photo backup and file storage (Nextcloud)."],
@@ -39,11 +39,18 @@ const W = {
     "<b>Windows</b>: paste the \\\\ address into File Explorer<br><b>Mac</b>: Finder → Go → Connect to Server, enter the smb:// address<br><b>iPhone/iPad</b>: Files app → … → Connect to Server<br><b>Android</b>: use a file manager with SMB support"],
   copy: ["コピー", "Copy"], copied: ["コピーしました", "Copied"], busy: ["使用中", "In use"], none: ["今使える機能はありません。家の管理者に聞いてください。", "Nothing is available right now. Ask the home admin."],
 };
-const t = (k, ...a) => { let s = (W[k] || [k, k])[EN ? 1 : 0]; a.forEach(x => s = s.replace("%s", x)); return s; };
+// 「Pi」と書くところは、Pi の音声出力のカードで決めた名前(未設定ならこの機械の名前)にする
+function piName() {
+  const n = (STATE && STATE.name) || "Multi Frost Server";
+  return EN || !/[\x21-\x7e]$/.test(n) ? n : n + " ";   // 英数字で終わる名前は「の」の前を空ける
+}
+const t = (k, ...a) => { let s = (W[k] || [k, k])[EN ? 1 : 0]; a.forEach(x => s = s.replace("%s", x)); return s.replaceAll("{pi}", piName()); };
+// 管理画面と共通のエラーの文に出る「Pi」も、名前にする
+const piMsg = m => String(m || "").replace(/Pi(?: 本体)? ?(?=[でにのは、])/g, () => piName());
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 let toastT = null;
-function toast(msg) { const el = $("#toast"); el.textContent = msg; el.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add("hidden"), 3500); }
+function toast(msg) { const el = $("#toast"); el.textContent = piMsg(msg); el.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add("hidden"), 3500); }
 async function get(u) { const r = await fetch(u, {cache: "no-store"}); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; }
 async function post(u, body) {
   const r = await fetch(u, {method: "POST", cache: "no-store", headers: {"X-MFS": "1", "Content-Type": "application/json"}, body: JSON.stringify(body || {})});
