@@ -239,27 +239,35 @@ def shim_setup(job, server, username, password, name):
             run([pip] + opts, job, env=dict(os.environ, PIP_CONFIG_FILE=os.devnull))
     _shim_conf(name)
     subprocess.run(["systemctl", "stop", SHIM_UNIT], capture_output=True)
-    cred = os.path.join(SHIM_HOME, "cred.json")
-    before = os.path.getmtime(cred) if os.path.exists(cred) else 0
+    # ログインできたかは出力の文言で見る(英語に固定)。3.x 以降は資格情報を cred.json ではなく
+    # users.json に書くため、cred.json の更新だけを見ていると成功しても失敗扱いになっていた
+    OK_MSGS = ("Successfully added server", "Successfully updated server credentials")
+    NG_MSGS = ("Adding server failed", "Updating server credentials failed")
     job.write("Jellyfin にログインしています…")
+    env = dict(os.environ, LANGUAGE="en", LC_ALL="C.UTF-8", LANG="C.UTF-8")
     p = subprocess.Popen([os.path.join(SHIM_VENV, "bin", "jellyfin-mpv-shim"), "--config", SHIM_HOME,
                           "--server", server, "--username", username, "--password", password],
-                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    lines = []
+    reader = threading.Thread(target=lambda: [lines.append(l.decode("utf-8", "replace")) for l in p.stdout], daemon=True)
+    reader.start()
     ok = False
-    for _ in range(45):
+    for _ in range(60):
         time.sleep(1)
-        if os.path.exists(cred) and os.path.getmtime(cred) > before:
+        text = "".join(lines)
+        if any(m in text for m in OK_MSGS):
             ok = True
             time.sleep(2)
             break
-        if p.poll() is not None:
+        if any(m in text for m in NG_MSGS) or p.poll() is not None:
             break
     p.terminate()
     try:
-        out = p.communicate(timeout=5)[0].decode("utf-8", "replace")
+        p.wait(timeout=5)
     except subprocess.TimeoutExpired:
         p.kill()
-        out = ""
+    reader.join(timeout=3)
+    out = "".join(lines)
     if not ok:
         raise RuntimeError("Jellyfin にログインできませんでした(ユーザー名・パスワードを確かめてください)\n" + out[-400:])
     write_shim_unit()
