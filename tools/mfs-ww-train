@@ -228,8 +228,19 @@ def train(d, pos, neg, neg_file, phrase, prog):
     extra = np.zeros((0, 16, 96), np.float32)
     if neg_file:
         big = np.load(neg_file, mmap_mode="r")
-        take = rng.choice(len(big), size=min(60000, len(big)), replace=False)
-        extra = np.asarray(big[np.sort(take)], dtype=np.float32)
+        if big.ndim == 3:                                   # (数, 16, 96):そのまま 1 件ずつ
+            take = rng.choice(len(big), size=min(60000, len(big)), replace=False)
+            extra = np.asarray(big[np.sort(take)], dtype=np.float32)
+        elif big.ndim == 2 and big.shape[1] == 16 * 96:     # (数, 1536):1 件ずつ平らにしたもの
+            take = rng.choice(len(big), size=min(60000, len(big)), replace=False)
+            extra = np.asarray(big[np.sort(take)], dtype=np.float32).reshape(-1, 16, 96)
+        elif big.ndim == 2 and big.shape[1] == 96 and len(big) > 16:
+            # (フレーム数, 96):長い音を続けて特徴にしたもの(openWakeWord の validation_set_features.npy)。
+            # 続いた 16 フレーム(約 1.3 秒)を 1 件として切り出す
+            starts = np.sort(rng.choice(len(big) - 16, size=min(60000, len(big) - 16), replace=False))
+            extra = np.stack([np.asarray(big[i:i + 16], dtype=np.float32) for i in starts])
+        else:
+            print(f"比較用の音の形がわからないので使いません: {big.shape}", flush=True)
     X = np.concatenate([pos, neg, extra]).reshape(-1, 16 * 96)
     y = np.concatenate([np.ones(len(pos)), np.zeros(len(neg) + len(extra))]).astype(np.float32)
     order = rng.permutation(len(X))
