@@ -228,7 +228,15 @@ def shim_setup(job, server, username, password, name):
     run("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mpv libmpv2 python3-venv", job)
     if not shim_installed():
         run(["python3", "-m", "venv", SHIM_VENV], job)
-        run([os.path.join(SHIM_VENV, "bin", "pip"), "install", "--no-cache-dir", "jellyfin-mpv-shim"], job)
+        # piwheels(Raspberry Pi OS の既定の取得先)は途中で切れることがあるので、やり直しを付け、
+        # それでも失敗したら piwheels を使わず PyPI から入れ直す(jellyfin-mpv-shim は Pi 専用の部品ではない)
+        pip = os.path.join(SHIM_VENV, "bin", "pip")
+        opts = ["install", "--no-cache-dir", "--retries", "10", "--timeout", "60", "jellyfin-mpv-shim"]
+        try:
+            run([pip] + opts, job)
+        except RuntimeError:
+            job.write("piwheels から取れなかったので、PyPI から入れ直します…")
+            run([pip] + opts, job, env=dict(os.environ, PIP_CONFIG_FILE=os.devnull))
     _shim_conf(name)
     subprocess.run(["systemctl", "stop", SHIM_UNIT], capture_output=True)
     cred = os.path.join(SHIM_HOME, "cred.json")
