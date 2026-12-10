@@ -269,7 +269,12 @@ def shim_setup(job, server, username, password, name):
     reader.join(timeout=3)
     out = "".join(lines)
     if not ok:
-        raise RuntimeError("Jellyfin にログインできませんでした(ユーザー名・パスワードを確かめてください)\n" + out[-400:])
+        # 原因が追えるよう、警告・エラーの行と最後の部分をログに出す(パスワードは出さない)
+        keys = ("WARNING", "ERROR", "CRITICAL", "Traceback", "Error", "failed")
+        important = [l.rstrip() for l in out.splitlines() if any(k in l for k in keys)]
+        detail = "\n".join(important[-15:]) + "\n----\n" + out[-800:]
+        raise RuntimeError("Jellyfin にログインできませんでした(ユーザー名・パスワードを確かめてください)\n"
+                           + (detail.replace(password, "****") if password else detail))
     write_shim_unit()
     run(["systemctl", "enable", "--now", SHIM_UNIT], job, check=False)
     job.write(f"できました。スマホの Jellyfin アプリの「再生先」に「{name}」が出ます")
