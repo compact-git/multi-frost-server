@@ -102,19 +102,70 @@ def radio_duck(on):
 
 
 class Mic:
+    """マイク(arecord)。Bluetooth ヘッドセット(bluealsa の sco)は、ヘッドセット側が通話用の音声のつながり(SCO)を
+    切ると、arecord は止まらずに音が来なくなる(または無音だけになる)。Pi から開き直すとつながり直すので、
+    音が来ない・無音が続くときは自分で開き直す。"""
+    STALL_SEC = 2.0      # この間まったく音が来なければ開き直す
+    ZERO_SEC = 3.0       # Bluetooth で、完全な無音(0 だけ)がこの間続いたら開き直す
+
     def __init__(self, dev):
-        self.p = subprocess.Popen(["arecord", "-q", *(["-D", dev] if dev else []), "-f", "S16_LE", "-r", str(RATE),
-                                   "-c", "1", "-t", "raw"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.dev = dev
+        self.bt = bool(dev and dev.startswith("bluealsa"))
+        self.reopens = 0
+        self._open()
+
+    def _open(self):
+        self.p = subprocess.Popen(["arecord", "-q", *(["-D", self.dev] if self.dev else []), "-f", "S16_LE",
+                                   "-r", str(RATE), "-c", "1", "-t", "raw"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.buf = bytearray()
+        self.zero_since = None
+
+    def _reopen(self, why):
+        self.reopens += 1
+        print(f"マイクを開き直します({why}、{self.reopens} 回目)", flush=True)
+        self.close()
+        time.sleep(0.5)
+        self._open()
 
     def read(self):
-        b = self.p.stdout.read(FRAME * 2)
-        if not b or len(b) < FRAME * 2:
-            err = self.p.stderr.read().decode("utf-8", "replace")[-300:] if self.p.poll() is not None else ""
-            raise RuntimeError("マイクから音を取れません。マイクの設定を確認してください " + err)
+        import select
+        need = FRAME * 2
+        last = time.time()
+        while len(self.buf) < need:
+            r, _, _ = select.select([self.p.stdout], [], [], 0.5)
+            if r:
+                b = os.read(self.p.stdout.fileno(), need * 4)
+                if not b:   # arecord が終わった
+                    err = self.p.stderr.read().decode("utf-8", "replace")[-300:] if self.p.poll() is not None else ""
+                    if self.bt:   # ヘッドセットが一度切れた → つながり直すのを待って開き直す
+                        time.sleep(2)
+                        self._reopen("arecord が終了")
+                        last = time.time()
+                        continue
+                    raise RuntimeError("マイクから音を取れません。マイクの設定を確認してください " + err)
+                self.buf += b
+                last = time.time()
+            elif time.time() - last > self.STALL_SEC:
+                self._reopen("音が来ない")
+                last = time.time()
+        b = bytes(self.buf[:need])
+        del self.buf[:need]
+        if self.bt:
+            if not any(b):
+                self.zero_since = self.zero_since or time.time()
+                if time.time() - self.zero_since > self.ZERO_SEC:
+                    self._reopen("無音だけが続く")
+            else:
+                self.zero_since = None
         return b
 
     def close(self):
-        self.p.kill()
+        try:
+            self.p.kill()
+            self.p.wait(timeout=3)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def listen_utterance(mic, vad, max_sec=12, wait_sec=5):
