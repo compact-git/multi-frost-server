@@ -112,6 +112,25 @@ def _vfse_status():
     return v
 
 
+_RDNS = {"t": 0, "v": []}
+
+
+def router_dns():
+    """ルーター(DHCP)がいま配っている DNS(VPN Frost SE の調べ方をそのまま使う。10 分ためる)。"""
+    if time.time() - _RDNS["t"] < 600:
+        return _RDNS["v"]
+    v = []
+    try:
+        r = subprocess.run(["python3", "-c", "import sys; sys.path.insert(0, '/opt/vpn-frost-se/lib'); "
+                            "from vfse import dhcpdns; print(','.join(dhcpdns.lookup(use_cache=False)))"],
+                           capture_output=True, text=True, timeout=15)
+        v = [x for x in r.stdout.strip().split(",") if x]
+    except Exception:  # noqa: BLE001
+        pass
+    _RDNS.update(t=time.time(), v=v)
+    return v
+
+
 def note():
     try:
         with open(NOTE, encoding="utf-8") as f:
@@ -142,8 +161,11 @@ def status(adblock_on=False):
         st["running"] = _active("strongswan") or _active("vfse-net")
         st["mydns"] = c.get("mydns", False)
         st.update(_vfse_status())
-        # 広告ブロックが動いているのに、VPN の端末に配る DNS が Pi になっていない
-        st["dns_hint"] = bool(adblock_on and st["lan_ip"] and st["lan_ip"] not in c.get("dns", []))
+        # VPN Frost SE は、初期設定のときにルーター(DHCP)が配っていた DNS を覚えて、そのまま VPN の端末に配る。
+        # ふつうはルーターが Pi(広告ブロック)を配っているので何もしなくてよいが、初期設定のあとで
+        # ルーターの DNS を Pi に変えたときは、覚えている DNS が古いままになる。そのときだけ案内する。
+        ip = st["lan_ip"]
+        st["dns_hint"] = bool(adblock_on and ip and ip not in c.get("dns", []) and ip in router_dns())
     return st
 
 
