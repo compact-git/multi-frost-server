@@ -255,6 +255,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": ok}) if ok else self.err("重複している、または終了済みの番組です")
         if p == "/api/family/game" and need("game"):
             return self.send_json(family.game_power(bool(d.get("on"))))
+        if p == "/api/family/hdmi-free":   # テレビ(HDMI)を使っているものを止める
+            what = d.get("what")
+            if what not in ("game", "pitv", "jellyfin") or pitv.busy() != what:
+                return self.err("いまは使われていません")
+            return self.send_json(pitv.free(what))
+        if p == "/api/family/adblock" and need("adblock"):
+            import adblock
+            return self.send_json(adblock.pause(300 if d.get("pause") else 0))
         if p == "/api/family/pair" and need("speaker"):
             if not family.settings()["bt_pair"]:
                 return self.err("家族向けのページからのペアリングは、管理者が止めています")

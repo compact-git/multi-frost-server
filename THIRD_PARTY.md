@@ -19,6 +19,9 @@
 | 音楽 | Squeezelite | GPL-3.0 | Debian |
 | Pi の音声出力 | shairport-sync / bluez-alsa / bluez-tools | MIT / MIT / GPL-2.0 | Debian |
 | 外部公開 | cloudflared | Apache-2.0 | Docker Hub cloudflare/cloudflared |
+| 広告ブロック | Pi-hole | EUPL-1.2 | Docker Hub pihole/pihole |
+| クラウドストレージ | rclone | MIT | GitHub rclone/rclone(版・チェックサム固定) |
+| VPN | VPN Frost SE / SoftEther VPN / strongSwan | MIT / Apache-2.0 / GPL-2.0 | VPN Frost SE の導入スクリプト(使うときだけ) |
 | レトロゲーム | RetroArch / libretro の各コア | GPL-3.0 ほか(コアごとに異なる) | Debian |
 | レトロゲーム(追加のコア) | Mupen64Plus-Next・Beetle PCE FAST・PCSX ReARMed・FinalBurn Neo・MAME 2003-Plus | GPL-2.0 ほか。FinalBurn Neo と MAME 2003-Plus は非営利に限る独自ライセンス | 導入時に buildbot.libretro.com から取得(キットには含まない) |
 | マイクラ | itzg/minecraft-server(Docker イメージ) | Apache-2.0 | Docker Hub |
@@ -34,6 +37,8 @@
 | AI アシスタント | bluez-alsa(Bluetooth ヘッドセット) | MIT | Debian |
 | AI アシスタント | Groq / Gemini / Microsoft Edge の読み上げ(外部サービス) | 各サービスの利用規約 | 利用者が API キーを取得 |
 | 基盤 | Docker / Python / Raspberry Pi OS | 各ライセンス | Debian / Raspberry Pi |
+
+管理画面の「設定 → ライセンス」と、家族向けのページの下の「ライセンス」にも、同じ一覧(`hub/static/licenses.json`)を出しています。
 
 - radiko は株式会社radikoのサービスです。本キットは個人の私的な聴取・録音のために使ってください。
 - B-CAS カードを使う地デジ視聴・録画は、私的利用の範囲で、利用者自身の責任で行ってください。

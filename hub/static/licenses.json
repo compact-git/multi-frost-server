@@ -1,0 +1,222 @@
+[
+ {
+  "name": "Multi Frost Server(このキット)",
+  "license": "MIT",
+  "use": "—"
+ },
+ {
+  "name": "qrcode-generator",
+  "license": "MIT",
+  "use": "管理画面(QR コード)"
+ },
+ {
+  "name": "xterm.js / addon-fit",
+  "license": "MIT",
+  "use": "管理画面(ターミナル)"
+ },
+ {
+  "name": "Raspberry Pi OS / Debian",
+  "license": "各パッケージのライセンス",
+  "use": "基盤"
+ },
+ {
+  "name": "Docker",
+  "license": "Apache-2.0",
+  "use": "基盤"
+ },
+ {
+  "name": "Python",
+  "license": "PSF License",
+  "use": "基盤"
+ },
+ {
+  "name": "VPN Frost SE",
+  "license": "MIT",
+  "use": "VPN"
+ },
+ {
+  "name": "SoftEther VPN",
+  "license": "Apache-2.0",
+  "use": "VPN"
+ },
+ {
+  "name": "strongSwan",
+  "license": "GPL-2.0",
+  "use": "VPN"
+ },
+ {
+  "name": "Pi-hole",
+  "license": "EUPL-1.2",
+  "use": "広告ブロック"
+ },
+ {
+  "name": "openmediavault 8",
+  "license": "GPL-3.0",
+  "use": "NAS"
+ },
+ {
+  "name": "Mirakurun",
+  "license": "Apache-2.0",
+  "use": "地デジ"
+ },
+ {
+  "name": "EPGStation",
+  "license": "MIT",
+  "use": "地デジ"
+ },
+ {
+  "name": "dvbconf-for-isdb",
+  "license": "MIT",
+  "use": "地デジ"
+ },
+ {
+  "name": "arib-b25-stream-test",
+  "license": "Apache-2.0",
+  "use": "地デジ"
+ },
+ {
+  "name": "FFmpeg",
+  "license": "LGPL-2.1 / GPL-2.0",
+  "use": "地デジ・ラジオ・AI アシスタント"
+ },
+ {
+  "name": "dvb-tools / pcsc-lite / pcsc-tools",
+  "license": "GPL-2.0 / BSD ほか",
+  "use": "地デジ"
+ },
+ {
+  "name": "Jellyfin",
+  "license": "GPL-2.0",
+  "use": "動画"
+ },
+ {
+  "name": "Jellyfin MPV Shim",
+  "license": "GPL-3.0",
+  "use": "動画(Pi のテレビ)"
+ },
+ {
+  "name": "mpv",
+  "license": "GPL-2.0+ / LGPL-2.1+",
+  "use": "動画・地デジ(Pi のテレビ)"
+ },
+ {
+  "name": "Music Assistant",
+  "license": "Apache-2.0",
+  "use": "音楽"
+ },
+ {
+  "name": "Squeezelite",
+  "license": "GPL-3.0",
+  "use": "音楽"
+ },
+ {
+  "name": "shairport-sync",
+  "license": "MIT",
+  "use": "Pi の音声出力(AirPlay)"
+ },
+ {
+  "name": "bluez-alsa",
+  "license": "MIT",
+  "use": "Pi の音声出力(Bluetooth)・AI アシスタント"
+ },
+ {
+  "name": "bluez-tools",
+  "license": "GPL-2.0",
+  "use": "Pi の音声出力(Bluetooth)"
+ },
+ {
+  "name": "Nextcloud",
+  "license": "AGPL-3.0",
+  "use": "写真・ファイル"
+ },
+ {
+  "name": "MariaDB",
+  "license": "GPL-2.0",
+  "use": "写真・ファイル"
+ },
+ {
+  "name": "Redis",
+  "license": "BSD-3-Clause / RSAL ほか",
+  "use": "写真・ファイル"
+ },
+ {
+  "name": "rclone",
+  "license": "MIT",
+  "use": "クラウドストレージ"
+ },
+ {
+  "name": "cloudflared",
+  "license": "Apache-2.0",
+  "use": "Cloudflare Tunnel"
+ },
+ {
+  "name": "RetroArch",
+  "license": "GPL-3.0",
+  "use": "レトロゲーム"
+ },
+ {
+  "name": "libretro の各コア",
+  "license": "GPL-2.0 ほか(コアごとに異なる)",
+  "use": "レトロゲーム"
+ },
+ {
+  "name": "FinalBurn Neo / MAME 2003-Plus",
+  "license": "非営利に限る独自ライセンス",
+  "use": "レトロゲーム(追加のコア)"
+ },
+ {
+  "name": "itzg/minecraft-server",
+  "license": "Apache-2.0",
+  "use": "マイクラ"
+ },
+ {
+  "name": "Paper",
+  "license": "GPL-3.0",
+  "use": "マイクラ"
+ },
+ {
+  "name": "Geyser / Floodgate",
+  "license": "MIT",
+  "use": "マイクラ"
+ },
+ {
+  "name": "ViaVersion / ViaBackwards",
+  "license": "GPL-3.0",
+  "use": "マイクラ"
+ },
+ {
+  "name": "playit.gg エージェント",
+  "license": "BSD-2-Clause",
+  "use": "マイクラ"
+ },
+ {
+  "name": "openWakeWord",
+  "license": "Apache-2.0(公開モデルは CC BY-NC-SA 4.0)",
+  "use": "AI アシスタント"
+ },
+ {
+  "name": "ONNX Runtime",
+  "license": "MIT",
+  "use": "AI アシスタント"
+ },
+ {
+  "name": "NumPy / SciPy / scikit-learn",
+  "license": "BSD-3-Clause",
+  "use": "AI アシスタント"
+ },
+ {
+  "name": "tqdm / requests",
+  "license": "MIT・MPL-2.0 / Apache-2.0",
+  "use": "AI アシスタント"
+ },
+ {
+  "name": "edge-tts",
+  "license": "LGPL-3.0",
+  "use": "AI アシスタント"
+ },
+ {
+  "name": "webrtcvad-wheels",
+  "license": "MIT(WebRTC 部分は BSD-3-Clause)",
+  "use": "AI アシスタント"
+ }
+]

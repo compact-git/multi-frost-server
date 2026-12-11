@@ -55,7 +55,7 @@ def page(fname, body, title, desc):
 <footer>
   <p>自己責任でお使いください。サポートは行っていません。</p>
   <p>Raspberry Pi Ltd・openmediavault・Pi-hole・Jellyfin・Nextcloud・EPGStation・Music Assistant・Cloudflare・SoftEther VPN Project・strongSwan Project などとは関係ありません。</p>
-  <p>© compact</p>
+  <p>© compact ・ <a href="licenses.html">ライセンス</a></p>
 </footer>
 <script src="site.js"></script>
 </body>
@@ -78,6 +78,18 @@ def main():
         body = body.replace("{{RELEASES}}", RELEASES).replace("{{VERSION}}", "v" + ver)
         with open(os.path.join(DIST, fname), "w", encoding="utf-8") as f:
             f.write(page(fname, body, name, desc))
+    # ライセンスの一覧(帯には出さない。足もとからだけ)。管理画面と同じ hub/static/licenses.json から作る
+    import json
+    with open(os.path.join(ROOT, "hub", "static", "licenses.json"), encoding="utf-8") as f:
+        lic = json.load(f)
+    rows = "".join(f"<tr><td>{html.escape(x['name'])}</td><td>{html.escape(x['license'])}</td><td>{html.escape(x['use'])}</td></tr>"
+                   for x in lic)
+    body = f"""<h1>ライセンス</h1>
+<p class="muted">Multi Frost Server と、キットが導入するソフトウェアのライセンスです。キットに含めているのは、管理画面で使う qrcode-generator と xterm.js だけで、ほかは導入のときに各配布元から取得します。各ソフトウェアのライセンスは、それぞれの配布元に従います。</p>
+<div class="tbl"><table><tr><th>ソフトウェア</th><th>ライセンス</th><th>使うところ</th></tr>{rows}</table></div>
+<p class="muted">この取扱説明書サイトは © compact です。radiko・Minecraft・Groq・Gemini・Microsoft Edge の読み上げなどの外部サービスは、それぞれの利用規約に従います。openWakeWord の公開モデルは非商用ライセンスです。</p>"""
+    with open(os.path.join(DIST, "licenses.html"), "w", encoding="utf-8") as f:
+        f.write(page("licenses.html", body, "ライセンス", "Multi Frost Server と導入するソフトウェアのライセンス"))
     out = os.path.join(HERE, f"multi-frost-server-guide-site_v{ver}.zip")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(os.listdir(DIST)):

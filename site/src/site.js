@@ -10,9 +10,7 @@
     document.querySelectorAll("[data-dl]").forEach(function (a) { if (r.url) a.href = r.url; });
     document.querySelectorAll("[data-ver]").forEach(function (e) { e.textContent = r.tag; });
     document.querySelectorAll("[data-dlinfo]").forEach(function (e) {
-      var d = r.date ? new Date(r.date) : null;
-      e.textContent = "最新版 " + r.tag + (d ? "(" + d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() + "日)" : "")
-        + (r.name ? " ・ " + r.name : "");
+      e.textContent = "最新版 " + r.tag;
     });
   }
 

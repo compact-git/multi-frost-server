@@ -37,6 +37,16 @@ const W = {
   nas_how: ["開き方", "How to open"],
   nas_how_body: ["<b>Windows</b>:エクスプローラーのアドレス欄に \\\\ で始まるアドレスを貼る<br><b>Mac</b>:Finder の「移動」→「サーバへ接続」に smb:// のアドレスを入れる<br><b>iPhone・iPad</b>:「ファイル」アプリ →「…」→「サーバへ接続」に smb:// のアドレス<br><b>Android</b>:SMB に対応したファイルアプリ(例:CX ファイルエクスプローラー)で「ネットワーク」から追加",
     "<b>Windows</b>: paste the \\\\ address into File Explorer<br><b>Mac</b>: Finder → Go → Connect to Server, enter the smb:// address<br><b>iPhone/iPad</b>: Files app → … → Connect to Server<br><b>Android</b>: use a file manager with SMB support"],
+  adblock: ["広告ブロック", "Ad blocking"],
+  ab_d: ["見たいページが開かない・ボタンが押せないときは、広告ブロックを少しのあいだ止めると開けることがあります。家中の端末で止まります。",
+    "If a page does not open or a button does not work, pausing ad blocking for a moment may help. It pauses for every device at home."],
+  ab_on: ["動いています", "Running"], ab_off: ["止めています", "Paused"], ab_left: ["あと %s 分で戻ります", "Resumes in %s min"],
+  ab_pause: ["5 分止める", "Pause 5 min"], ab_resume: ["今すぐ戻す", "Resume now"],
+  busy_game: ["レトロゲームが{pi}のディスプレイを使っています。", "Retro games are using {pi}'s display."],
+  busy_pitv: ["地デジ・録画を{pi}のディスプレイで再生しています。", "TV or a recording is playing on {pi}'s display."],
+  busy_jellyfin: ["Jellyfin の動画を{pi}のディスプレイで再生しています。", "A Jellyfin video is playing on {pi}'s display."],
+  free_game: ["レトロゲームの電源を切る", "Turn off retro games"], free_play: ["その再生を止める", "Stop that playback"],
+  free_q: ["ほかの人が使っているかもしれません。止めますか?", "Someone may be using it. Stop it?"],
   copy: ["コピー", "Copy"], copied: ["コピーしました", "Copied"], busy: ["使用中", "In use"], none: ["今使える機能はありません。家の管理者に聞いてください。", "Nothing is available right now. Ask the home admin."],
 };
 // 「Pi」と書くところは、Pi の音声出力のカードで決めた名前(未設定ならこの機械の名前)にする
@@ -58,7 +68,12 @@ async function post(u, body) {
 }
 function copy(s) { try { navigator.clipboard.writeText(s); } catch (e) { /* 古いブラウザ */ } toast(t("copied")); }
 
-const ICO = {tv: "📺", media: "🎞", radio: "📻", music: "🎵", speaker: "🔊", game: "🎮", cloud: "☁", nas: "🗄"};
+const ICO = {tv: "📺", media: "🎞", radio: "📻", music: "🎵", speaker: "🔊", game: "🎮", adblock: "🚫", cloud: "☁", nas: "🗄"};
+// テレビ(HDMI)を何が使っているかと、それを止めるボタン
+function busyHtml(b) {
+  if (!b) return "";
+  return `<div class="fbusy"><p>${t("busy_" + b)}</p><div class="fbtns"><button data-free="${esc(b)}">${t(b === "game" ? "free_game" : "free_play")}</button></div></div>`;
+}
 const card = (id, title, body) => `<section class="fcard" id="f-${id}"><h2><span class="ico">${ICO[id]}</span>${esc(title)}</h2>${body}</section>`;
 let STATE = null;
 
@@ -85,9 +100,16 @@ async function load() {
       ${s.bluetooth ? `<p>${t("bt", esc(s.name))}</p>${s.pair ? `<div class="fbtns"><button data-pair>${s.pairing_left ? t("pairing", s.pairing_left) : t("pair")}</button></div>` : ""}` : ""}`);
   }
   if (by.game) h += card("game", t("game"), `<p><span class="chip ${by.game.on ? "ok" : ""}">${t(by.game.on ? "game_state_on" : "game_state_off")}</span></p>
-    ${!by.game.on && by.game.busy ? `<p class="muted">${t("busy")}</p>` : ""}
+    ${!by.game.on && by.game.busy ? busyHtml(by.game.busy) : ""}
     <div class="fbtns">${by.game.on ? `<button data-game="0">${t("game_off")}</button>` : `<button class="primary" data-game="1" ${by.game.busy ? "disabled" : ""}>${t("game_on")}</button>`}</div>
     <p class="muted">${t("game_d")}</p>`);
+  if (by.adblock) {
+    const a = by.adblock, left = a.timer ? Math.max(1, Math.ceil(a.timer / 60)) : 0;
+    h += card("adblock", t("adblock"), `<p><span class="chip ${a.blocking ? "ok" : ""}">${t(a.blocking ? "ab_on" : "ab_off")}</span>
+        ${!a.blocking && left ? `<span class="muted">${t("ab_left", left)}</span>` : ""}</p>
+      <div class="fbtns">${a.blocking ? `<button data-ab="1">${t("ab_pause")}</button>` : `<button class="primary" data-ab="0">${t("ab_resume")}</button>`}</div>
+      <p class="muted">${t("ab_d")}</p>`);
+  }
   if (by.cloud) h += card("cloud", t("cloud"), `<p class="muted">${t("cloud_d")}</p>
     <div class="fbtns"><a class="primary" href="${esc(by.cloud.url)}" target="_blank" rel="noopener">${t("cloud_open")}</a>
       <a href="https://nextcloud.com/install/#install-clients" target="_blank" rel="noopener">${t("app_dl")}</a></div>`);
@@ -104,6 +126,10 @@ function bind(by) {
   document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copy(b.dataset.copy));
   const pb = $("[data-pair]");
   if (pb) pb.onclick = async () => { pb.disabled = true; try { await post("/api/family/pair"); load(); } catch (e) { toast(e.message); pb.disabled = false; } };
+  document.querySelectorAll("[data-ab]").forEach(b => b.onclick = async () => {
+    b.disabled = true; try { await post("/api/family/adblock", {pause: b.dataset.ab === "1"}); } catch (e) { toast(e.message); } load();
+  });
+  bindFree(document);
   document.querySelectorAll("[data-game]").forEach(b => b.onclick = async () => {
     b.disabled = true; try { await post("/api/family/game", {on: b.dataset.game === "1"}); } catch (e) { toast(e.message); } load();
   });
@@ -204,6 +230,15 @@ async function stopPi() {
   if ($("#radio")) radioUi();
 }
 
+function bindFree(root) {
+  root.querySelectorAll("[data-free]").forEach(b => b.onclick = async () => {
+    if (!confirm(t("free_q"))) return;
+    b.disabled = true;
+    try { await post("/api/family/hdmi-free", {what: b.dataset.free}); } catch (e) { toast(e.message); }
+    setTimeout(() => { load(); }, 1500);
+  });
+}
+
 // ------------------------------------------------------------ Pi のテレビで見る(地デジ・録画)
 const T = {tab: "live", timer: null};
 async function pitvUi() {
@@ -214,10 +249,11 @@ async function pitvUi() {
   box.innerHTML = `${st.playing ? `<div class="fnow">📺 ${t("pitv_now")}: <b>${esc((st.what || {}).title || "")}</b>
       <div class="fbtns"><button data-tc="pause">${t("pause")}</button>${st.what.kind === "recorded" ? `<button data-tc="back">${t("back")}</button><button data-tc="fwd">${t("fwd")}</button>` : ""}<button data-tc="stop">${t("stop")}</button></div>
       <div class="fvol">${t("vol")}<input type="range" min="0" max="130" value="${Math.round(st.volume || 100)}" data-tvol></div></div>`
-      : st.busy ? `<p class="muted">${t("busy")}</p>` : ""}
+      : busyHtml(st.busy)}
     <div class="ftabs"><button data-tt="live" class="${T.tab === "live" ? "on" : ""}">${t("pitv_ch")}</button><button data-tt="rec" class="${T.tab === "rec" ? "on" : ""}">${t("pitv_rec")}</button></div>
     <div data-tbody>…</div>`;
   box.querySelectorAll("[data-tt]").forEach(b => b.onclick = () => { T.tab = b.dataset.tt; pitvUi(); });
+  bindFree(box);
   box.querySelectorAll("[data-tc]").forEach(b => b.onclick = async () => {
     const a = b.dataset.tc;
     try {
@@ -254,3 +290,19 @@ $("#fam-pi-stop").onclick = stopPi;
 $("#fam-audio").addEventListener("ended", stopHere);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) piNow(); });
 load().then(piNow);
+
+// ------------------------------------------------------------ ライセンス(画面の片隅。開いたときだけ読む)
+function bindLicenses() {
+  const d = document.querySelector("details.lic");
+  if (!d) return;
+  d.addEventListener("toggle", async () => {
+    const box = document.getElementById("lic-list");
+    if (!d.open || box.dataset.done) return;
+    try {
+      const l = await (await fetch("/static/licenses.json")).json();
+      box.innerHTML = `<table class="lictbl">${l.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.license)}</td><td>${esc(x.use)}</td></tr>`).join("")}</table>`;
+      box.dataset.done = "1";
+    } catch (e) { box.textContent = String(e); }
+  });
+}
+bindLicenses();

@@ -32,3 +32,5 @@ details.fhow summary{cursor:pointer;color:var(--accent)}
 .fplayrow audio{flex:1 1 220px;height:36px;max-width:100%}
 .fplayrow button{padding:10px 16px;font-size:15px;border-radius:10px;border:1px solid rgba(255,140,140,.55);
   background:rgba(255,140,140,.12);color:var(--text);cursor:pointer}
+.fbusy{border:1px solid rgba(255,207,110,.45);background:rgba(255,207,110,.08);border-radius:10px;padding:8px 10px;margin:8px 0}
+.fbusy p{margin:0 0 6px}

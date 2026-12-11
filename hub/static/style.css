@@ -258,3 +258,8 @@ ol.tvorder li.dragging{opacity:.5}
 .vpnsetup p{margin:6px 0}
 .vpncode{font-size:32px;font-weight:800;letter-spacing:.12em;color:var(--warn);text-align:center;padding:10px;
   border:1px dashed var(--warn);border-radius:10px;margin:6px 0;font-variant-numeric:tabular-nums;user-select:all}
+details.lic{max-width:900px;margin:4px auto 20px;font-size:12px;opacity:.85}
+details.lic summary{cursor:pointer;color:var(--muted);text-align:center;list-style:none}
+details.lic summary::-webkit-details-marker{display:none}
+.lictbl{width:100%;border-collapse:collapse;margin-top:6px}
+.lictbl td{border-bottom:1px solid rgba(160,215,255,.12);padding:3px 6px;vertical-align:top}

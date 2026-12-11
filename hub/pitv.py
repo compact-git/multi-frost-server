@@ -65,6 +65,20 @@ BUSY_MSG = {"game": "レトロゲームがテレビを使っています(電源�
             "jellyfin": "Jellyfin の動画をテレビで再生しています(止めてから)"}
 
 
+def free(what):
+    """HDMI を使っているものを止める(家族向けのページの「止めて使う」)。"""
+    if what == "game":
+        import game
+        return game.power(False)
+    if what == "pitv":
+        return stop()
+    if what == "jellyfin":
+        # Jellyfin MPV Shim を起動し直すと、再生が止まる(Jellyfin の再生先には、すぐ戻る)
+        subprocess.run(["systemctl", "restart", SHIM_UNIT], capture_output=True, timeout=30)
+        return {"ok": True}
+    raise RuntimeError("止めるものがわかりません")
+
+
 # ---------------------------------------------------------------- mpv(地デジ・録画)
 def installed():
     return bool(shutil.which("mpv"))

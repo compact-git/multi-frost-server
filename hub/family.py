@@ -10,7 +10,7 @@ import re
 import core
 from core import load_config, module_cfg
 
-FEATURES = ["tv", "media", "radio", "music", "speaker", "game", "cloud", "nas"]
+FEATURES = ["tv", "media", "radio", "music", "speaker", "game", "adblock", "cloud", "nas"]
 
 
 def settings(cfg=None):
@@ -94,6 +94,11 @@ def state(handler, host):
         import pitv
         if game.installed():
             add("game", on=game.is_on(), busy=pitv.busy(exclude="game"))
+    if on("adblock"):
+        import adblock
+        a = adblock.status()
+        if a.get("running") and "blocking" in a:
+            add("adblock", blocking=a.get("blocking"), timer=a.get("timer"))
     if on("cloud"):
         add("cloud", url=f"http://{host}:8081/")
     if on("nas"):

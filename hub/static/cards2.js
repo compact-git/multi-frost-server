@@ -150,7 +150,7 @@ function tvPitvSection(m) {
 }
 
 // 家族向けのページの設定(設定タブ)
-const FAMILY_FEATURES = ["tv", "media", "radio", "music", "speaker", "game", "cloud", "nas"];
+const FAMILY_FEATURES = ["tv", "media", "radio", "music", "speaker", "game", "adblock", "cloud", "nas"];
 async function loadFamilySet() {
   const box = document.getElementById("family-set");
   if (!box) return;
@@ -224,3 +224,19 @@ function bindVpn(card, m) {
     try { const r = await post("/api/vpn/uninstall", {purge}); showJob(r.job, refresh); } catch (e) { toast(e.message); }
   };
 }
+
+// ------------------------------------------------------------ ライセンス(画面の片隅。開いたときだけ読む)
+function bindLicenses() {
+  const d = document.querySelector("details.lic");
+  if (!d) return;
+  d.addEventListener("toggle", async () => {
+    const box = document.getElementById("lic-list");
+    if (!d.open || box.dataset.done) return;
+    try {
+      const l = await (await fetch("/static/licenses.json")).json();
+      box.innerHTML = `<table class="lictbl">${l.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.license)}</td><td>${esc(x.use)}</td></tr>`).join("")}</table>`;
+      box.dataset.done = "1";
+    } catch (e) { box.textContent = String(e); }
+  });
+}
+bindLicenses();
