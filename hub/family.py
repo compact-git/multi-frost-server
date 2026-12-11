@@ -37,10 +37,8 @@ def allowed(handler):
 
 
 def _lan_ip():
-    ips = [x for x in core.sh("hostname -I").split() if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", x)]
-    pick = [x for x in ips if x.startswith(("192.168.", "10."))] or \
-        [x for x in ips if not re.match(r"172\.(1[6-9]|2\d|3[01])\.", x)] or ips
-    return pick[0] if pick else ""
+    import vpn
+    return vpn.lan_ip()     # 既定の経路の送り元(VPN の tap などのアドレスを選ばない)
 
 
 def smb_shares():

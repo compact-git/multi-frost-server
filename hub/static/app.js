@@ -330,7 +330,7 @@ function cardBody(m) {
   const S = m.settings || {};
   switch (m.id) {
   case "vpn":
-    return m.installed ? `<p>${t("vpn_ok")} <a href="https://${host}:${esc(m.ui_port)}" target="_blank">${t("vpn_ui")} ↗</a></p>` : `<p class="muted">${t("vpn_none")}</p>`;
+    return vpnBody(m);
   case "nas":
     return `${!m.installed ? `<p class="muted">${t("nas_first")}</p>`
         : m.default_pw === "default" ? `<p class="err">⚠ ${t("nas_pw_default")}</p>`
@@ -424,7 +424,7 @@ function cardBody(m) {
       <div class="row"><button data-act="tn-add">＋ ${t("tn_add")}</button><span style="flex:1"></span><button data-act="save">${t("save")}</button></div>
       <p class="muted">⚠ ${t("tunnel_warn")}</p></details>`;
   case "ddns":
-    return `<details><summary>${t("settings")}</summary>
+    return `${m.vfse_mydns ? `<p class="pwarn">${t("ddns_vfse")}</p>` : ""}<details><summary>${t("settings")}</summary>
       <label>${t("ddns_id")}<input data-k="mydns_id" value="${esc(S.mydns_id)}"></label>
       <label>${t("ddns_pw")}<input data-k="mydns_password" type="password" value="${esc(S.mydns_password)}"></label>
       <label><input type="checkbox" data-k="mydns_ipv6" style="width:auto" ${S.mydns_ipv6 ? "checked" : ""}> ${t("ddns_v6")}</label>
@@ -554,6 +554,7 @@ function bindCard(m) {
   if (m.id === "audio") bindAudio(card, m);
   if (m.id === "music") bindMusic(card, m);
   if (m.id === "media") bindMedia(card, m);
+  if (m.id === "vpn") bindVpn(card, m);
   if (m.id === "minecraft") bindMc(card, m);
   if (m.id === "cloud") bindNc(card, m);
   act("nas-fix", async () => { const r = await post("/api/nas/fix"); showJob(r.job); });

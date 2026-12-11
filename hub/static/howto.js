@@ -2,7 +2,7 @@
 Object.assign(I18N.ja, {
 howto:"📖 使い方",
 
-net_table:`<table class="nettable"><tr><th>外から使えるもの</th><th>自宅の IP</th><th>ルーターのポート開放</th></tr><tr class="ntband"><th colspan="3">Cloudflare Tunnel</th></tr><tr><td>Web の画面だけ(Nextcloud・管理画面、地デジの番組表・録画予約など)。https・自分のドメイン。<b>動画の視聴(地デジ・メディアサーバー)は VPN で</b>(Cloudflare の規約で動画の配信は制限されています)</td><td><span class="chip ok">隠れる</span></td><td><span class="chip ok">いらない</span></td></tr><tr class="ntband"><th colspan="3">DDNS <small>MyDNS.JP</small></th></tr><tr><td>これだけでは何も公開しない。IP が変わっても同じ名前で家に届く「名札」。VPN や、マイクラの「ポート開放」と組み合わせて使う(ポート開放は組み合わせる機能の分だけ)</td><td><span class="chip warn">見える</span></td><td><span class="chip warn">必要</span></td></tr><tr class="ntband"><th colspan="3">playit.gg 中継</th></tr><tr><td>マイクラ(Java 版・統合版)だけ</td><td><span class="chip ok">隠れる</span></td><td><span class="chip ok">いらない</span></td></tr><tr class="ntband"><th colspan="3">VPN <small>VPN Frost Server</small></th></tr><tr><td>自分や家族の端末から、家の中と同じようにすべての機能(DDNS の名前で接続)</td><td><span class="chip warn">見える</span></td><td><span class="chip warn">必要</span></td></tr></table>
+net_table:`<table class="nettable"><tr><th>外から使えるもの</th><th>自宅の IP</th><th>ルーターのポート開放</th></tr><tr class="ntband"><th colspan="3">Cloudflare Tunnel</th></tr><tr><td>Web の画面だけ(Nextcloud・管理画面、地デジの番組表・録画予約など)。https・自分のドメイン。<b>動画の視聴(地デジ・メディアサーバー)は VPN で</b>(Cloudflare の規約で動画の配信は制限されています)</td><td><span class="chip ok">隠れる</span></td><td><span class="chip ok">いらない</span></td></tr><tr class="ntband"><th colspan="3">DDNS <small>MyDNS.JP</small></th></tr><tr><td>これだけでは何も公開しない。IP が変わっても同じ名前で家に届く「名札」。VPN や、マイクラの「ポート開放」と組み合わせて使う(ポート開放は組み合わせる機能の分だけ)</td><td><span class="chip warn">見える</span></td><td><span class="chip warn">必要</span></td></tr><tr class="ntband"><th colspan="3">playit.gg 中継</th></tr><tr><td>マイクラ(Java 版・統合版)だけ</td><td><span class="chip ok">隠れる</span></td><td><span class="chip ok">いらない</span></td></tr><tr class="ntband"><th colspan="3">VPN <small>VPN Frost SE</small></th></tr><tr><td>自分や家族の端末から、家の中と同じようにすべての機能(DDNS の名前で接続)</td><td><span class="chip warn">見える</span></td><td><span class="chip warn">必要</span></td></tr></table>
 <p class="muted">迷ったら:Web の画面を外から見る → Cloudflare Tunnel/外で動画を見る → VPN/マイクラを視聴者と遊ぶ → playit.gg/家族が家の機能を全部使う → VPN + DDNS。</p>`,
 
 howto_minecraft:`<p><b>はじめに(playit.gg を使う場合)</b>:自宅の IP アドレスを出さずに公開できます。ルーターの設定はいりません。</p>
@@ -24,9 +24,16 @@ howto_minecraft:`<p><b>はじめに(playit.gg を使う場合)</b>:自宅の IP 
 <p><b>バックアップ</b>:毎朝 5 時に自動で取ります(設定で変えられます)。保存先は「保存先」で選んだ場所の <code>minecraft-backups</code> です。ワールドは SD カードより USB の SSD に置くと軽く動きます。</p>`,
 
 howto_vpn:`<p class="affects"><b>影響するもの</b>:自分や家族の端末から、家の中にいるのと同じように、すべての機能を使えるようにします(DDNS とルーターのポート開放が必要です)。</p>
-<p>VPN は、別のキット「VPN Frost Server」で動かします。このカードは、入っているかどうかの表示と、その画面へのリンクだけです。</p>
-<ol><li>VPN Frost Server を入れると、ここに「VPN Frost Server の画面」へのリンクが出ます。</li>
-<li>VPN の設定(ユーザーの追加など)は、その画面で行います。</li></ol>`,
+<p>VPN は、別のキット「VPN Frost SE」(SoftEther VPN + IKEv2)で動かします。ここからは、入れる・止める・取り外すと、状態の表示ができます。ユーザーの追加や証明書などの VPN の設定は、VPN Frost SE の管理画面で行います。</p>
+<ol>
+<li>スイッチを ON にすると、VPN Frost SE を入れます(Pi 5 で 10 分前後)。</li>
+<li>入ると、このカードに<b>開くアドレス</b>と<b>設定コード</b>(黄色の枠)が出ます。家の中のパソコンかスマホでアドレスを開き、設定コードを入れて、初期設定を続けます。</li>
+<li>初期設定で決めるもの:管理パスワード、サーバーのアドレス(MyDNS などの名前)、証明書の方式。<b>Let's Encrypt を使うときは、MyDNS の DNS 認証を選んでください</b>(もう一つの方式は 80 番を使うので、この管理画面とぶつかります)。</li>
+<li>ルーターで、<b>UDP 500 と 4500</b> を Pi に転送します(IKEv2)。MS-SSTP や OpenVPN も使うなら TCP 443・UDP 1194 も。</li>
+<li>VPN のユーザーを作り、端末に設定を入れます(VPN Frost SE の画面で、端末ごとの設定ファイルを作れます)。</li></ol>
+<p class="muted">スイッチを OFF にすると VPN を止めます(設定・証明書・ユーザーは残ります)。取り外すときは、カードの「VPN Frost SE を取り外す」から。VPN Frost SE の管理画面は、家の中と VPN の中からだけ開けます(外には公開しません)。<br>
+MyDNS への通知は、VPN Frost SE で MyDNS を ON にすると VPN Frost SE が受け持ち、DDNS カードは MyDNS に通知しなくなります(二重にならないように)。<br>
+Docker は中継の通信を止める設定にするので、VPN の端末の通信を通す許可を自動で入れています(VPN Frost SE の画面で範囲を変えても、5 分以内に合わせます)。</p>`,
 
 howto_adblock:`<ol>
 <li>先に「設定 → ネットワーク」で、Pi の IP アドレスを固定にします(またはルーターで Pi のアドレスを予約します)。</li>
@@ -163,7 +170,7 @@ howto_ddns:`<p class="affects"><b>影響するもの</b>:家のインターネ�
 <li><b>このカードに入れる</b>:「設定」に MyDNS のマスター ID とパスワードを入れて「保存」し、「今すぐ更新」で OK になるのを確かめてから、スイッチを ON にします。以後は決めた間隔で自動で通知します。</li>
 <li>IPv6 でもつなぐ場合は「IPv6 も更新」を ON にします。</li></ol>
 <p class="muted">MyDNS.JP は、1か月ほど通知が無いと登録を消します。Pi を長く止める場合は注意してください。<br>
-家の外からつなぐには、このほかにルーターのポート開放(VPN なら VPN Frost Server の案内)が必要です。Web の画面を外から使うだけなら、Cloudflare Tunnel の方が安全です。</p>`,
+家の外からつなぐには、このほかにルーターのポート開放(VPN なら UDP 500・4500)が必要です。Web の画面を外から使うだけなら、Cloudflare Tunnel の方が安全です。</p>`,
 });
 
 Object.assign(I18N.en, {
@@ -176,7 +183,12 @@ howto_minecraft:`<ol><li>Create a free account at <a href="https://playit.gg/" t
 <li>In playit.gg create a "Minecraft Java" tunnel to 127.0.0.1:25565 and a "Minecraft Bedrock" tunnel (choose "With Geyser", the NetherNet option; RakNet no longer works with current Bedrock) to 127.0.0.1:19132. On that tunnel open Configuration help → Geyser → Copy and paste it into "Bedrock: playit.gg Geyser settings". Bedrock players join with the tunnel address and port 19132.</li>
 <li>Add players to the whitelist, or use Recruit during a stream. Run <code>op YOURNAME</code> in the console to become admin.</li>
 <li>Add plugins from Recommended, Modrinth search or a .jar, then Restart.</li></ol>`,
-howto_vpn:`<p>VPN runs in the separate "VPN Frost Server" kit. This card only shows whether it is installed and links to its page.</p>`,
+howto_vpn:`<p>VPN runs in the separate "VPN Frost SE" kit (SoftEther VPN + IKEv2). From here you can install, stop and remove it and see its status; users and certificates are managed in VPN Frost SE's admin page.</p>
+<ol><li>Turn the switch ON to install (about 10 minutes on a Pi 5).</li>
+<li>The card then shows the address to open and a setup code (yellow box). Open it on a device at home and enter the code.</li>
+<li>For Let's Encrypt, choose MyDNS DNS validation (the other method needs port 80, used by this admin page).</li>
+<li>Forward UDP 500 and 4500 to the Pi (IKEv2); also TCP 443 / UDP 1194 for MS-SSTP / OpenVPN.</li></ol>
+<p class="muted">Switch OFF stops the VPN (settings stay). When VPN Frost SE handles MyDNS, the DDNS card stops sending MyDNS updates. Docker forwarding rules for VPN clients are added automatically.</p>`,
 howto_adblock:`<ol><li>Give the Pi a fixed IP (Settings → Network) or reserve it in the router.</li>
 <li>Set the Pi-hole password in Settings, save, and turn the card ON.</li>
 <li>In your router, set the DHCP DNS server to the Pi's IP (or set DNS on each device).</li>

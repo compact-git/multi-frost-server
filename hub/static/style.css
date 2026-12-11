@@ -254,3 +254,7 @@ ol.tvorder li .nm{flex:1;min-width:0}
 ol.tvorder li .grip{cursor:grab;color:var(--muted)}
 ol.tvorder li button{padding:2px 8px;font-size:12px}
 ol.tvorder li.dragging{opacity:.5}
+.vpnsetup{border:2px solid var(--warn);background:rgba(255,207,110,.1);border-radius:12px;padding:10px 14px;margin:6px 0}
+.vpnsetup p{margin:6px 0}
+.vpncode{font-size:32px;font-weight:800;letter-spacing:.12em;color:var(--warn);text-align:center;padding:10px;
+  border:1px dashed var(--warn);border-radius:10px;margin:6px 0;font-variant-numeric:tabular-nums;user-select:all}

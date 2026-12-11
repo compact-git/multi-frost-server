@@ -3,7 +3,7 @@
 # 実機検証が済んだ版をここに固定し、同じ版を mirror ワークフローで GHCR / Releases に保全する。
 # 「要確認」のついた行は、Pi 5 実機で動作を確認したら確定させる。
 
-KIT_VERSION=0.9.56
+KIT_VERSION=0.9.57
 KIT_REPO=compact-git/multi-frost-server
 
 # ---- 地デジ ----
@@ -44,9 +44,9 @@ CLOUDFLARED_IMAGE=cloudflare/cloudflared:latest
 # ---- NAS(openmediavault 8 / Debian 13 trixie) ----
 OMV_INSTALL_URL=https://github.com/OpenMediaVault-Plugin-Developers/installScript/raw/master/install
 
-# ---- VPN(VPN Frost Server と同居。本体の開発は VPN Frost Server 側) ----
-VPN_FROST_INSTALL_URL=
-VPN_FROST_UI_PORT=8443
+# ---- VPN(VPN Frost SE = VPN Frost Server と同居。本体の開発は compact-git/vpn-frost-server) ----
+VPN_FROST_INSTALL_URL=https://raw.githubusercontent.com/compact-git/vpn-frost-server/main/install.sh
+VPN_FROST_UI_PORT=9443
 
 # ---- ミラー(上流が消えたときの取得先) ----
 MIRROR_REGISTRY=ghcr.io/compact-git/multi-frost-server-mirror

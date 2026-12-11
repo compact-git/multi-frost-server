@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Docker と VPN(VPN Frost SE)の同居:VPN の端末の通信を DOCKER-USER で通す。
+
+Docker は iptables の FORWARD を DROP にするので、VPN の端末から LAN やインターネットへの中継が
+落ちることがある。VPN の端末の範囲(/etc/vpn-frost-se/config.json の pool と tap_subnet)を
+DOCKER-USER の先頭で許可する。範囲は VPN Frost SE の画面で変えられるので、毎回読み直し、
+古い範囲の許可(コメント mfs-vpn の付いたもの)は外す。VPN を止めている・外したときは全部外す。
+
+呼ばれるところ:docker.service の起動後(ExecStartPost)、管理画面の起動時と 5 分ごと、VPN の ON / OFF。
+"""
+import ipaddress
+import json
+import os
+import shutil
+import subprocess
+
+CFG = "/etc/vpn-frost-se/config.json"
+SETUP = "/var/lib/vpn-frost-se/setup.json"
+TAG = "mfs-vpn"
+
+
+def active(unit):
+    return subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0
+
+
+def ranges():
+    if not os.path.isfile(CFG) or os.path.isfile(SETUP):
+        return []
+    if not (active("strongswan") or active("vfse-net")):
+        return []
+    try:
+        with open(CFG, encoding="utf-8") as f:
+            c = json.load(f)
+    except (OSError, ValueError):
+        return []
+    out = set()
+    for n in (c.get("pool"), c.get("tap_subnet") if c.get("tap", "vfse") else ""):
+        try:
+            if n:
+                out.add(str(ipaddress.ip_network(str(n), strict=False)))
+        except ValueError:
+            pass
+    return sorted(out)
+
+
+def ipt(*a):
+    return subprocess.run(["iptables", *a], capture_output=True, text=True)
+
+
+def main():
+    if not shutil.which("iptables") or ipt("-S", "DOCKER-USER").returncode != 0:
+        return   # Docker がない・まだ動いていない
+    want = []
+    for net in ranges():
+        want.append(["-s", net, "-m", "comment", "--comment", TAG, "-j", "ACCEPT"])
+        want.append(["-d", net, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED",
+                     "-m", "comment", "--comment", TAG, "-j", "ACCEPT"])
+    keys = {_key(w) for w in want}
+    # いま入っている自分の許可のうち、もう要らないもの(古い範囲・VPN を止めた)を外す
+    for ln in ipt("-S", "DOCKER-USER").stdout.splitlines():
+        if f"--comment {TAG}" in ln and _key(ln.split()) not in keys:
+            ipt("-D", "DOCKER-USER", *ln.split()[2:])   # "-A DOCKER-USER" の後ろ
+    for w in want:
+        if ipt("-C", "DOCKER-USER", *w).returncode != 0:
+            ipt("-I", "DOCKER-USER", *w)
+
+
+def _key(x):
+    """送り元・宛先と、戻りの通信の許可かどうかで比べる(iptables -S の書き方の違いに左右されない)。"""
+    s = d = None
+    for i, v in enumerate(x[:-1]):
+        if v == "-s":
+            s = x[i + 1]
+        if v == "-d":
+            d = x[i + 1]
+    return (s, d, "RELATED,ESTABLISHED" in " ".join(x))
+
+
+if __name__ == "__main__":
+    main()

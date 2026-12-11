@@ -176,3 +176,51 @@ async function loadFamilySet() {
     try { await post("/api/family-settings", body); toast(t("saved")); } catch (e) { toast(e.message); }
   };
 }
+
+// ------------------------------------------------------------ VPN(VPN Frost SE)
+function vpnBody(m) {
+  const h = IS_LAN_HOST ? host : (m.lan_ip || host);     // 管理画面は家の中(LAN・VPN)からだけ開ける
+  const ui = `https://${h}:${esc(m.ui_port)}/`;
+  if (!m.installed) {
+    return `<p class="muted">${t("vpn_none")}</p>`;
+  }
+  if (m.waiting) {
+    const urls = (m.setup_urls && m.setup_urls.length ? m.setup_urls : [ui]);
+    return `<div class="vpnsetup">
+      <p><b>${t("vpn_wait")}</b></p>
+      <p>1. ${t("vpn_wait_open")}</p>
+      <p>${urls.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)} ↗</a>`).join("<br>")}</p>
+      <p class="muted">${t("vpn_cert_warn")}</p>
+      <p>2. ${t("vpn_wait_code")}</p>
+      ${m.setup_code ? `<div class="vpncode">${esc(m.setup_code)}</div>` : `<p class="pwarn">${t("vpn_code_lost")}</p>`}
+      <div class="row"><button data-act="vpn-code">${t("vpn_code_again")}</button></div>
+      <p class="muted">${t("vpn_code_again_d")}</p></div>`;
+  }
+  const rows = [];
+  if (m.version) rows.push(`${t("vpn_ver")}: ${esc(m.version)}`);
+  if (m.fqdn) rows.push(`${t("vpn_fqdn")}: <code>${esc(m.fqdn)}</code>`);
+  if (m.cert_mode) rows.push(`${t("vpn_cert")}: ${m.cert_mode === "letsencrypt" ? "Let's Encrypt" : t("vpn_ownca")}${m.cert_days != null ? ` (${t("vpn_days").replace("%s", esc(m.cert_days))})` : ""}`);
+  if (m.sessions != null) rows.push(`${t("vpn_sessions")}: ${esc(m.sessions)}`);
+  return `<p>${m.running ? t("vpn_running") : `<span class="pwarn">${t("vpn_stopped")}</span>`}
+      <a href="${esc(ui)}" target="_blank" rel="noopener">${t("vpn_ui")} ↗</a></p>
+    ${rows.length ? `<p class="muted">${rows.join("<br>")}</p>` : ""}
+    ${m.mydns ? `<p class="muted">${t("vpn_mydns")}</p>` : ""}
+    ${m.dns_hint ? `<p class="pwarn">${t("vpn_dns_hint").replace("%s", esc(m.lan_ip))}</p>` : ""}
+    <p class="muted">${t("vpn_net_note")}</p>
+    <details><summary>${t("vpn_rm")}</summary>
+      <p class="muted">${t("vpn_rm_d")}</p>
+      <label class="chk"><input type="checkbox" data-vpn-purge> ${t("vpn_purge")}</label>
+      <div class="row"><button class="warn" data-act="vpn-rm">${t("vpn_rm_btn")}</button></div></details>`;
+}
+function bindVpn(card, m) {
+  const b = card.querySelector('[data-act="vpn-code"]');
+  if (b) b.onclick = async () => {
+    try { const r = await post("/api/vpn/code"); showJob(r.job, refresh); } catch (e) { toast(e.message); }
+  };
+  const rm = card.querySelector('[data-act="vpn-rm"]');
+  if (rm) rm.onclick = async () => {
+    const purge = card.querySelector("[data-vpn-purge]").checked;
+    if (!confirm(t(purge ? "vpn_rm_q_purge" : "vpn_rm_q"))) return;
+    try { const r = await post("/api/vpn/uninstall", {purge}); showJob(r.job, refresh); } catch (e) { toast(e.message); }
+  };
+}

@@ -821,6 +821,20 @@ class Handler(BaseHTTPRequestHandler):
                 time.sleep(1)
                 return self.err("管理パスワードが違います", 403)
             return self.send_json({"token": term.issue(d.get("user", ""))})
+        # ---- VPN(VPN Frost SE)
+        if p == "/api/vpn/code":      # 設定コードを忘れたとき:同じ導入をもう一度動かす
+            import vpn
+            return self.send_json({"job": start_job("vpn:code", vpn.new_code).id})
+        if p == "/api/vpn/uninstall":
+            import vpn
+            d = self.body_json()
+
+            def _rm(job, purge=bool(d.get("purge"))):
+                vpn.uninstall(job, purge)
+                cfg = load_config()
+                module_cfg(cfg, "vpn")["enabled"] = False
+                save_config(cfg)
+            return self.send_json({"job": start_job("vpn:uninstall", _rm).id})
         # ---- DDNS
         if p == "/api/ddns/test":
             return self.send_json(ddns.update_once())
@@ -962,6 +976,8 @@ def main():
     core.ensure_ssh_group()
     threading.Thread(target=cloud.migrate, daemon=True).start()   # v0.2.11 の外部 WebDAV から移行
     cloud.watch()   # 詰まったクラウドのマウントをつなぎ直す
+    import vpn
+    vpn.watch()     # VPN の端末の通信を Docker に落とされないよう、DOCKER-USER を合わせる
     radio.start()
     ddns.start()
     try:

@@ -691,12 +691,11 @@ def _install_omv(job, url):
 OMV_SERVICES = ["openmediavault-engined", "nginx", "php8.4-fpm", "smbd", "nmbd", "nfs-server"]
 
 
-# ================================================================ VPN (VPN Frost Server)
-def vpn_status():
-    installed = os.path.isdir("/opt/vpn-frost-server") or bool(
-        sh("systemctl list-unit-files 'vpn-frost*' --no-legend"))
-    return {"installed": installed, "ui_port": VERSIONS.get("VPN_FROST_UI_PORT"),
-            "install_url": VERSIONS.get("VPN_FROST_INSTALL_URL")}
+# ================================================================ VPN (VPN Frost SE。中身は vpn.py)
+def vpn_status(cfg=None):
+    import vpn
+    cfg = cfg or load_config()
+    return vpn.status(adblock_on=module_cfg(cfg, "adblock")["enabled"])
 
 
 # ================================================================ enable / disable
@@ -818,11 +817,8 @@ def enable(job, mid):
         job.write("初期パスワードはすぐに変更してください。OMV の「compose」プラグインは入れないでください(Docker の管理が二重になります)")
 
     elif mid == "vpn":
-        st = vpn_status()
-        if not st["installed"]:
-            if not st["install_url"]:
-                raise RuntimeError("VPN Frost Server の導入手順は準備中です(VPN Frost Server 側の公開待ち)")
-            run(f"wget -qO /tmp/vpn-frost-install {st['install_url']} && bash /tmp/vpn-frost-install", job)
+        import vpn
+        vpn.enable(job)
 
     elif mid == "game":
         import game
@@ -889,7 +885,8 @@ def disable(job, mid):
         import music
         music.uninstall_host()
     elif mid == "vpn":
-        job.write("VPN の停止は VPN Frost Server の画面で行ってください(ここでは表示を切り替えるだけです)")
+        import vpn
+        vpn.disable(job)
     m["enabled"] = False
     save_config(cfg)
     job.write("無効にしました(保存データは残っています)")
@@ -936,7 +933,12 @@ def status(mid, cfg):
         st["needs_fix"] = 80 in st["web_ports"]
         st["default_pw"] = omv_default_password() if st["installed"] else "unknown"
     if mid == "vpn":
-        st.update(vpn_status())
+        st.update(vpn_status(cfg))
+        if st.get("running"):
+            st["enabled"] = True     # VPN Frost SE の Pi キットなどで、ここを通さずに入れて動いている
+    if mid == "ddns":
+        import vpn
+        st["vfse_mydns"] = vpn.mydns_active()
     from core import STORAGE_MODULES
     if mid in STORAGE_MODULES:
         st["data_root"] = data_root(cfg, mid)

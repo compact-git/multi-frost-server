@@ -3,7 +3,7 @@
 #  - Raspberry Pi OS Lite 64bit(Debian 13 trixie)を想定。Pi 5 推奨、Pi 4 対応。
 #  - 通常は cloud-init(初回起動時)から自動で実行される。利用者がターミナルを開く必要はない。
 #  - 使い方: bash install.sh            … このファイルと同じ場所にあるキットを導入
-#            bash install.sh --tag v0.9.56 … GitHub からキットを取得して導入
+#            bash install.sh --tag v0.9.57 … GitHub からキットを取得して導入
 set -euo pipefail
 
 REPO="compact-git/multi-frost-server"
@@ -130,6 +130,15 @@ if [ ! -f /etc/docker/daemon.json ]; then
   echo '{"log-driver":"json-file","log-opts":{"max-size":"1m","max-file":"3"}}' > /etc/docker/daemon.json
   systemctl restart docker
 fi
+
+# VPN(VPN Frost SE)と同居するとき:Docker が FORWARD を DROP にしても、VPN の端末の通信を通す
+mkdir -p /etc/systemd/system/docker.service.d
+cat > /etc/systemd/system/docker.service.d/mfs-vpn.conf <<'DROPIN'
+[Service]
+ExecStartPost=-/usr/bin/python3 /opt/multi-frost-server/tools/mfs-docker-vpn
+DROPIN
+systemctl daemon-reload
+python3 /opt/multi-frost-server/tools/mfs-docker-vpn || true
 
 HN=$(hostname)
 echo "=== 完了 ==="

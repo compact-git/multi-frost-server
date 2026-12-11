@@ -14,7 +14,11 @@ def update_once():
     m = module_cfg(cfg, "ddns")
     s = m["settings"]
     results = []
-    if s.get("mydns_id") and s.get("mydns_password"):
+    import vpn
+    if s.get("mydns_id") and s.get("mydns_password") and vpn.mydns_active():
+        # 両方で通知すると二重になる。VPN Frost SE は Let's Encrypt の DNS 認証にも MyDNS を使うので、そちらに任せる
+        results.append("MyDNS: VPN Frost SE が通知しています(ここでは通知しません)")
+    elif s.get("mydns_id") and s.get("mydns_password"):
         auth = base64.b64encode(f"{s['mydns_id']}:{s['mydns_password']}".encode()).decode()
         hosts = ["https://ipv4.mydns.jp/login.html"]
         if s.get("mydns_ipv6"):

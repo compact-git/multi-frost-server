@@ -1,11 +1,11 @@
-# Multi Frost Server v0.9.56
+# Multi Frost Server v0.9.57
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
 
 | 機能 | 中身 | 開くアドレス |
 |---|---|---|
-| VPN | VPN Frost Server(SoftEther + strongSwan IKEv2)と同居 | VPN Frost Server 側の画面 |
+| VPN | VPN Frost SE(SoftEther + strongSwan IKEv2)を管理画面から導入・停止・取り外し | VPN Frost SE の画面 |
 | 広告ブロック | Pi-hole v6 | `http://<Pi>:8053/admin/` |
 | NAS | openmediavault 8 | `http://<Pi>:8080` |
 | 地デジ | Mirakurun + EPGStation(PX-S1UD + B-CAS カードリーダー) | `http://<Pi>:8888` |
@@ -122,7 +122,7 @@ Docker は、Pi(arm64)向けに Docker 公式のリポジトリから入れま�
 | 省電力を切る | Pi の Wi-Fi は、省電力中に応答しなくなることがあります。NetworkManager と `iw` の両方で省電力を切ります | 初回起動の最初(準備ツール)と導入時 |
 | 認証タイムアウト対策 | Pi の Wi-Fi 部品(brcmfmac)が認証で時間切れ(`status_code=16`)になり、つながらなくなる問題への対策です。`feature_disable=0x82000` を設定します(WIRES-X Pi キットと同じ対処)。準備ツールは bootfs の `cmdline.txt` に `brcmfmac.feature_disable=0x82000` を書き足すので、初回起動の最初からドライバがこの設定で読み込まれます。**初期状態では入れません。** Pi 5(BCM4345/6、2024年10月版ファームウェア)と WPA2 のルーターの組み合わせで、入れると逆に `status_code=16` でつながらなくなる例を確認したためです。入れずにつながらない場合だけ、準備ツールのチェックで入れます(WPA3 だけのルーターでは使えません) | 準備ツールでチェックした場合だけ、初回起動の最初から |
 | 見張りと自動復旧 | 30秒ごとにゲートウェイへ ping を送ります。続けて失敗したら、再接続 → NetworkManager の再起動 → ドライバの読み直し の順に自動で直します | 導入後。常に動作 |
-| 認証タイムアウト対策の自動切り替え | 見張りが、時間切れ(`status_code=16`)が10分に2回以上起きたのを見つけると、`/etc/modprobe.d/mfs-brcmfmac.conf` に `roamoff=1 feature_disable=0x82000` を書いてドライバを読み直します(再起動なし)。入れても10分たって続くときは外して戻し、次の起動からは自動では入れません(手で切り替えると、自動の判断もやり直します)。手で入れた対策や、準備ツールが入れた対策には触れません | v0.9.56 から。見張りが ON のとき |
+| 認証タイムアウト対策の自動切り替え | 見張りが、時間切れ(`status_code=16`)が10分に2回以上起きたのを見つけると、`/etc/modprobe.d/mfs-brcmfmac.conf` に `roamoff=1 feature_disable=0x82000` を書いてドライバを読み直します(再起動なし)。入れても10分たって続くときは外して戻し、次の起動からは自動では入れません(手で切り替えると、自動の判断もやり直します)。手で入れた対策や、準備ツールが入れた対策には触れません | v0.9.57 から。見張りが ON のとき |
 
 - 管理画面の「設定 → Wi-Fi」で、接続先・電波・省電力の状態・自動復旧の回数を確認できます。
 - 認証タイムアウト対策と見張りは、その画面で ON / OFF できます。
@@ -336,7 +336,7 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 | Cloudflare Tunnel | Web の画面だけ(Nextcloud・管理画面、地デジの番組表・録画予約など)。https・自分のドメイン。動画の視聴は VPN で | 隠れる | いらない |
 | DDNS(MyDNS.JP) | これだけでは何も公開しない。IP が変わっても同じ名前で家に届く「名札」。VPN や、マイクラの「ポート開放 + DDNS」と組み合わせる | 見える | 必要(使う機能の分) |
 | playit.gg 中継 | マイクラ(Java 版・統合版)だけ | 隠れる | いらない |
-| VPN(VPN Frost Server) | 自分や家族の端末から、家の中と同じようにすべての機能 | 見える(DDNS で接続) | 必要 |
+| VPN(VPN Frost SE) | 自分や家族の端末から、家の中と同じようにすべての機能 | 見える(DDNS で接続) | 必要 |
 
 この表は、Cloudflare Tunnel・DDNS・VPN・マイクラの各カードの「外からつなぐ機能のちがい」でも見られます。
 
@@ -361,7 +361,7 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 - MyDNS のマスターID とパスワードを入れておくと、既定で60分ごとに通知します。IPv6 にも対応しています。
 - DuckDNS などの更新 URL も、1行に1つずつ追加できます。
 
-## 4. ポート割り当て(VPN Frost Server への引き継ぎ用)
+## 4. ポート割り当てと VPN(VPN Frost SE)との同居
 
 | ポート | 使う機能 |
 |---|---|
@@ -370,21 +370,29 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 | 8053 | 広告ブロック(Pi-hole の画面) |
 | 8080 | openmediavault |
 | 8081 | Nextcloud |
+| 8095 | 音楽(Music Assistant) |
 | 8096 | Jellyfin |
 | 8888 | EPGStation |
 | 40772 | Mirakurun |
 | 25565(TCP) | マイクラ Java 版 |
 | 19132(TCP/UDP) | マイクラ統合版(Geyser。NetherNet 方式) |
 | 25575 | マイクラの RCON(Pi の中だけ。管理画面から操作) |
-| 8443 | VPN Frost Server の管理画面(予約) |
-| 443 / 992 / 1194 / 5555, UDP 500 / 4500 | SoftEther・IKEv2(VPN Frost Server 側) |
+| 9443(TCP、https) | VPN Frost SE の管理画面(LAN と VPN の中からだけ。外には公開しない) |
+| UDP 500 / 4500 | IKEv2(strongSwan。VPN Frost SE) |
+| TCP 443 / 992 / 5555、UDP 1194 | SoftEther VPN(VPN Frost SE。5555 は管理用 API にも使う) |
+| UDP 67(tap_vfse だけ) | VPN Frost SE の仮想 DHCP(DNS の 53 番は使わないので、Pi-hole とは重ならない) |
 
-VPN Frost Server 側で決めてほしいこと:
+VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチで入れます(`versions.lock` の `VPN_FROST_INSTALL_URL` の導入スクリプトを、管理画面の外の一時的なサービス `mfs-vpn-install` で動かします。記録は `/var/log/mfs-vpn-install.log`)。
 
-- 導入スクリプトの URL(`versions.lock` の `VPN_FROST_INSTALL_URL`)
-- 管理画面のポート(80 番は避ける)
-- 導入済みかどうかの判定方法(今は `/opt/vpn-frost-server` があるか、または `vpn-frost*` の systemd ユニットがあるかで判定)
-- MyDNS の更新をどちらが受け持つか(両方で動かすと二重になります)
+- 端末がないので、導入は「ブラウザで設定」の形で終わります。記録から**開くアドレスと設定コード**を拾い、カードに黄色の枠で出します(コードは `0600` で控え、初期設定が終わると消します)。忘れたときは「設定コードを出し直す」で導入をもう一度動かします。
+- 導入済みの判定は `/opt/vpn-frost-se/VERSION`、初期設定が済んだかは `/etc/vpn-frost-se/config.json` があり `/var/lib/vpn-frost-se/setup.json` がないこと。状態は `vfse status` から読みます。
+- スイッチの OFF は、VPN Frost SE のユニット(`vfse-*`)と strongSwan を止めます(VPN Frost SE が新しく入れた SoftEther VPN も止めます。もとからあった SoftEther は止めません)。設定・証明書・ユーザーは残ります。取り外しは、カードの「VPN Frost SE を取り外す」(`/opt/vpn-frost-se/uninstall.sh`、チェックを入れると `--purge`)。
+- **MyDNS**:VPN Frost SE で MyDNS を ON にしていて、その通知のタイマーが動いているときは、DDNS カードは MyDNS に通知しません(二重にしないため。VPN Frost SE は Let's Encrypt の DNS 認証にも MyDNS を使います)。DuckDNS などの更新 URL は DDNS カードが通知します。`config.json` から読むのは `mydns.enabled` などの必要な値だけで、パスワードは読み出しません。
+- **Docker と VPN の中継**:Docker は FORWARD を DROP にするので、VPN の端末の範囲(`pool` と `tap_subnet`)を `DOCKER-USER` で許可します(`tools/mfs-docker-vpn`。Docker の起動後・管理画面の起動時・5 分ごと。コメント `mfs-vpn` 付きで、範囲が変わったら古い許可は外します。VPN を止めると全部外します)。
+- **Let's Encrypt** は MyDNS の DNS 認証を選びます(HTTP 認証は 80 番を使うので、この管理画面とぶつかります)。
+- ネットワーク(有線・Wi-Fi・固定 IP)はこの管理画面で変えます。VPN Frost SE の「ネットワーク」タブでも変えると、ぶつかります。Wi-Fi の見張りは、`vfse-wifi-watch` が動いていればそちらに任せます。
+- 広告ブロックが動いているときは、VPN の端末に配る DNS を Pi の LAN のアドレスにすると、VPN の端末でも広告が止まります(カードに案内が出ます)。
+- 更新は VPN Frost SE の管理画面の「更新する」で行います。
 
 ## 5. 検証済み環境のミラー
 
@@ -399,7 +407,7 @@ VPN Frost Server 側で決めてほしいこと:
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.56 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.57 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -407,6 +415,8 @@ VPN Frost Server 側で決めてほしいこと:
 - [ ] Wi-Fi の見張り:`status_code=16` が続いたときに対策が自動で入り、ドライバの読み直しでつながり直すこと(再起動なし)。VPN Frost SE の見張りが動いているときは任せること
 - [ ] クラウドのマウントが応答しなくなったとき、2 分ほどで自動でつなぎ直すこと
 - [ ] Music Assistant のコンテナにメモリ・CPU の上限が付くこと(`docker stats mfs-music-assistant`)
+- [ ] VPN Frost SE:カードのスイッチで導入 → 設定コードがカードに出る → ブラウザで初期設定 → VPN でつないだ端末から LAN の機器と外のサイトが開けること(だめなら `iptables -L DOCKER-USER -nv`)
+- [ ] VPN Frost SE で MyDNS を ON にしたとき、DDNS カードが MyDNS に通知しなくなること
 - [ ] Pi OS Lite trixie での `install.sh`(`docker.io` / `docker-compose` パッケージ)
 - [ ] Wi-Fi の見張り(切断 → 自動復旧)
 - [ ] 広告ブロック(Pi-hole)の起動・リスト登録・ルーターの DNS を向けたときのブロック
