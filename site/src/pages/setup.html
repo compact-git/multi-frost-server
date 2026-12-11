@@ -1,0 +1,71 @@
+<!-- desc: Multi Frost Server の導入手順。Raspberry Pi Imager で書き込み、準備ツールを使い、電源を入れるだけ。 -->
+<h1>導入する</h1>
+<p class="lead">ターミナルのコマンドは使いません。SD カード(または SSD)を作り、準備ツールを使って、Pi の電源を入れるだけです。</p>
+<ul class="toc">
+  <li><a href="#imager">1. OS を書き込む</a></li><li><a href="#tool">2. 準備ツール</a></li>
+  <li><a href="#boot">3. 初回起動</a></li><li><a href="#admin">4. 管理画面</a></li>
+  <li><a href="#ip">IP アドレスの固定</a></li><li><a href="#update">キットの更新</a></li>
+</ul>
+
+<h2 id="imager">1. Raspberry Pi Imager で OS を書き込む</h2>
+<ol class="steps">
+  <li>パソコンに <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a> を入れて開きます。</li>
+  <li>デバイスは使う Pi(Raspberry Pi 5 / 4)、OS は <b>Raspberry Pi OS (other) → Raspberry Pi OS Lite (64-bit)</b> を選びます。<br>
+    <span class="muted">デスクトップ版ではなく Lite(画面なし)を選びます。NAS(openmediavault 8)が Debian 13(trixie)専用なので、64bit の最新版にします。</span></li>
+  <li>書き込み先に SD カード(または USB の SSD)を選びます。</li>
+  <li>「OS のカスタマイズ」で、<b>ホスト名</b>(例:<code>multi-frost-server</code>)・<b>ユーザー名とパスワード</b>・<b>Wi-Fi</b>(有線 LAN なら不要)・<b>タイムゾーン</b>(Asia/Tokyo)を設定して書き込みます。<br>
+    <span class="muted">ホスト名は、あとで管理画面を開くときの名前(<code>http://ホスト名.local/</code>)になります。</span></li>
+</ol>
+
+<h2 id="tool">2. 準備ツールで自動導入の設定を書き足す</h2>
+<p>書き込みが終わったら、SD カードを<b>パソコンに挿したまま</b>、ダウンロードした zip を展開して準備ツールを使います。</p>
+<div class="btns"><a class="btn main" href="{{RELEASES}}" data-dl>⬇ 準備ツールをダウンロード</a></div>
+<div class="dlinfo" data-dlinfo></div>
+<h3>Windows</h3>
+<ol class="steps">
+  <li>zip を展開し、<code>MFS-SD-Setup.bat</code> をダブルクリックします。</li>
+  <li>書き込んだ SD カード(bootfs)を選び、「書き込む」を押します。<br>
+    <span class="muted">「Wi-Fi 部品の認証タイムアウト対策を入れる」は、通常はチェックしません(<a href="trouble.html#wifi">Wi-Fi がつながらないとき</a>だけ)。</span></li>
+</ol>
+<h3>Mac / Linux</h3>
+<p>zip を展開したフォルダで、次を実行します(<code>bootfs</code> は SD カードの場所)。</p>
+<pre><code>sh mfs-sd-setup.sh /Volumes/bootfs          # Mac
+sh mfs-sd-setup.sh /media/$USER/bootfs      # Linux</code></pre>
+<div class="glass note">
+  <p>準備ツールは、Imager が作った設定ファイル(<code>user-data</code>)に、初回起動でキットを入れる行を書き足すだけです。Imager で設定した内容はそのまま残り、SD カードにファイルは増えません。</p>
+</div>
+
+<h2 id="boot">3. Pi に挿して電源を入れる</h2>
+<p>初回起動のときに、キットが自動で入ります(<b>10〜20 分</b>)。ネットワークがつながるまで最大 15 分待ってから、GitHub から取ってきます。Pi に画面をつないでいれば、<code>[multi-frost-server]</code> で始まる行で進み具合が出ます。</p>
+<div class="tbl"><table>
+  <tr><th>表示</th><th>意味</th></tr>
+  <tr><td><code>waiting for network...</code> / <code>no network yet (n/90)</code></td><td>ネットワーク待ち。長く続くときは Wi-Fi の設定を確認</td></tr>
+  <tr><td><code>installing (10-20 min)</code></td><td>導入中</td></tr>
+  <tr><td><code>DONE: open http://&lt;名前&gt;.local/</code></td><td>完了</td></tr>
+  <tr><td><code>gave up: no network</code></td><td>15 分待ってもつながらなかった(<a href="trouble.html#firstboot">困ったとき</a>)</td></tr>
+  <tr><td><code>install FAILED</code></td><td>導入に失敗(記録は <code>/var/log/multi-frost-server-install.log</code>)</td></tr>
+</table></div>
+
+<h2 id="admin">4. 管理画面を開く</h2>
+<ol class="steps">
+  <li>同じ家のネットワークのパソコンかスマホで、<code>http://&lt;ホスト名&gt;.local/</code> を開きます(例:<code>http://multi-frost-server.local/</code>)。<br>
+    <span class="muted">開けないときは、ルーターの画面で Pi の IP アドレスを調べて <code>http://192.168.x.x/</code> で開きます。予備として 8090 番(<code>http://…:8090/</code>)でも開けます。</span></li>
+  <li><b>管理パスワード</b>を決めます。</li>
+  <li>使いたい機能のカードのスイッチを ON にします。各カードの「📖 使い方」に、その機能の設定のしかたが出ます。</li>
+</ol>
+<div class="glass warn">
+  <p><b>おすすめの順番</b>:まず「設定 → ネットワーク」で Pi の IP アドレスを固定し、「保存先」で USB の SSD / HDD を保存先にしてから、各機能を ON にすると、あとで移す手間がありません。</p>
+</div>
+
+<h2 id="ip">IP アドレスの固定</h2>
+<p>広告ブロック・NAS・VPN などは、Pi のアドレスが変わると困るので、固定しておきます。方法は 2 つあります。</p>
+<ul>
+  <li><b>管理画面で固定</b>:「設定 → ネットワーク」で「固定」を選び、IP アドレス・プレフィックス(家庭ではふつう 24)・ゲートウェイ(ルーター)・DNS を入れて「適用」。ルーターが自動で配る範囲の外のアドレスにします。</li>
+  <li><b>ルーターで予約</b>:ルーターの DHCP の設定で、Pi に同じアドレスを配るよう予約します。</li>
+</ul>
+<p class="muted">ネットワークの変更は「仮」で行います。2 分以内に新しいアドレスで管理画面を開いて「確定する」を押さないと、元の設定に戻ります(つながらなくなって手が出せなくなることはありません)。有線 LAN と Wi-Fi の使い分けも、同じ画面で選べます。</p>
+
+<h2 id="update">キットの更新</h2>
+<p>管理画面の「<b>設定 → キットの更新</b>」で、GitHub の最新版に更新できます。同じ版の入れ直し(修復)もできます。更新中は、管理画面が一度再起動します。設定や保存したデータはそのまま残ります。</p>
+
+<div class="next"><a class="btn" href="index.html">← ホーム</a><a class="btn" href="features.html">機能の説明 →</a></div>

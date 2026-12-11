@@ -1,0 +1,60 @@
+<!-- desc: Multi Frost Server で困ったとき。初回起動で止まる、管理画面が開かない、Wi-Fi が切れる、機能を ON にできない、記録の場所。 -->
+<h1>困ったとき</h1>
+<ul class="toc">
+  <li><a href="#firstboot">初回起動で止まる</a></li><li><a href="#open">管理画面が開かない</a></li>
+  <li><a href="#wifi">Wi-Fi が切れる</a></li><li><a href="#dns">機能を ON にできない</a></li>
+  <li><a href="#slow">重い・止まる</a></li><li><a href="#logs">記録の場所</a></li>
+</ul>
+
+<h2 id="firstboot">初回起動で止まる</h2>
+<ul>
+  <li><code>no network yet</code> が続く・<code>gave up: no network</code>:ネットワークにつながっていません。有線 LAN ならケーブルとルーター、Wi-Fi なら Imager で入れた Wi-Fi の名前とパスワードを確かめて、SD カードを作り直します。</li>
+  <li>Wi-Fi のパスワードが合っているのにつながらないときは、準備ツールで「Wi-Fi 部品の認証タイムアウト対策を入れる」をチェックして作り直します(<a href="#wifi">下を参照</a>)。</li>
+  <li><code>install FAILED</code>:導入に失敗しました。Pi に画面とキーボードをつないでログインし、<code>/var/log/multi-frost-server-install.log</code> を確かめます。</li>
+</ul>
+
+<h2 id="open">管理画面が開かない</h2>
+<ul>
+  <li><code>http://&lt;ホスト名&gt;.local/</code> で開けないときは、ルーターの画面で Pi の IP アドレスを調べて、<code>http://192.168.x.x/</code> で開きます。</li>
+  <li>80 番で開けないときは、予備の <code>http://…:8090/</code> を試します(NAS を入れている途中は 8090 番に移ります)。</li>
+  <li>パソコンやスマホが、Pi と同じ家のネットワークにつながっているか確かめます(ゲスト用の Wi-Fi からは見えないことがあります)。</li>
+</ul>
+
+<h2 id="wifi">Wi-Fi が切れる・つながらない</h2>
+<p>サーバーには<b>有線 LAN をおすすめ</b>します。Wi-Fi で使う場合に備えて、次の対策が入っています。</p>
+<ul>
+  <li>Wi-Fi の省電力を切ります(省電力中に応答しなくなることがあるため)。</li>
+  <li>30 秒ごとにルーターとの通信を確かめ、切れていたら、つなぎ直し → ネットワークの再起動 → Wi-Fi のドライバの読み直し の順に自動で直します。</li>
+  <li>Pi の Wi-Fi 部品で起きる「認証の時間切れ」(<code>status_code=16</code>)が続くと、対策を自動で入れて読み直します。効かなければ自動で元に戻します。</li>
+</ul>
+<p>管理画面の「<b>設定 → Wi-Fi</b>」で、電波の強さ・自動で直した回数・対策の状態を見られます。対策は手で ON / OFF もできます(Pi とルーターの組み合わせによっては、入れると逆につながらなくなるため、ふだんは自動に任せてください)。</p>
+
+<h2 id="dns">機能を ON にできない(取ってこられない)</h2>
+<ul>
+  <li>「名前解決」や <code>server misbehaving</code> で失敗するときは、ルーターの DNS が不調です。「<b>設定 → ネットワーク</b>」の「予備の DNS を使う」を ON にしてから、もう一度 ON にします。</li>
+  <li>広告ブロックを使っているときは、Pi-hole で止めているサイトが原因のこともあります。広告ブロックのカードの「5 分止める」を押してから試します。</li>
+</ul>
+
+<h2 id="slow">重い・止まる</h2>
+<ul>
+  <li>地デジの変換(Pi 5 は CPU で変換)、レトロゲーム、マイクラを同時に使うと重くなります。</li>
+  <li>クラウドストレージのフォルダーを、音楽(Music Assistant)や Jellyfin のライブラリにすると、ファイルの読み込みが詰まって Pi 全体が重くなることがあります。曲や動画は NAS や USB のディスクに置いてください。</li>
+  <li>microSD だけで使っていると、書き込みが多い機能で遅くなり、カードも傷みます。「保存先」で USB の SSD / HDD を選んでください。</li>
+  <li>管理画面のホームのいちばん上で、メモリの使い方などを確かめられます。</li>
+</ul>
+
+<h2 id="logs">記録の場所</h2>
+<div class="tbl"><table>
+  <tr><th>内容</th><th>場所</th></tr>
+  <tr><td>初回の導入</td><td><code>/var/log/multi-frost-server-install.log</code></td></tr>
+  <tr><td>キットの更新</td><td><code>/var/log/multi-frost-server-update.log</code></td></tr>
+  <tr><td>VPN Frost SE の導入</td><td><code>/var/log/mfs-vpn-install.log</code></td></tr>
+  <tr><td>Docker で動く機能</td><td>各カードの「ログ」</td></tr>
+</table></div>
+<p class="muted">記録は、管理画面の「設定 → ターミナル」から見られます(SSH を使わなくても大丈夫です)。</p>
+
+<div class="glass note">
+  <p>このキットは個人が作っているもので、サポートは行っていません。ソースは <a href="https://github.com/compact-git/multi-frost-server">GitHub</a> で公開しています。</p>
+</div>
+
+<div class="next"><a class="btn" href="family.html">← 家族で使う</a><a class="btn" href="index.html">ホームへ →</a></div>

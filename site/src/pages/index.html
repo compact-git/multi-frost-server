@@ -1,0 +1,61 @@
+<!-- desc: Raspberry Pi 1台に、NAS・地デジ録画・メディアサーバー・広告ブロック・VPN・ラジオ・レトロゲームなどをまとめて載せるキット。設定はブラウザだけ。 -->
+<section class="glass hero">
+  <div>
+    <h1>家のサーバーを、<br>Raspberry Pi 1台に。</h1>
+    <p class="lead">Multi Frost Server は、Raspberry Pi 5(Pi 4 も可)に、NAS・地デジ録画・メディアサーバー・写真のバックアップ・広告ブロック・VPN・ラジオ・レトロゲームなどをまとめて載せるキットです。</p>
+    <p class="lead">導入は SD カードに準備ツールを使って電源を入れるだけ。そのあとは<b>ブラウザの管理画面</b>で、使いたい機能のスイッチを ON にしていきます。ターミナルのコマンドは使いません。</p>
+  </div>
+  <div class="side">
+    <img class="icon" src="icon.svg" alt="">
+    <div class="btns" style="justify-content:center">
+      <a class="btn main" href="{{RELEASES}}" data-dl>⬇ キットをダウンロード</a>
+    </div>
+    <div class="dlinfo" data-dlinfo>GitHub の最新版を開きます</div>
+    <p class="muted">ダウンロードするのは「SD カード準備ツール」(zip)です。キット本体は、初回起動のときに Pi が GitHub から取ってきます。</p>
+  </div>
+</section>
+
+<h2>できること</h2>
+<div class="grid">
+  <a class="feat" href="features.html#nas"><div class="ic">🗄</div><b>NAS</b><span>openmediavault で、家の PC・スマホからファイルを共有</span></a>
+  <a class="feat" href="features.html#tv"><div class="ic">📺</div><b>地デジ録画</b><span>Mirakurun + EPGStation。番組表・録画・スマホで視聴</span></a>
+  <a class="feat" href="features.html#media"><div class="ic">🎞</div><b>メディアサーバー</b><span>Jellyfin で、NAS の動画をブラウザやアプリで再生</span></a>
+  <a class="feat" href="features.html#music"><div class="ic">🎵</div><b>音楽</b><span>Music Assistant で NAS の曲を、スマホや Pi のスピーカーで</span></a>
+  <a class="feat" href="features.html#audio"><div class="ic">🔊</div><b>Pi をスピーカーに</b><span>AirPlay・Bluetooth で、スマホの音を家のスピーカーへ</span></a>
+  <a class="feat" href="features.html#cloud"><div class="ic">☁</div><b>写真・ファイル</b><span>Nextcloud で、スマホの写真を自動でバックアップ</span></a>
+  <a class="feat" href="features.html#adblock"><div class="ic">🚫</div><b>広告ブロック</b><span>Pi-hole で、家中の端末の広告を止める</span></a>
+  <a class="feat" href="features.html#radio"><div class="ic">📻</div><b>ラジオ</b><span>radiko の聴取・予約録音。録音はクラウドや NAS へ</span></a>
+  <a class="feat" href="features.html#game"><div class="ic">🎮</div><b>レトロゲーム</b><span>RetroArch で、テレビとゲームパッドで遊ぶ</span></a>
+  <a class="feat" href="features.html#minecraft"><div class="ic">⛏</div><b>マイクラサーバー</b><span>Java 版・統合版の両方から。少人数で遊ぶ配信向け</span></a>
+  <a class="feat" href="outside.html#vpn"><div class="ic">🛡</div><b>VPN</b><span>VPN Frost SE。外からも家の中と同じように使える</span></a>
+  <a class="feat" href="outside.html#tunnel"><div class="ic">🌐</div><b>Cloudflare Tunnel・DDNS</b><span>家の外から使うための仕組み</span></a>
+  <a class="feat" href="family.html"><div class="ic">👪</div><b>家族向けのページ</b><span>家族はログインなしで、使える機能だけの画面から</span></a>
+  <a class="feat" href="features.html#assistant"><div class="ic">🤖</div><b>AI アシスタント(オマケ)</b><span>呼びかけて話せる AI スピーカー。無料枠で</span></a>
+</div>
+<p class="muted">機能はどれも、管理画面のスイッチで ON / OFF できます。使わない機能は入れなくてかまいません。</p>
+
+<h2>必要なもの</h2>
+<div class="glass">
+  <ul>
+    <li><b>Raspberry Pi 5</b>(8GB 以上をおすすめ)。Pi 4 でも動きます。</li>
+    <li><b>Raspberry Pi OS Lite 64bit</b>(Debian 13 trixie)。Raspberry Pi Imager で書き込みます。</li>
+    <li>保存用の <b>USB の SSD か HDD</b>(おすすめ)。microSD だけでも動きますが、録画や写真の保存で microSD が早く傷みます。</li>
+    <li><b>有線 LAN</b>(おすすめ)。Wi-Fi でも動きますが、切れているあいだは使えなくなります。</li>
+    <li>地デジを使うとき:チューナー <b>PX-S1UD</b> と、B-CAS カード・カードリーダー</li>
+  </ul>
+</div>
+
+<h2>導入の流れ</h2>
+<ol class="steps">
+  <li><b>SD カードを作る</b> — Raspberry Pi Imager で Raspberry Pi OS Lite 64bit を書き込みます(ユーザー名・Wi-Fi などは Imager で設定)。</li>
+  <li><b>準備ツールを使う</b> — ダウンロードした zip の準備ツールで、書き込んだ SD カードに自動導入の設定を書き足します。</li>
+  <li><b>電源を入れる</b> — 初回起動で、キットが自動で入ります(10〜20 分)。</li>
+  <li><b>管理画面を開く</b> — ブラウザで <code>http://&lt;Piの名前&gt;.local/</code> を開き、管理パスワードを決めて、使いたい機能を ON にします。</li>
+</ol>
+<div class="btns"><a class="btn" href="setup.html">導入のくわしい手順 →</a><a class="btn" href="outside.html">家の外から使うには →</a></div>
+
+<h2>ソースと更新</h2>
+<div class="glass">
+  <p>キットは GitHub で公開しています(<a href="https://github.com/compact-git/multi-frost-server">compact-git/multi-frost-server</a>)。新しい版は、管理画面の「設定 → キットの更新」から入れられます。このページのダウンロードのボタンも、いつも最新版を指します。</p>
+  <p class="muted">VPN の部分は、別のキット <a href="https://vpn.rider.tokyo/">VPN Frost SE</a> を管理画面から入れて使います。VPN だけを使いたい場合は、VPN Frost SE だけで足ります。</p>
+</div>

@@ -462,12 +462,14 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 install.sh              導入スクリプト(cloud-init から実行)
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
-  app.py core.py modules.py radio.py hlspull.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py netlink.py game.py nccloud.py minecraft.py term.py assistant.py assistant_core.py wakeword.py wakeword_store.py yamlmerge.py audio.py music.py pitv.py family.py static/
+  app.py core.py modules.py radio.py hlspull.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py netlink.py game.py nccloud.py minecraft.py term.py assistant.py assistant_core.py wakeword.py wakeword_store.py yamlmerge.py audio.py music.py pitv.py family.py vpn.py static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品
 tools/mfs-wifi-guard    Wi-Fi の見張り
 tools/mfs-game-run      レトロゲームの起動(映像の出し方を順に試す)
+tools/mfs-docker-vpn    VPN の端末の通信を Docker の DOCKER-USER で通す
+site/                   取扱説明書サイト(src/ を build.py で組み立て、Cloudflare Pages 用の zip を作る)
 tools/mirror-sources.txt, .github/workflows/mirror.yml   ミラー
 LICENSE(MIT, Copyright (c) compact)  THIRD_PARTY.md
 ```

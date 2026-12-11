@@ -1,0 +1,144 @@
+<!-- desc: Multi Frost Server の機能ごとの説明。NAS・地デジ・Jellyfin・音楽・Nextcloud・広告ブロック・ラジオ・レトロゲーム・マイクラ・AI アシスタント。 -->
+<h1>機能の説明</h1>
+<p class="lead">どの機能も、管理画面のカードのスイッチで ON / OFF します。OFF にしても、保存したデータは残ります。くわしい設定のしかたは、各カードの「📖 使い方」にも出ます。</p>
+<ul class="toc">
+  <li><a href="#storage">保存先</a></li><li><a href="#nas">NAS</a></li><li><a href="#tv">地デジ</a></li><li><a href="#media">動画</a></li>
+  <li><a href="#music">音楽</a></li><li><a href="#audio">Pi の音声出力</a></li><li><a href="#cloud">写真・ファイル</a></li>
+  <li><a href="#clouds">クラウドストレージ</a></li><li><a href="#adblock">広告ブロック</a></li><li><a href="#radio">ラジオ</a></li>
+  <li><a href="#game">レトロゲーム</a></li><li><a href="#minecraft">マイクラ</a></li><li><a href="#assistant">AI アシスタント</a></li>
+  <li><a href="#tools">保守の道具</a></li>
+</ul>
+
+<div class="glass note">
+  <p>カードの右上の印は、動かし方のちがいです。<b>Docker</b> はコンテナで動く機能(広告ブロック・地デジ・メディアサーバー・オンラインストレージ・音楽・マイクラ・Cloudflare Tunnel)、<b>System</b> は Pi に直接入る機能(VPN・NAS・ラジオ・レトロゲーム・DDNS など)です。</p>
+</div>
+
+<h2 id="storage">保存先</h2>
+<p>「保存先」タブで、録画・写真(Nextcloud)・ラジオの録音・メディア・ゲームの ROM・マイクラのワールドの置き場所を、機能ごとに選べます。指定しない機能は「共通の保存先」を使います。</p>
+<ul>
+  <li>USB の SSD / HDD や、NAS(openmediavault)のディスクを「保存先の候補」に登録して選びます。</li>
+  <li>変えるときに「今のデータも移す」を選ぶと、データをコピーして新しい場所で動かし直します。古い場所のデータは、念のため残します。</li>
+  <li>クラウドストレージや、ネットワーク上の別の NAS は、つながり具合で保存に失敗することがあるので、録画・写真・マイクラにはおすすめしません。</li>
+</ul>
+
+<h2 id="nas">🗄 NAS(openmediavault)</h2>
+<p>家の PC やスマホから、Pi につないだディスクをファイル共有(SMB)で使えるようにします。初めて ON にしたときに openmediavault 8 を入れます(20〜40 分)。</p>
+<ul>
+  <li>openmediavault の画面は <code>http://&lt;Pi&gt;:8080</code>。最初のユーザーは <code>admin</code> / <code>openmediavault</code> なので、<b>すぐにパスワードを変えてください</b>(変えていないとカードに注意が出ます)。</li>
+  <li>設定を変えると画面の上に黄色い帯が出ます。帯の ✓(適用)を押すと反映されます。</li>
+  <li>openmediavault の「compose」プラグインは入れないでください(Docker の管理が二重になります)。</li>
+</ul>
+
+<h2 id="tv">📺 地デジ(Mirakurun + EPGStation)</h2>
+<p>チューナー PX-S1UD と B-CAS カードリーダーで、地デジを見る・録画するサーバーにします。番組表や録画予約は <code>http://&lt;Pi&gt;:8888</code>(EPGStation)。</p>
+<ol class="steps">
+  <li>スイッチを ON にします。</li>
+  <li>チューナーのファームウェアを入れます(「メーカーから取得」か「ファイルを選んで取り込む」)。</li>
+  <li>チャンネルスキャンをします。</li>
+</ol>
+<ul>
+  <li><b>ブラウザで見る</b>:iPhone の Safari でもそのまま見られる形(HLS)に変換します。画質は 720p(初期値)・480p・1080p(Pi 5)から。</li>
+  <li><b>アプリで見る</b>:EPGStation の設定で「外部アプリで開く」を ON にすると、変換せずに最高画質で VLC が開きます。Pi の負荷はほぼゼロです(Windows はカードの「Windows 用の準備ファイル」を PC ごとに 1 回)。</li>
+  <li><b>録画</b>は変換せずに保存し、見るときに変換します。「録画が終わったら MP4 も作る」もあります。</li>
+  <li>番組表のチャンネルの並び順は、カードの「番組表のチャンネル順」で並べ替えられます。</li>
+  <li><b>Pi のテレビで見る</b>:Pi の HDMI にテレビをつないでいれば、<a href="family.html">家族向けのページ</a>から放送・録画をテレビに映せます。</li>
+</ul>
+<p class="muted">Pi 5 にはハードウェアの変換機能がないので、CPU で変換します(同時に 1 本)。Pi 4 はハードウェアで変換します。</p>
+
+<h2 id="media">🎞 動画(Jellyfin)</h2>
+<p>NAS や保存先の動画を、ブラウザ・スマホやテレビの Jellyfin アプリで見られるようにします(<code>http://&lt;Pi&gt;:8096</code>)。主に動画の再生用です。</p>
+<ul>
+  <li>ライブラリに入れられるのは、保存先(録画・ラジオ・メディア)、NAS のディスク、つないだクラウドストレージです。</li>
+  <li>カードで Jellyfin のアカウントを入れると、Jellyfin アプリの「再生先」に Pi が出て、<b>スマホをリモコンにして Pi のテレビで再生</b>できます。</li>
+  <li>Kodi を使いたいときは、Kodi に「Jellyfin for Kodi」アドオンを入れると同じライブラリを再生できます。</li>
+</ul>
+
+<h2 id="music">🎵 音楽(Music Assistant)</h2>
+<p>NAS の曲を、スマホ・パソコンや Pi のスピーカーで聴けるようにします(<code>http://&lt;Pi&gt;:8095</code>)。主に音楽の再生用です。</p>
+<ul>
+  <li>カードで音楽フォルダーを選び、コピーしたパスを Music Assistant の <b>Settings → Music sources → + Add a music source → Filesystem (local disk) → Path</b> に入れます。</li>
+  <li>Pi のスピーカーで鳴らすには、<b>Settings → Player providers → + Add a player provider → Squeezelite</b> を追加します。</li>
+  <li>Music Assistant の画面は英語です(日本語に対応していません)。</li>
+  <li>クラウドストレージのフォルダーは、曲の読み込みで Pi 全体が重くなるのでおすすめしません。</li>
+</ul>
+
+<h2 id="audio">🔊 Pi の音声出力(Pi をスピーカーに)</h2>
+<p>Pi から鳴らす音の出し先(HDMI のテレビ・USB スピーカー・3.5mm)と、Pi の名前を 1 か所で決めます。ラジオ・音楽・AirPlay・Bluetooth がこの出し先を使います。</p>
+<ul>
+  <li><b>AirPlay</b>:iPhone・iPad・Mac のコントロールセンターから、Pi の名前を選ぶと Pi から鳴ります。</li>
+  <li><b>Bluetooth</b>:「ペアリングを受け付ける」を押した 2 分間だけ、スマホから Pi を選んでつなげます。</li>
+  <li>サブスクの音楽アプリなども、この方法で家のスピーカーから鳴らせます。</li>
+  <li>動画をテレビに映しているときの音を、テレビから出すか、標準の出し先から出すかも選べます。</li>
+</ul>
+
+<h2 id="cloud">☁ 写真・ファイル(Nextcloud)</h2>
+<p>自分専用のオンラインストレージです(<code>http://&lt;Pi&gt;:8081</code>)。スマホの写真・動画の自動バックアップに使えます。</p>
+<ol class="steps">
+  <li>カードの「設定」で管理者のユーザー名とパスワードを決めて、ON にします。</li>
+  <li>スマホに Nextcloud アプリを入れ、カードの「ログイン用 QR」を読み取るとログインできます(この QR は人に見せないでください)。</li>
+  <li>アプリの設定で「自動アップロード」を ON にします。</li>
+</ol>
+<ul>
+  <li>家の外からも送るなら、<a href="outside.html#tunnel">Cloudflare Tunnel</a> の https のアドレスでログインします。家の中だけで送るなら、Pi の IP アドレスのままで、家に帰って Wi-Fi につながったときにまとめて送られます(iPhone は家に帰ったらアプリを開くのが確実です)。</li>
+  <li>NAS のフォルダーを Nextcloud で見たいときは、Nextcloud の「外部ストレージ」で登録します。</li>
+</ul>
+
+<h2 id="clouds">クラウドストレージをつなぐ</h2>
+<p>「保存先 → クラウドストレージ」で、Google ドライブ・OneDrive・Dropbox・Box・pCloud・MEGA・Filen・WebDAV(InfiniCLOUD など)・家の別の NAS(SMB)を、Pi のフォルダーとしてつなげます。ラジオの録音の送り先や、Jellyfin・Nextcloud から見る場所にできます。</p>
+<p class="muted">Google ドライブなどは、ブラウザで許可したあとのページが「接続できません」になります。これは正常で、そのページのアドレスを丸ごとコピーして管理画面に貼り付けます(画面にも案内が出ます)。</p>
+
+<h2 id="adblock">🚫 広告ブロック(Pi-hole)</h2>
+<p>家のネットワークの DNS を Pi にして、広告や追跡のための通信を止めます。家中のスマホ・パソコン・テレビに効きます。</p>
+<ol class="steps">
+  <li>Pi の IP アドレスを固定します(<a href="setup.html#ip">導入する</a>)。</li>
+  <li>カードの「設定」で Pi-hole の管理パスワードを決めて保存し、ON にします。ブロックリストの量は「おすすめ」「標準」「すべて」から選べます。</li>
+  <li>ルーターの DHCP の設定で、配る DNS サーバーを Pi の IP アドレスにします。</li>
+</ol>
+<div class="glass warn">
+  <p><b>OFF にする前に、ルーターの DNS を元に戻してください。</b>戻さずに止めると、家中の端末がインターネットにつながらなくなります。ルーターで 53 番ポートを外に開けないでください。</p>
+  <p class="muted">YouTube の広告は、動画と同じところから配られるので、この方法では止められません。見たいページが開かないときは、カードの「5 分止める」で一時停止できます。</p>
+</div>
+
+<h2 id="radio">📻 ラジオ(Radi Frost の Pi サーバー版)</h2>
+<p>radiko を Pi で受けて、ブラウザや Pi のスピーカーで聴いたり、予約録音したりします。Pi が家にあるので、家のエリアの放送が聴けます。</p>
+<ul>
+  <li>番組表からの予約と、キーワードでの自動予約ができます。録音が途中で切れたときは、放送のあとでタイムフリーから取り直します。</li>
+  <li>録音は保存先に保存し、つないだクラウドストレージや NAS に自動で移すこともできます。</li>
+  <li>ラジオの画面は、ラジオのカードの「開く」から開きます。</li>
+</ul>
+
+<h2 id="game">🎮 レトロゲーム(RetroArch)</h2>
+<p>Pi の HDMI をテレビにつなぎ、USB や Bluetooth のゲームパッドで遊ぶゲーム機にします。サーバーの機能と同時に使えるよう、OS を入れ替えずに RetroArch を入れます。</p>
+<ul>
+  <li>カードの「電源」で、テレビへの表示を ON / OFF します(家族向けのページからも)。</li>
+  <li>ROM・BIOS はカードの「ROM」から送ります。<b>ご自身が持っているソフト・本体から吸い出したもの</b>を使ってください。キットには含まれていません。</li>
+  <li>START と SELECT を同時に押すとメニューが開きます。</li>
+  <li>対応:ファミコン・スーパーファミコン・ゲームボーイ(カラー / アドバンス)・NINTENDO64・ニンテンドーDS・メガドライブ・マスターシステム・ゲームギア・PC エンジン・プレイステーション・ワンダースワン・NEOGEO・MAME など。</li>
+</ul>
+
+<h2 id="minecraft">⛏ マイクラサーバー</h2>
+<p>配信者が少人数の視聴者と遊ぶためのサーバーです。Paper(プラグイン対応)に Geyser / Floodgate を入れて、Java 版と統合版(スマホ・Switch など)の両方から参加できます。</p>
+<ul>
+  <li><b>公開のしかた</b>:おすすめは <b>playit.gg の中継</b>(自宅の IP アドレスを出さず、ルーターの設定も要りません)。ほかに「ポート開放 + DDNS」「家の中だけ」。</li>
+  <li><b>ホワイトリスト</b>で許可した人だけが入れます。「参加者受付」で、30〜120 分だけ新しい人を受け付けることもできます。</li>
+  <li>毎朝 5 時に自動でバックアップし、一覧から戻せます。</li>
+  <li>利用規約(EULA)への同意は、カードの「設定」でご自身がチェックします。</li>
+</ul>
+
+<h2 id="assistant">🤖 AI アシスタント(オマケ)</h2>
+<p>呼びかけて話せる AI スピーカーです。調べもの・英語の練習・雑談に使えます。無料の Groq の API キーだけで使えます。</p>
+<ul>
+  <li>USB マイク(スピーカーフォン・ヘッドセット)と、音を出す先が要ります。Bluetooth ヘッドセットも使えます。</li>
+  <li>呼びかけ言葉は「Hey Jarvis」がすぐ使えます。日本語の言葉や自由な言葉は、Pi の中で学習してから使います(Pi 5 で 30〜60 分)。</li>
+  <li>メールの送り元を設定すると、くわしい説明やリンクをメールで送ってくれます。</li>
+  <li>聞き取り・答え・読み上げに外のサービス(Groq・Google・Microsoft)を使うので、話した内容はそれらに送られます。</li>
+</ul>
+
+<h2 id="tools">保守の道具</h2>
+<ul>
+  <li><b>ターミナル</b>:「設定 → ターミナル」で、SSH と同じ画面をブラウザで使えます(接続のたびに管理パスワードが必要)。</li>
+  <li><b>Wi-Fi</b>:「設定 → Wi-Fi」で、電波や自動復旧の状態を見られます(<a href="trouble.html#wifi">Wi-Fi が切れるとき</a>)。</li>
+  <li><b>DNS</b>:「設定 → ネットワーク」で、名前解決ができるかを確かめ、「予備の DNS を使う」を ON にできます。</li>
+</ul>
+
+<div class="next"><a class="btn" href="setup.html">← 導入する</a><a class="btn" href="outside.html">家の外から使う →</a></div>

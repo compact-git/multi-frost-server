@@ -1,0 +1,40 @@
+<!-- desc: 家族は管理画面ではなく「家族向けのページ」から。テレビ・動画・ラジオ・音楽・スピーカー・ゲーム・写真・NAS を、ログインなしで使えます。 -->
+<h1>家族で使う</h1>
+<p class="lead">管理画面は、設定をする人(管理者)のための画面です。家族には、ふだん使う機能だけを並べた<b>家族向けのページ</b>を使ってもらいます。</p>
+
+<h2>家族向けのページ</h2>
+<div class="glass">
+  <p>アドレスは <code>http://&lt;Pi&gt;/family</code>(例:<code>http://multi-frost-server.local/family</code>)。スマホのホーム画面に追加しておくと便利です。</p>
+  <ul>
+    <li><b>ログインは要りません</b>。設定は変えられません。</li>
+    <li><b>家の Wi-Fi・LAN(または VPN)から開いたときだけ</b>使えます。Cloudflare Tunnel など外からは開けません。</li>
+    <li>管理者が使える状態にした機能だけが出ます。</li>
+  </ul>
+</div>
+
+<h2>できること</h2>
+<div class="grid">
+  <div class="feat"><div class="ic">📺</div><b>テレビ・録画</b><span>この端末で見る(EPGStation)。Pi にテレビをつないでいれば、放送・録画をテレビに映す</span></div>
+  <div class="feat"><div class="ic">🎞</div><b>動画</b><span>Jellyfin を開く。Jellyfin アプリの「再生先」で Pi を選ぶと、テレビで再生</span></div>
+  <div class="feat"><div class="ic">📻</div><b>ラジオ</b><span>この端末で聴く・Pi のスピーカーで鳴らす・録音を聴く・番組表から予約</span></div>
+  <div class="feat"><div class="ic">🎵</div><b>音楽</b><span>Music Assistant を開く。聴く場所(この端末 / Pi のスピーカー)を選べる</span></div>
+  <div class="feat"><div class="ic">🔊</div><b>Pi のスピーカーで鳴らす</b><span>AirPlay・Bluetooth の手順と、ペアリングのボタン</span></div>
+  <div class="feat"><div class="ic">🎮</div><b>レトロゲーム</b><span>電源の ON / OFF(テレビに映す)</span></div>
+  <div class="feat"><div class="ic">☁</div><b>写真・ファイル</b><span>Nextcloud を開く</span></div>
+  <div class="feat"><div class="ic">🗄</div><b>NAS</b><span>共有フォルダーのアドレスと、Windows・Mac・スマホからの開き方</span></div>
+</div>
+<ul>
+  <li>再生中のラジオは、画面の上にいつも「再生中」と「止める」が出ます。</li>
+  <li>「Pi」と書くところは、管理者が「Pi の音声出力」のカードで付けた名前で出ます(例:「リビングのスピーカーで鳴らす」)。</li>
+  <li>テレビ(HDMI)は、レトロゲーム・地デジ・Jellyfin のうち、先に使っているほうが優先です。使えないときは「使用中」と出ます。</li>
+</ul>
+
+<h2>管理者がすること</h2>
+<ol class="steps">
+  <li>家族に使ってほしい機能を、管理画面で ON にして設定しておきます。</li>
+  <li>「<b>設定 → 家族向けのページ</b>」で、ページを使うか、出す機能、家族に許可する操作(ラジオの予約・Bluetooth のペアリング)を選びます。ページのアドレスもここに出ます。</li>
+  <li>「<b>Pi の音声出力</b>」のカードで、Pi の名前(AirPlay・Bluetooth・Jellyfin の再生先に出る名前)を決めておきます。</li>
+</ol>
+<p class="muted">AI アシスタントは、家族向けのページには出しません。</p>
+
+<div class="next"><a class="btn" href="outside.html">← 家の外から使う</a><a class="btn" href="trouble.html">困ったとき →</a></div>
