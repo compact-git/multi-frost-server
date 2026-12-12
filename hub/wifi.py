@@ -5,7 +5,7 @@ import os
 import socket
 import subprocess
 
-from core import STATE_DIR, sh
+from core import STATE_DIR, is_physical, sh
 
 GUARD_CONF = "/etc/multi-frost-server/wifi-guard.conf"
 CHIP_CONF = "/etc/modprobe.d/mfs-brcmfmac.conf"
@@ -136,7 +136,7 @@ def _active_connections():
     out = []
     for line in sh(["nmcli", "-t", "-f", "NAME,TYPE,DEVICE", "connection", "show", "--active"]).splitlines():
         parts = line.rsplit(":", 2)
-        if len(parts) == 3 and parts[1] in ("802-11-wireless", "802-3-ethernet"):
+        if len(parts) == 3 and parts[1] in ("802-11-wireless", "802-3-ethernet") and is_physical(parts[2]):
             out.append({"name": parts[0].replace("\\:", ":"), "type": parts[1], "device": parts[2]})
     return out
 

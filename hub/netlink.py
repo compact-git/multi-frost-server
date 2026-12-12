@@ -37,6 +37,8 @@ def profiles():
         p = _split(line)
         if len(p) < 5 or p[2] not in ("802-3-ethernet", "802-11-wireless"):
             continue
+        if p[3] and not _physical(p[3]):   # Docker の veth などの、その場で作られた接続は出さない
+            continue
         item = {"name": p[0], "uuid": p[1], "type": "wifi" if p[2] == "802-11-wireless" else "eth",
                 "device": p[3], "active": bool(p[3]), "autoconnect": p[4] == "yes"}
         if item["type"] == "wifi":

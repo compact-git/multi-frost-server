@@ -412,3 +412,9 @@ def write_container_resolv():
         f.write(body)
     os.chmod(CONTAINER_RESOLV, 0o644)
     return CONTAINER_RESOLV
+
+
+def is_physical(dev):
+    """実物の部品があるネットワークのアダプターか。Docker の veth・docker0・br-*・VPN の tap などは device を持たない。
+    (NetworkManager は Docker の veth も「有線(802-3-ethernet)」の接続として出すので、これで外す)"""
+    return bool(dev) and os.path.exists(f"/sys/class/net/{dev}/device")

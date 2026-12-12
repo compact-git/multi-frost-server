@@ -10,7 +10,7 @@ import subprocess
 import threading
 import time
 
-from core import sh
+from core import is_physical, sh
 
 CONFIRM_SEC = 120
 CLOUD_INIT_NET_OFF = "/etc/cloud/cloud.cfg.d/99-multi-frost-server-network.cfg"
@@ -37,6 +37,8 @@ def connections():
         if len(parts) != 3 or parts[1] not in ("802-3-ethernet", "802-11-wireless"):
             continue
         name, typ, dev = parts[0].replace("\\:", ":"), parts[1], parts[2]
+        if not is_physical(dev):      # Docker の veth などは出さない
+            continue
         conf = _get(name, "ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns")
         live = sh(["nmcli", "-g", "IP4.ADDRESS,IP4.GATEWAY,IP4.DNS", "device", "show", dev]).split("\n")
         addr = (live[0] if live else "").split("|")[0].strip()
