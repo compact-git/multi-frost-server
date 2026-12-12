@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""Multi Frost Server のフリーズの見張り(mfs-health)。
+
+完全に固まったとき(カーネルや systemd が止まる)は、Pi の部品の watchdog が再起動する(install.sh で設定)。
+ここで見るのは「動いてはいるが、サーバーとして使えない」状態:
+  1. メモリの奪い合いで処理が進まない(/proc/pressure/memory の full)
+       → いちばんメモリを使っているコンテナを再起動 → それでも続けば Pi を再起動
+  2. 管理画面が応答しない → 管理画面を再起動 → くり返すなら Pi を再起動
+  3. ネットワークが長く切れている(ルーターに届かない)→ Pi を再起動(Wi-Fi のつなぎ直しは mfs-wifi-guard が先にする)
+
+Pi の再起動は、次のときは待つ(待っているあいだは /run/mfs-health/pending.json に書き、画面に出す):
+  - 録画中:いま録画している番組が終わったら、すぐに再起動(上限なし)
+  - Pi のテレビで地デジ・録画を見ている:最大 60 分
+  - レトロゲームを遊んでいる(10 分以内にゲームパッドなどの操作がある):最大 60 分。電源が入っていても操作がなければ待たない
+  ラジオ・音楽・AirPlay・Bluetooth・AI アシスタントは待たない。
+  録画中かどうかなどを調べる問い合わせが返らないときは「使っていない」とみなす(詰まっているときに見張りまで固まらないように)。
+安全装置:起動から 10 分は何もしない。見張りによる再起動は 1 日 3 回まで。理由は /var/lib/multi-frost-server/health.json に残す。
+"""
+import glob
+import json
+import os
+import re
+import select
+import socket
+import subprocess
+import threading
+import time
+import urllib.request
+
+CONF = "/etc/multi-frost-server/health.json"
+STATE = "/var/lib/multi-frost-server/health.json"
+RUN = "/run/mfs-health"
+PENDING = os.path.join(RUN, "pending.json")
+EPG = "http://127.0.0.1:8888/api"
+HUBS = ["http://127.0.0.1:80/static/theme.js", "http://127.0.0.1:8090/static/theme.js"]   # NAS の導入中などは 8090
+
+INTERVAL = 60
+BOOT_GRACE = 600          # 起動から 10 分は何もしない
+MEM_FULL = 40.0           # full avg60(%)がこれを超えたら「詰まっている」
+MEM_STEPS = 3             # 3 回(約 3 分)続いたら、コンテナを再起動
+MEM_REBOOT = 5            # コンテナを再起動してから 5 分たっても続けば、Pi を再起動
+HUB_FAILS = 3             # 3 回続けて応答しない → 管理画面を再起動
+HUB_RESTARTS = 3          # 30 分に 3 回再起動しても直らない → Pi を再起動
+NET_DOWN = 15 * 60        # 15 分ネットワークが切れていたら再起動
+HOLD_MAX = 60 * 60        # 使用中で待つのは 60 分まで(録画は上限なし)
+GAME_IDLE = 10 * 60       # 10 分操作がなければ、ゲームは遊んでいないとみなす
+DAILY_MAX = 3
+
+
+def log(msg):
+    subprocess.run(["logger", "-t", "mfs-health", msg], capture_output=True)
+
+
+def conf():
+    try:
+        with open(CONF, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(s):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(s, f, ensure_ascii=False)
+    os.replace(tmp, STATE)
+
+
+def run(cmd, timeout=20):
+    """詰まっていても見張りが固まらないよう、時間を区切って動かす。時間切れは None。"""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+
+
+def uptime():
+    with open("/proc/uptime", encoding="utf-8") as f:
+        return float(f.read().split()[0])
+
+
+def notify(msg):
+    """systemd の WatchdogSec:見張り自身が固まったら systemd が起動し直す。"""
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr:
+        return
+    if addr.startswith("@"):
+        addr = "\0" + addr[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+            s.connect(addr)
+            s.sendall(msg.encode())
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------- ゲームパッドなどの操作(遊んでいるか)
+LAST_INPUT = {"t": 0.0}
+
+
+def input_watch():
+    """/dev/input の操作を見て、最後に操作した時刻を覚える(読むだけ。ゲームの操作は取らない)。"""
+    fds = {}
+    while True:
+        for path in glob.glob("/dev/input/event*"):
+            if path not in fds.values():
+                try:
+                    fds[os.open(path, os.O_RDONLY | os.O_NONBLOCK)] = path
+                except OSError:
+                    pass
+        if not fds:
+            time.sleep(30)
+            continue
+        try:
+            r, _, _ = select.select(list(fds), [], [], 30)
+        except (OSError, ValueError):
+            r = []
+        for fd in r:
+            try:
+                if os.read(fd, 4096):
+                    LAST_INPUT["t"] = time.time()
+            except OSError:   # 抜かれた
+                os.close(fd)
+                fds.pop(fd, None)
+
+
+# ---------------------------------------------------------------- 使用中か
+def recording():
+    """いま録画している番組があるか(EPGStation)。返らなければ「なし」。"""
+    try:
+        with urllib.request.urlopen(EPG + "/recording?offset=0&limit=5&isHalfWidth=true", timeout=8) as r:
+            j = json.load(r)
+        return bool(j.get("records") or j.get("total"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def pitv_playing():
+    r = run(["pgrep", "-f", "input-ipc-server=/run/mfs-pitv.sock"], 5)
+    return bool(r and r.returncode == 0)
+
+
+def game_playing():
+    r = run(["systemctl", "is-active", "mfs-game.service"], 5)
+    on = bool(r and r.stdout.strip() in ("active", "activating"))
+    return on and time.time() - LAST_INPUT["t"] < GAME_IDLE
+
+
+def busy():
+    """待つ理由。(名前, 上限あり?)。なければ None。"""
+    if recording():
+        return ("recording", False)
+    if pitv_playing():
+        return ("pitv", True)
+    if game_playing():
+        return ("game", True)
+    return None
+
+
+# ---------------------------------------------------------------- 見るもの
+def mem_full():
+    try:
+        with open("/proc/pressure/memory", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("full"):
+                    return float(re.search(r"avg60=([\d.]+)", line).group(1))
+    except (OSError, AttributeError):
+        pass
+    return 0.0
+
+
+def biggest_container():
+    """いちばんメモリを使っているコンテナ(cgroup の memory.current から。docker の問い合わせは詰まりやすいので使わない)。"""
+    best, size = None, 0
+    for p in glob.glob("/sys/fs/cgroup/system.slice/docker-*.scope/memory.current"):
+        try:
+            with open(p, encoding="utf-8") as f:
+                n = int(f.read().strip())
+        except (OSError, ValueError):
+            continue
+        if n > size:
+            best, size = re.search(r"docker-([0-9a-f]+)\.scope", p).group(1), n
+    return best, size
+
+
+def hub_ok():
+    for u in HUBS:
+        try:
+            with urllib.request.urlopen(u, timeout=15) as r:
+                if r.status == 200:
+                    return True
+        except Exception:  # noqa: BLE001
+            pass
+    return False
+
+
+def net_ok():
+    r = run(["ip", "-4", "route", "show", "default"], 5)
+    gws = re.findall(r"via (\d+\.\d+\.\d+\.\d+)", r.stdout if r else "")
+    for gw in gws:
+        p = run(["ping", "-c", "1", "-W", "3", gw], 8)
+        if p and p.returncode == 0:
+            return True
+        # ping に答えないルーターもあるので、すぐ前に機器の層で届いたか(ARP)も見る
+        n = run(["ip", "neigh", "show", gw], 5)
+        if n and re.search(r"\b(REACHABLE)\b", n.stdout):
+            return True
+    return False
+
+
+# ---------------------------------------------------------------- 再起動
+def write_pending(p):
+    os.makedirs(RUN, exist_ok=True)
+    if p is None:
+        try:
+            os.remove(PENDING)
+        except OSError:
+            pass
+        return
+    with open(PENDING, "w", encoding="utf-8") as f:
+        json.dump(p, f, ensure_ascii=False)
+
+
+def reboot(reason, detail=""):
+    s = state()
+    day = time.strftime("%Y-%m-%d")
+    today = [x for x in s.get("reboots", []) if x.get("time", "").startswith(day)]
+    if len(today) >= DAILY_MAX:
+        if s.get("limit_noted") != day:
+            log(f"reboot skipped (limit {DAILY_MAX}/day): {reason}")
+            s["limit_noted"] = day
+            save_state(s)
+        return False
+    s.setdefault("reboots", []).append({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "reason": reason, "detail": detail})
+    s["reboots"] = s["reboots"][-20:]
+    s["last"] = s["reboots"][-1]
+    save_state(s)
+    write_pending(None)
+    log(f"rebooting: {reason} {detail}")
+    run(["sync"], 30)
+    run(["systemctl", "reboot"], 60)
+    time.sleep(120)                           # 2 分たっても止まらなければ、強く
+    run(["systemctl", "reboot", "--force"], 60)
+    time.sleep(60)
+    try:                                      # それでもだめなら、カーネルに直接たのむ
+        with open("/proc/sysrq-trigger", "w") as f:
+            f.write("b")
+    except OSError:
+        pass
+    return True
+
+
+class Want:
+    """Pi の再起動を待っているもの。"""
+    def __init__(self):
+        self.reason = None
+        self.detail = ""
+        self.since = 0.0
+        self.hold_since = 0.0
+
+    def ask(self, reason, detail=""):
+        if self.reason is None:
+            self.reason, self.detail, self.since = reason, detail, time.time()
+            log(f"reboot wanted: {reason} {detail}")
+
+    def clear(self):
+        if self.reason:
+            log(f"reboot no longer needed: {self.reason}")
+        self.reason = None
+        self.hold_since = 0.0
+        write_pending(None)
+
+    def step(self):
+        if not self.reason:
+            return
+        b = busy()
+        if b:
+            what, capped = b
+            if not self.hold_since:
+                self.hold_since = time.time()
+            waited = time.time() - self.hold_since
+            if not capped or waited < HOLD_MAX:
+                write_pending({"reason": self.reason, "waiting_for": what, "since": self.since,
+                               "until": None if not capped else self.hold_since + HOLD_MAX})
+                return
+        reboot(self.reason, self.detail)
+
+
+def main():
+    threading.Thread(target=input_watch, daemon=True).start()
+    want = Want()
+    mem_n = 0
+    mem_restarted = 0.0
+    hub_fail = 0
+    hub_restarts = []
+    net_down_since = 0.0
+    notify("READY=1")
+    while True:
+        notify("WATCHDOG=1")
+        try:
+            if not conf().get("enabled", True) or uptime() < BOOT_GRACE:
+                want.clear()
+                time.sleep(INTERVAL)
+                continue
+            # 1. メモリ
+            full = mem_full()
+            if full > MEM_FULL:
+                mem_n += 1
+                if mem_n >= MEM_STEPS and not mem_restarted:
+                    cid, size = biggest_container()
+                    if cid:
+                        log(f"memory pressure {full}%: restarting container {cid[:12]} ({size // 1048576} MB)")
+                        run(["docker", "restart", "-t", "20", cid], 90)
+                    mem_restarted = time.time()
+                elif mem_restarted and time.time() - mem_restarted > MEM_REBOOT * 60:
+                    want.ask("memory", f"full avg60={full}%")
+            else:
+                mem_n = 0
+                if mem_restarted and time.time() - mem_restarted > 600:
+                    mem_restarted = 0.0
+                if want.reason == "memory":
+                    want.clear()
+            # 2. 管理画面
+            if hub_ok():
+                hub_fail = 0
+                if want.reason == "hub":
+                    want.clear()
+            else:
+                hub_fail += 1
+                if hub_fail >= HUB_FAILS:
+                    hub_restarts = [t for t in hub_restarts if time.time() - t < 1800] + [time.time()]
+                    if len(hub_restarts) > HUB_RESTARTS:
+                        want.ask("hub", "管理画面が応答しない")
+                    else:
+                        log("hub not responding: restarting")
+                        run(["systemctl", "restart", "multi-frost-server-hub.service"], 90)
+                    hub_fail = 0
+            # 3. ネットワーク
+            if net_ok():
+                net_down_since = 0.0
+                if want.reason == "network":
+                    want.clear()
+            else:
+                net_down_since = net_down_since or time.time()
+                if time.time() - net_down_since > NET_DOWN:
+                    want.ask("network", f"{int((time.time() - net_down_since) / 60)} 分")
+            want.step()
+        except Exception as e:  # noqa: BLE001
+            log(f"error: {e}")
+        time.sleep(INTERVAL)
+
+
+if __name__ == "__main__":
+    main()

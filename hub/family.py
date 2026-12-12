@@ -110,7 +110,8 @@ def state(handler, host):
             add("nas", ip=ip, shares=shares)
     rank = {x: i for i, x in enumerate(fs["order"])}
     items.sort(key=lambda x: rank.get(x["id"], 99))
-    return {"items": items, "name": _pi_name(cfg)}
+    import health
+    return {"items": items, "name": _pi_name(cfg), "reboot": health.pending()}
 
 
 def _pi_name(cfg):

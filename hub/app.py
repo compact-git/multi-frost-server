@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import core  # noqa: E402
 import ddns  # noqa: E402
+import health  # noqa: E402
 import modules  # noqa: E402
 import netcfg  # noqa: E402
 import netlink  # noqa: E402
@@ -328,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/status":
             return self.send_json({"system": core.system_status(), "data_root": core.data_root(cfg),
                                    "modules": [modules.status(m, cfg) for m in modules.MODULE_IDS],
-                                   "ui": cfg.get("ui") or {}})
+                                   "ui": cfg.get("ui") or {}, "health": health.home()})
         m = re.fullmatch(r"/api/module/(\w+)/logs", p)
         if m and m.group(1) in modules.MODULE_IDS:
             return self.send_json(modules.container_logs(m.group(1)))
@@ -394,6 +395,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(radio.dest_status())
         if p == "/api/ddns":
             return self.send_json(ddns.LAST)
+        if p == "/api/health":
+            return self.send_json(health.status())
         if p == "/api/wifi":
             return self.send_json(wifi.status())
         if p == "/api/dns":
@@ -854,6 +857,8 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/ddns/test":
             return self.send_json(ddns.update_once())
         # ---- Wi-Fi
+        if p == "/api/health":
+            return self.send_json(health.set_enabled(bool(self.body_json().get("enabled"))))
         if p == "/api/wifi":
             d = self.body_json()
             if "guard" in d:

@@ -47,6 +47,10 @@ const W = {
   busy_jellyfin: ["Jellyfin の動画を{pi}のディスプレイで再生しています。", "A Jellyfin video is playing on {pi}'s display."],
   free_game: ["レトロゲームの電源を切る", "Turn off retro games"], free_play: ["その再生を止める", "Stop that playback"],
   free_q: ["ほかの人が使っているかもしれません。止めますか?", "Someone may be using it. Stop it?"],
+  rb_soon: ["{pi}を再起動します", "{pi} will restart"],
+  rb_wait: ["%s が終わったら再起動します", "It will restart after %s"],
+  rb_until: ["(遅くとも %s)", " (by %s at the latest)"],
+  rb_w_recording: ["いまの録画", "the current recording"], rb_w_pitv: ["テレビでの再生", "TV playback"], rb_w_game: ["レトロゲーム", "retro games"],
   copy: ["コピー", "Copy"], copied: ["コピーしました", "Copied"], busy: ["使用中", "In use"], none: ["今使える機能はありません。家の管理者に聞いてください。", "Nothing is available right now. Ask the home admin."],
 };
 // 「Pi」と書くところは、Pi の音声出力のカードで決めた名前(未設定ならこの機械の名前)にする
@@ -118,6 +122,12 @@ async function load() {
       return `<p style="margin:10px 0 0"><b>${esc(n)}</b></p><div class="fcode"><code>${esc(w)}</code><button data-copy="${esc(w)}">${t("copy")}</button></div>
         <div class="fcode"><code>${esc(u)}</code><button data-copy="${esc(u)}">${t("copy")}</button></div>`; }).join("")}
     <details class="fhow"><summary>${t("nas_how")}</summary><p class="muted">${t("nas_how_body")}</p></details>`);
+  const rb = STATE.reboot;
+  if (rb) {
+    const until = rb.until ? new Date(rb.until * 1000) : null;
+    h = `<div class="fbusy"><p><b>⏳ ${t("rb_soon")}</b>(${esc(rb.text || "")})</p>
+      ${rb.waiting_for ? `<p>${t("rb_wait", t("rb_w_" + rb.waiting_for))}${until ? t("rb_until", until.getHours() + ":" + String(until.getMinutes()).padStart(2, "0")) : ""}</p>` : ""}</div>` + h;
+  }
   $("#fam").innerHTML = h || `<p class="muted center">${t("none")}</p>`;
   // 管理画面の「家族向けのページ」で決めた順に並べ直す(state の items はその順)
   STATE.items.forEach(x => { const el = document.getElementById("f-" + x.id); if (el) $("#fam").appendChild(el); });

@@ -3,7 +3,7 @@
 #  - Raspberry Pi OS Lite 64bit(Debian 13 trixie)を想定。Pi 5 推奨、Pi 4 対応。
 #  - 通常は cloud-init(初回起動時)から自動で実行される。利用者がターミナルを開く必要はない。
 #  - 使い方: bash install.sh            … このファイルと同じ場所にあるキットを導入
-#            bash install.sh --tag v0.9.61 … GitHub からキットを取得して導入
+#            bash install.sh --tag v0.9.62 … GitHub からキットを取得して導入
 set -euo pipefail
 
 REPO="compact-git/multi-frost-server"
@@ -120,8 +120,13 @@ install -m 644 "$KIT/systemd/multi-frost-server-hub.service" /etc/systemd/system
 systemctl daemon-reload
 install -m 644 "$KIT/systemd/mfs-wifi-guard.service" /etc/systemd/system/mfs-wifi-guard.service
 systemctl daemon-reload
-systemctl enable multi-frost-server-hub.service mfs-wifi-guard.service
-systemctl restart multi-frost-server-hub.service mfs-wifi-guard.service
+install -m 644 "$KIT/systemd/mfs-health.service" /etc/systemd/system/mfs-health.service
+systemctl daemon-reload
+systemctl enable multi-frost-server-hub.service mfs-wifi-guard.service mfs-health.service
+systemctl restart multi-frost-server-hub.service mfs-wifi-guard.service mfs-health.service
+# フリーズの見張り:完全に固まったときは Pi の部品の watchdog で再起動、カーネルの異常は 10 秒後に再起動
+# (管理画面の「設定 → フリーズの見張り」で OFF にしたときは、watchdog は入れない)
+python3 "$KIT/hub/health.py" apply || true
 # キットの中のプログラムを使う常駐(動いているものだけ)を、新しい版で動かし直す
 systemctl try-restart mfs-assistant.service 2>/dev/null || true
 

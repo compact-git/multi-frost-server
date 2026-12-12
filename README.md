@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.61
+# Multi Frost Server v0.9.62
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -122,7 +122,7 @@ Docker は、Pi(arm64)向けに Docker 公式のリポジトリから入れま�
 | 省電力を切る | Pi の Wi-Fi は、省電力中に応答しなくなることがあります。NetworkManager と `iw` の両方で省電力を切ります | 初回起動の最初(準備ツール)と導入時 |
 | 認証タイムアウト対策 | Pi の Wi-Fi 部品(brcmfmac)が認証で時間切れ(`status_code=16`)になり、つながらなくなる問題への対策です。`feature_disable=0x82000` を設定します(WIRES-X Pi キットと同じ対処)。準備ツールは bootfs の `cmdline.txt` に `brcmfmac.feature_disable=0x82000` を書き足すので、初回起動の最初からドライバがこの設定で読み込まれます。**初期状態では入れません。** Pi 5(BCM4345/6、2024年10月版ファームウェア)と WPA2 のルーターの組み合わせで、入れると逆に `status_code=16` でつながらなくなる例を確認したためです。入れずにつながらない場合だけ、準備ツールのチェックで入れます(WPA3 だけのルーターでは使えません) | 準備ツールでチェックした場合だけ、初回起動の最初から |
 | 見張りと自動復旧 | 30秒ごとにゲートウェイへ ping を送ります。続けて失敗したら、再接続 → NetworkManager の再起動 → ドライバの読み直し の順に自動で直します | 導入後。常に動作 |
-| 認証タイムアウト対策の自動切り替え | 見張りが、時間切れ(`status_code=16`)が10分に2回以上起きたのを見つけると、`/etc/modprobe.d/mfs-brcmfmac.conf` に `roamoff=1 feature_disable=0x82000` を書いてドライバを読み直します(再起動なし)。入れても10分たって続くときは外して戻し、次の起動からは自動では入れません(手で切り替えると、自動の判断もやり直します)。手で入れた対策や、準備ツールが入れた対策には触れません | v0.9.61 から。見張りが ON のとき |
+| 認証タイムアウト対策の自動切り替え | 見張りが、時間切れ(`status_code=16`)が10分に2回以上起きたのを見つけると、`/etc/modprobe.d/mfs-brcmfmac.conf` に `roamoff=1 feature_disable=0x82000` を書いてドライバを読み直します(再起動なし)。入れても10分たって続くときは外して戻し、次の起動からは自動では入れません(手で切り替えると、自動の判断もやり直します)。手で入れた対策や、準備ツールが入れた対策には触れません | v0.9.62 から。見張りが ON のとき |
 
 - 管理画面の「設定 → Wi-Fi」で、接続先・電波・省電力の状態・自動復旧の回数を確認できます。
 - 認証タイムアウト対策と見張りは、その画面で ON / OFF できます。
@@ -364,6 +364,28 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 - MyDNS のマスターID とパスワードを入れておくと、既定で60分ごとに通知します。IPv6 にも対応しています。
 - DuckDNS などの更新 URL も、1行に1つずつ追加できます。
 
+## 3.9 フリーズの見張り
+
+常時動かすサーバーなので、固まったときに自動で再起動します(「設定 → フリーズの見張り」で ON / OFF。初期値は ON)。
+
+| 状態 | 見るもの | すること |
+|---|---|---|
+| 完全に固まった(systemd・カーネルが止まる) | Pi の部品の watchdog(`RuntimeWatchdogSec=15s`、`/etc/systemd/system.conf.d/90-mfs-watchdog.conf`) | 約 15 秒で部品が再起動。録画中でも待たない(録画もすでに止まっているため) |
+| カーネルの異常(panic・oops) | `kernel.panic=10`・`kernel.panic_on_oops=1`(`/etc/sysctl.d/90-mfs-panic.conf`) | 10 秒後に再起動(見張りが OFF でも) |
+| メモリの奪い合いで処理が進まない | `/proc/pressure/memory` の full avg60 が 40% を超えて 3 分 | いちばんメモリを使っているコンテナを再起動 → 5 分たっても続けば Pi を再起動 |
+| 管理画面が応答しない | 1 分ごとに管理画面へ問い合わせ、3 回続けて応答なし | 管理画面を再起動 → 30 分に 3 回を超えたら Pi を再起動 |
+| ネットワークが切れている | ルーター(既定の経路の先)に ping、答えないルーター向けに ARP も見る | 15 分続いたら Pi を再起動(Wi-Fi のつなぎ直しは mfs-wifi-guard が先にする) |
+
+Pi を再起動する前に、使っているものを待ちます(待っているあいだは、管理画面のホームと家族向けのページに出します)。
+
+- **録画中**:いま録画している番組が終わったら、すぐに再起動(上限なし。次の予約は待たない)
+- **Pi のテレビで地デジ・録画を再生中**:最大 60 分
+- **レトロゲームを遊んでいる**(10 分以内にゲームパッドなどの操作がある):最大 60 分。電源が入っていても、操作がなければ待たない
+- ラジオ・音楽・AirPlay・Bluetooth・AI アシスタントは待たない(ネットワークが切れると止まる・ネットワークがないと意味がない)
+- 録画中かなどの問い合わせが返らないときは「使っていない」とみなす(詰まっているときに見張りまで固まらないように)
+
+安全装置:起動から 10 分は何もしない。見張りによる再起動は 1 日 3 回まで。理由と時刻は `/var/lib/multi-frost-server/health.json` に残し、ホームに 3 日間出す。見張り自身が固まったときは、systemd が起動し直す(`WatchdogSec=300`)。
+
 ## 4. ポート割り当てと VPN(VPN Frost SE)との同居
 
 | ポート | 使う機能 |
@@ -410,7 +432,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.61 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.62 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -418,6 +440,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 - [ ] Wi-Fi の見張り:`status_code=16` が続いたときに対策が自動で入り、ドライバの読み直しでつながり直すこと(再起動なし)。VPN Frost SE の見張りが動いているときは任せること
 - [ ] クラウドのマウントが応答しなくなったとき、2 分ほどで自動でつなぎ直すこと
 - [ ] Music Assistant のコンテナにメモリ・CPU の上限が付くこと(`docker stats mfs-music-assistant`)
+- [ ] フリーズの見張り:`systemctl show -p RuntimeWatchdogUSec` が 15s、`systemctl status mfs-health` が動いていること
 - [ ] VPN Frost SE:カードのスイッチで導入 → 設定コードがカードに出る → ブラウザで初期設定 → VPN でつないだ端末から LAN の機器と外のサイトが開けること(だめなら `iptables -L DOCKER-USER -nv`)
 - [ ] VPN Frost SE で MyDNS を ON にしたとき、DDNS カードが MyDNS に通知しなくなること
 - [ ] Pi OS Lite trixie での `install.sh`(`docker.io` / `docker-compose` パッケージ)
@@ -451,7 +474,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 | 導入先 | /opt/multi-frost-server |
 | 設定・状態 | /var/lib/multi-frost-server |
 | データ保存先(初期値) | /srv/multi-frost-server |
-| 自動起動 | multi-frost-server-hub.service / mfs-wifi-guard.service |
+| 自動起動 | multi-frost-server-hub.service / mfs-wifi-guard.service / mfs-health.service |
 | マイクラ | コンテナ mfs-minecraft / mfs-playit、データは「保存先/minecraft」、バックアップは「保存先/minecraft-backups」 |
 | レトロゲーム | mfs-game.service(電源 ON の間だけ動く)/ ユーザー mfsgame / 設定 /var/lib/mfs-game |
 | AI アシスタント | mfs-assistant.service / Python の環境 /opt/mfs-assistant / 学習 mfs-ww-train / データは「保存先/assistant」 |
@@ -470,6 +493,7 @@ modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfil
 systemd/                管理画面の自動起動
 sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品
 tools/mfs-wifi-guard    Wi-Fi の見張り
+tools/mfs-health        フリーズの見張り(使えない状態が続いたら、録画などを待って再起動)
 tools/mfs-game-run      レトロゲームの起動(映像の出し方を順に試す)
 tools/mfs-docker-vpn    VPN の端末の通信を Docker の DOCKER-USER で通す
 site/                   取扱説明書サイト(src/ を build.py で組み立て、Cloudflare Pages 用の zip を作る)

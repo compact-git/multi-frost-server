@@ -258,3 +258,37 @@ bindLicenses();
   sel.value = mfsTheme.get();
   sel.onchange = () => mfsTheme.set(sel.value);
 })();
+
+// ------------------------------------------------------------ フリーズの見張り
+const HWAIT = {recording: "hw_w_rec", pitv: "hw_w_pitv", game: "hw_w_game"};
+function hhmm(sec) { const d = new Date(sec * 1000); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; }
+function healthNote(h) {
+  if (!h) return "";
+  let out = "";
+  if (h.pending) {
+    const p = h.pending;
+    out += `<div style="grid-column:1/-1" class="lockbar">⏳ ${t("hw_pending").replace("%s", esc(p.text))}
+      ${p.waiting_for ? t("hw_waiting").replace("%s", t(HWAIT[p.waiting_for] || p.waiting_for)) + (p.until ? t("hw_until").replace("%s", hhmm(p.until)) : "") : ""}</div>`;
+  }
+  if (h.last) out += `<div style="grid-column:1/-1" class="muted">↻ ${t("hw_last").replace("%t", esc(h.last.time)).replace("%s", esc(h.last.text))}</div>`;
+  return out;
+}
+async function loadHealth() {
+  const box = document.getElementById("health");
+  if (!box) return;
+  let h;
+  try { h = await api("/api/health"); } catch (e) { box.textContent = e.message; return; }
+  box.innerHTML = `<div class="row"><label class="switch"><input type="checkbox" id="hw-on" ${h.enabled ? "checked" : ""}><span></span></label> ${t("hw_switch")}
+      <span class="chip ${h.active && h.enabled ? "ok" : ""}">${t(h.enabled ? (h.active ? "hw_on" : "hw_starting") : "hw_off")}</span></div>
+    <p class="muted">${t("hw_d")}</p>
+    <table>
+      <tr><td>${t("hw_hw")}</td><td>${h.hw_watchdog ? `<span class="chip ok">${esc(h.hw_watchdog_value)}</span>` : `<span class="chip">${t("hw_off")}</span>`}</td></tr>
+      <tr><td>${t("hw_today")}</td><td>${esc(h.today)} / 3</td></tr>
+      <tr><td>${t("hw_last_t")}</td><td>${h.last ? `${esc(h.last.time)}(${esc(h.last.text)})` : "—"}</td></tr>
+    </table>
+    ${h.pending ? `<p class="lockbar">⏳ ${t("hw_pending").replace("%s", esc(h.pending.text))}</p>` : ""}`;
+  document.getElementById("hw-on").onchange = async e => {
+    try { await post("/api/health", {enabled: e.target.checked}); } catch (err) { toast(err.message); }
+    loadHealth();
+  };
+}

@@ -101,7 +101,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = async () => {
   showPage(b.dataset.tab);
   if (!(await freshTab(b.dataset.tab))) return;
   if (b.dataset.tab === "storage") { loadStorageFeatures(); loadStorage(); loadCloud(); }
-  if (b.dataset.tab === "settings") { loadLink(); loadIp(); loadDns(); loadWifi(); loadUpdate(); loadFamilySet(); if (!window._conInit) { window._conInit = true; initTerm(); } }
+  if (b.dataset.tab === "settings") { loadLink(); loadIp(); loadDns(); loadWifi(); loadUpdate(); loadFamilySet(); loadHealth(); if (!window._conInit) { window._conInit = true; initTerm(); } }
 });
 
 // ------------------------------------------------------------ ジョブ
@@ -137,7 +137,8 @@ async function refresh() {
     <div><span>${t("sys_mem")}</span><b>${gb(s.mem_used)} / ${gb(s.mem_total)} GB</b> <small class="muted">(${memPct}%)</small><div class="bar-meter"><i style="width:${memPct}%"></i></div></div>
     <div><span>${t("sys_disk")} (${esc(STATUS.data_root)})</span><b>${fmtBytes(s.disk_total - s.disk_used)}</b><div class="bar-meter"><i style="width:${diskPct}%"></i></div></div>
     <div><span>${t("sys_ip")}</span><b style="font-size:14px">${esc((s.ips || []).slice(0, 2).join(" "))}</b></div>
-    ${s.boot_sd ? `<div style="grid-column:1/-1" class="muted">⚠ ${t("sd_warn")}</div>` : ""}`;
+    ${s.boot_sd ? `<div style="grid-column:1/-1" class="muted">⚠ ${t("sd_warn")}</div>` : ""}
+    ${healthNote(STATUS.health)}`;
   UI = Object.assign({packed: true, fold_off: false, order: []}, STATUS.ui || {});
   const mods = sortedModules();
   // 描き直しても、保存していない変更があるカードはそのまま残し、ほかのカードは開いていた欄を開いたままにする

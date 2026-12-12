@@ -1,0 +1,16 @@
+[Unit]
+Description=Multi Frost Server freeze guard
+After=multi-user.target
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/python3 /opt/multi-frost-server/tools/mfs-health
+Restart=always
+RestartSec=10
+# 見張り自身が固まったら、systemd が起動し直す
+WatchdogSec=300
+# メモリが足りないときも、見張りは最後まで残す
+OOMScoreAdjust=-900
+
+[Install]
+WantedBy=multi-user.target
