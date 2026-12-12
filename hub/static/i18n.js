@@ -60,7 +60,8 @@ ja: {
   mc_search:"検索", mc_pl_upload:".jar を追加", mc_pl_added:"を追加しました。再起動すると使えます", mc_pl_restart:"追加・削除したプラグインは、再起動すると反映されます。",
   mc_console:"コンソール", mc_run:"実行", mc_backup:"バックアップ", mc_backup_now:"今すぐバックアップ", mc_restart:"再起動",
   mc_backup_d:"ワールド・ホワイトリスト・設定を、保存先の minecraft-backups に固めて残します。戻すときはターミナルで展開します。",
-  net_explain:"🌐 外からつなぐ機能のちがい",
+  net_explain:"🌐 外から使うには(やりたいこと別)",
+  goal_home:"🌐 外出先から使うには — やりたいこと別の早見表",
   m_game:"レトロゲーム", m_game_d:"TV につないだ Pi で遊ぶゲーム機(RetroArch)",
   m_assistant:"AI アシスタント", m_assistant_d:"呼びかけて話せる AI スピーカー(調べもの・語学・おしゃべり)",
   ai_intro:"ON にすると、呼びかけ言葉の聞き取り(openWakeWord)と読み上げ(Edge-TTS)を Pi に入れます(数分〜10 分)。使うには、無料の Groq の API キーと、USB マイク(または Bluetooth ヘッドセット)が必要です。オマケ機能です。",
@@ -446,7 +447,8 @@ en: {
   mc_search:"Search", mc_pl_upload:"Add .jar", mc_pl_added:" added. Restart to use it", mc_pl_restart:"Plugin changes apply after a restart.",
   mc_console:"Console", mc_run:"Run", mc_backup:"Backups", mc_backup_now:"Back up now", mc_restart:"Restart",
   mc_backup_d:"World, whitelist and settings are archived in minecraft-backups.",
-  net_explain:"🌐 Ways to connect from outside",
+  net_explain:"🌐 Using it from outside (by what you want to do)",
+  goal_home:"🌐 Using it while away — quick guide by what you want to do",
   m_game:"Retro games", m_game_d:"Game console on the TV-connected Pi (RetroArch)",
   m_assistant:"AI assistant", m_assistant_d:"A voice AI speaker you call by name (research, languages, chat)",
   ai_intro:"Turning this ON installs the wake word listener (openWakeWord) and speech (Edge-TTS) on the Pi (a few to 10 minutes). You need a free Groq API key and a USB microphone (or a Bluetooth headset). This is a bonus feature.",
@@ -777,5 +779,6 @@ function pickLang(pref){
   else LANG = (navigator.language || "ja").toLowerCase().startsWith("ja") ? "ja" : "en";
   document.documentElement.lang = LANG;
   document.querySelectorAll("[data-i]").forEach(el => { el.textContent = t(el.dataset.i); });
+  document.querySelectorAll("[data-goal]").forEach(el => { el.innerHTML = t("goal_table"); });   // 外から使うには(やりたいこと別)
 }
 function t(k){ return (I18N[LANG] && I18N[LANG][k]) || I18N.ja[k] || k; }

@@ -157,6 +157,12 @@ pre.console{min-height:120px;max-height:60vh;background:#050b10;color:#cfe9d8;fo
 .nettable td:nth-child(2),.nettable td:nth-child(3){white-space:nowrap}
 .nettable tr.ntband th{background:rgba(127,211,255,.10);color:var(--accent2);text-align:left;padding:5px 8px;border-radius:6px}
 .nettable tr.ntband small{color:var(--muted);font-weight:400;margin-left:4px}
+.goaltable tr:first-child th:nth-child(2),.goaltable tr:first-child th:nth-child(3){width:auto}
+.goaltable td:nth-child(2),.goaltable td:nth-child(3){white-space:normal}
+.goaltable tr:first-child th:nth-child(1){width:42%}.goaltable tr:first-child th:nth-child(2){width:24%}
+.goaltable td small{color:var(--muted)}
+.goalh{margin:14px 0 6px;font-size:14px}
+.goalpanel{margin:12px 0}.goalpanel>summary{cursor:pointer;font-weight:600}
 .mc-recruit{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0}
 .mc-recruit.on{border-color:var(--warn);background:rgba(255,207,110,.08)}
 #card-minecraft td button,#card-minecraft .row button{white-space:nowrap}

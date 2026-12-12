@@ -849,7 +849,7 @@ function mcBody(m) {
     <button data-act="mc-restart">${t("mc_restart")}</button></div><div data-mcbkbody></div></details>`;
   return h + mcSettings(m);
 }
-function mcExplain() { return `<details class="howto"><summary>${t("net_explain")}</summary><div>${t("net_table")}</div></details>`; }
+function mcExplain() { return `<details class="howto"><summary>${t("net_explain")}</summary><div>${t("goal_table")}${t("net_table")}</div></details>`; }
 async function mcPlugins(card) {
   const box = card.querySelector("[data-mcplbody]");
   let d;
