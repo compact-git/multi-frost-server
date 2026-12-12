@@ -94,6 +94,10 @@ def main():
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(os.listdir(DIST)):
             z.write(os.path.join(DIST, f), f)     # 入れ子にしない(展開すると index.html が直下)
+    with open(os.path.join(HERE, "README.txt"), encoding="utf-8") as f:
+        readme = f.read().replace("{VER}", "v" + ver)
+    with open(os.path.join(HERE, f"multi-frost-server-guide-site_v{ver}_README.txt"), "w", encoding="utf-8") as f:
+        f.write(readme)
     print(out)
 
 

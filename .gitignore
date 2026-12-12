@@ -2,3 +2,4 @@
 __pycache__/
 site/dist/
 site/*.zip
+site/*_README.txt
