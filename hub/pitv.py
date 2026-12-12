@@ -85,7 +85,7 @@ def installed():
 
 
 def install(job):
-    run("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mpv", job)
+    run("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends mpv", job)
 
 
 def playing():
@@ -244,7 +244,7 @@ def _shim_conf(name):
 
 def shim_setup(job, server, username, password, name):
     """Jellyfin の「再生先」に Pi を出す:mpv と Jellyfin MPV Shim を入れ、指定のアカウントでログインしておく。"""
-    run("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mpv libmpv2 python3-venv", job)
+    run("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends mpv libmpv2 python3-venv", job)
     if not shim_installed():
         run(["python3", "-m", "venv", SHIM_VENV], job)
         # piwheels(Raspberry Pi OS の既定の取得先)は途中で切れることがあるので、やり直しを付け、

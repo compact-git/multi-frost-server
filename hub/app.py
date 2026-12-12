@@ -1028,6 +1028,14 @@ def main():
     # OMV の画面が 80 番を使っていたら(ポート移動の失敗)、8080 番へ移して管理画面が 80 番を取り直す
     if modules.omv_needs_fix():
         start_job("nas:port-fix", lambda job: modules.omv_set_port(job, 8080))
+    # 前の版で入れた openmediavault にも、同居のための調整を入れる(すでに入っていれば何もしない)
+    if modules.omv_installed():
+        def coexist():
+            try:
+                modules.omv_coexist()
+            except Exception as e:  # noqa: BLE001
+                print("omv_coexist:", e, file=sys.stderr)
+        threading.Thread(target=coexist, daemon=True).start()
     while True:
         time.sleep(3600)
 

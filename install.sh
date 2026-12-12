@@ -3,14 +3,15 @@
 #  - Raspberry Pi OS Lite 64bit(Debian 13 trixie)を想定。Pi 5 推奨、Pi 4 対応。
 #  - 通常は cloud-init(初回起動時)から自動で実行される。利用者がターミナルを開く必要はない。
 #  - 使い方: bash install.sh            … このファイルと同じ場所にあるキットを導入
-#            bash install.sh --tag v0.9.62 … GitHub からキットを取得して導入
+#            bash install.sh --tag v0.9.63 … GitHub からキットを取得して導入
 set -euo pipefail
 
 REPO="compact-git/multi-frost-server"
 TAG=""
-LOG=/var/log/multi-frost-server-install.log
-KIT=/opt/multi-frost-server
 STATE=/var/lib/multi-frost-server
+# 記録は /var/lib に置く(openmediavault の WriteCache で /var/log がメモリ上になると、再起動で消えるため)
+LOG=$STATE/logs/install.log
+KIT=/opt/multi-frost-server
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -20,6 +21,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+mkdir -p "$STATE/logs"
 exec > >(tee -a "$LOG") 2>&1
 echo "=== Multi Frost Server install $(date) ==="
 

@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.62
+# Multi Frost Server v0.9.63
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -49,7 +49,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 4. ブラウザで `http://<Piの名前>.local/` を開き、管理パスワードを決めます。
 5. 使いたい機能のスイッチを ON にします。
 
-導入の記録は `/var/log/multi-frost-server-install.log` に残ります。
+導入の記録は `/var/lib/multi-frost-server/logs/install.log` に残ります(v0.9.62 までは `/var/log/multi-frost-server-install.log`)。
 
 初回起動中は、Pi につないだ画面に進み具合が `[multi-frost-server]` で始まる行で出ます(英語表示)。
 
@@ -64,7 +64,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 ### キットの更新・修復
 
 管理画面の「設定 → キットの更新」で、GitHub の最新のタグに更新できます。同じ版の入れ直し(修復)もできます。
-更新中は、管理画面が一度再起動します。記録は `/var/log/multi-frost-server-update.log` に残ります。
+更新中は、管理画面が一度再起動します。記録は `/var/lib/multi-frost-server/logs/update.log` に残ります。
 
 ### ネットワーク(有線 LAN / Wi-Fi の使い分けと接続先)
 
@@ -173,6 +173,11 @@ Docker は、Pi(arm64)向けに Docker 公式のリポジトリから入れま�
 - OMV の「compose」プラグインは入れないでください。Docker の管理が二重になります。
 - OMV の画面のポートは、OMV の今の設定を読み出してポートだけを書き換える方法で 8080 番へ移します。移せなかった場合は、NAS のカードに「8080 番へ移す(修復)」ボタンが出ます。管理画面の起動時に OMV が 80 番を使っていると、自動で修復します。
 - 管理画面は、80 番が使えないあいだは 8090 番で動き、80 番が空きしだい取り直します。
+- **openmediavault との同居の調整**:NAS を入れたとき・ON にしたとき・管理画面の起動時に、次の3つを自動で入れます(すでに入っていれば何もしません)。
+  - Samba をバックポート(新しい版の配布元)から入れない設定(`/etc/apt/preferences.d/mfs-samba.pref`)。配布元の一覧が古いと、一括アップデートで「バックポートの Samba に更新するために openmediavault 本体を削除する」計算になることがあったためです。
+  - FTP(proftpd)の記録のフォルダを起動のたびに作る設定(`/etc/tmpfiles.d/mfs-omv.conf`)。OMV の WriteCache で `/var/log` がメモリ上になり、再起動でフォルダが消えて FTP が起動できなくなることがあったためです。
+  - `名前.local` を知らせる機器(avahi)に、有線と無線の両方を指定する設定(`/etc/default/openmediavault` の `OMV_AVAHIDAEMON_ALLOW_INTERFACES`)。OMV は自分が記録している機器(多くは eth0)だけに絞るため、Wi-Fi でつないでいると `名前.local` で開けなくなることがあったためです。
+- キットが部品を入れるとき(`apt-get install`)は、ほかのパッケージを削除する計算になったら止めます(`--no-remove`)。
 - **ホスト名の長さ**:Windows のファイル共有(SMB/CIFS)の名前(NetBIOS 名)は 15 文字までのため、openmediavault はホスト名が 16 文字以上だと SMB を有効にできません(SMB の追加オプションに別名を書いても、この確認は通りません)。ホスト名が長いと NAS のカードに注意が出て、そこから短い名前に変えられます。変えると、管理画面のアドレスが `http://<新しい名前>.local/` になります。
 - ホスト名は、OMV の「ネットワーク → 全般」では変えないでください。OMV の画面で変えると、名前を知らせる仕組み(avahi)も OMV の記録にある機器(多くは有線 LAN の eth0)だけに絞られ、Wi-Fi でつないでいると `<ホスト名>.local` で開けなくなります。NAS のカードから変えると、OMV の記録の名前と、名前にかかわる設定(hosts など)だけを書き換えます。起動時に元の名前へ戻らないよう、bootfs の `user-data` のホスト名も書き換えます(元の内容は `user-data.mfs-bak`)。
 
@@ -450,11 +455,14 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.62 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.63 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
 - [ ] Windows の準備ツール(`MFS-SD-Setup.bat`)での user-data 追記と、初回起動での自動導入
+- [ ] 準備ツールのホスト名の確認(16 文字以上のとき短い名前を聞き、user-data の hostname / fqdn を書き換える。Windows 版)
+- [ ] NAS のカードの「この名前に変える」:ホスト名・OMV の記録・user-data が変わり、再起動後も新しい名前で `名前.local` が開けること
+- [ ] NAS の同居の調整(管理画面の起動時に自動):`/etc/apt/preferences.d/mfs-samba.pref`・`/etc/tmpfiles.d/mfs-omv.conf` ができ、`/etc/default/openmediavault` の `OMV_AVAHIDAEMON_ALLOW_INTERFACES` に eth0・wlan0 が入ること
 - [ ] Wi-Fi の見張り:`status_code=16` が続いたときに対策が自動で入り、ドライバの読み直しでつながり直すこと(再起動なし)。VPN Frost SE の見張りが動いているときは任せること
 - [ ] クラウドのマウントが応答しなくなったとき、2 分ほどで自動でつなぎ直すこと
 - [ ] Music Assistant のコンテナにメモリ・CPU の上限が付くこと(`docker stats mfs-music-assistant`)
@@ -498,7 +506,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 | AI アシスタント | mfs-assistant.service / Python の環境 /opt/mfs-assistant / 学習 mfs-ww-train / データは「保存先/assistant」 |
 | コンテナ名 | mfs-〇〇(例: mfs-mirakurun) |
 | イメージのミラー | ghcr.io/compact-git/multi-frost-server-mirror |
-| 導入ログ | /var/log/multi-frost-server-install.log |
+| 記録(ログ) | /var/lib/multi-frost-server/logs/install.log(導入)/ update.log(キットの更新)/ vpn-install.log(VPN Frost SE)。どれも /var/lib/multi-frost-server/logs。openmediavault の WriteCache で /var/log がメモリ上になると再起動で消えるため、こちらに置きます |
 
 ## 9. ファイル構成
 

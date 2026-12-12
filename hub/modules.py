@@ -677,6 +677,7 @@ def omv_needs_fix():
 def _install_omv(job, url):
     job.write("openmediavault 8 をインストールします(20〜40分ほどかかります)")
     job.write("ネットワーク設定は変更しない(-n)、自動再起動しない(-r)で実行します")
+    omv_coexist(job)    # Samba の固定は、OMV の導入より前に入れておく
     run(f"wget -qO /tmp/omv-install {url} && bash /tmp/omv-install -n -r", job, timeout=7200)
     settings = {"port": 8080, "enablessl": False, "sslport": 8443, "forcesslonly": False,
                 "sslcertificateref": "", "timeout": 30}
@@ -689,6 +690,73 @@ def _install_omv(job, url):
 
 
 OMV_SERVICES = ["openmediavault-engined", "nginx", "php8.4-fpm", "smbd", "nmbd", "nfs-server"]
+
+
+# ---- openmediavault をキットと同居させるための調整(導入時・有効化時・管理画面の起動時に、何度実行しても同じ結果)
+SAMBA_PIN = "/etc/apt/preferences.d/mfs-samba.pref"
+TMPFILES = "/etc/tmpfiles.d/mfs-omv.conf"
+OMV_DEFAULT = "/etc/default/openmediavault"
+# WriteCache(/var/log をメモリ上に置く OMV の機能)で、後から作られた記録のフォルダが再起動で消えることがある。
+# FTP(proftpd)は記録のフォルダが無いと起動しないので、起動のたびに作り直す
+TMPFILES_LINES = ["d /var/log/proftpd 0755 root adm -"]
+
+
+def _write_if_changed(path, text):
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return True
+
+
+def _physical_ifaces():
+    """有線・無線の実際の機器(eth0・wlan0 など)。Docker や VPN の仮想の機器は除く。"""
+    out = []
+    for n in sorted(os.listdir("/sys/class/net")):
+        if re.match(r"^(eth|en|wlan|wl)", n) and os.path.exists(f"/sys/class/net/{n}/device"):
+            out.append(n)
+    return out
+
+
+def _avahi_ifaces(job=None):
+    """OMV は avahi(名前.local)を、自分が記録している機器(多くは eth0)だけに絞って設定する。
+    Wi-Fi でつないでいると「名前.local」が引けなくなるので、実際の機器をすべて指定しておく。"""
+    want = _physical_ifaces()
+    if not want or not os.path.exists(OMV_DEFAULT):
+        return False
+    with open(OMV_DEFAULT, encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(r'^OMV_AVAHIDAEMON_ALLOW_INTERFACES="?([^"\n]*)"?[ \t]*$', text, re.M)
+    have = [x for x in (m.group(1).split(",") if m else []) if x.strip()]
+    if m and all(i in have for i in want):
+        return False
+    merged = ",".join(dict.fromkeys([*have, *want]))
+    line = f'OMV_AVAHIDAEMON_ALLOW_INTERFACES="{merged}"'
+    text = (text[:m.start()] + line + text[m.end():]) if m else (text.rstrip("\n") + "\n" + line + "\n")
+    with open(OMV_DEFAULT, "w", encoding="utf-8") as f:
+        f.write(text)
+    if job:
+        job.write(f"名前.local を知らせる機器を {merged} にしました")
+    run("omv-salt stage run prepare", job, check=False)
+    run("omv-salt deploy run avahi", job, check=False)
+    return True
+
+
+def omv_coexist(job=None):
+    # Samba はバックポートから入れない(配布元の一覧が古いと、バックポートの Samba への更新で
+    # openmediavault 本体が削除される計算になることがあったため)
+    _write_if_changed(SAMBA_PIN, "# Multi Frost Server: Samba はバックポートから入れない(openmediavault が消されるのを防ぐ)\n"
+                                 "Package: src:samba\nPin: release n=trixie-backports\nPin-Priority: -1\n")
+    if _write_if_changed(TMPFILES, "# Multi Frost Server: WriteCache で消える記録のフォルダを、起動のたびに作る\n"
+                                   + "\n".join(TMPFILES_LINES) + "\n"):
+        run(["systemd-tmpfiles", "--create", TMPFILES], job, check=False)
+    if omv_installed():
+        _avahi_ifaces(job)
 
 
 # ================================================================ VPN (VPN Frost SE。中身は vpn.py)
@@ -813,6 +881,7 @@ def enable(job, mid):
             install_omv(job)
         for svc in OMV_SERVICES:
             run(["systemctl", "enable", "--now", svc], job, check=False)
+        omv_coexist(job)
         job.write("openmediavault は http://<Piのアドレス>:8080 で開きます(初期ユーザー admin / openmediavault)")
         job.write("初期パスワードはすぐに変更してください。OMV の「compose」プラグインは入れないでください(Docker の管理が二重になります)")
 

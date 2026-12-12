@@ -59,9 +59,9 @@ WantedBy=multi-user.target
 
 def install(job):
     job.write("AI アシスタントに必要なものを入れます(数分〜10 分ほど)")
-    run("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends " + " ".join(APT), job)
+    run("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends " + " ".join(APT), job)
     for p in APT_OPTIONAL:
-        rc, _ = run(f"DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends {p}", job, check=False)
+        rc, _ = run(f"DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends {p}", job, check=False)
         if rc != 0:
             job.write(f"WARN: {p} を入れられませんでした(Bluetooth ヘッドセットは使えません。USB マイクは使えます)")
     if not os.path.exists(os.path.join(VENV, "bin", "python")):

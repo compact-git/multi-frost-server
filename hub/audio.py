@@ -224,9 +224,9 @@ def pairing_left():
 # ---------------------------------------------------------------- 導入・反映
 def install(job):
     job.write("Pi の音声出力に必要なものを入れます(AirPlay・Bluetooth)")
-    run("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends " + " ".join(APT), job)
+    run("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends " + " ".join(APT), job)
     for p in APT_OPTIONAL:
-        rc, _ = run(f"DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends {p}", job, check=False)
+        rc, _ = run(f"DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends {p}", job, check=False)
         if rc != 0:
             job.write(f"WARN: {p} を入れられませんでした(Bluetooth で受ける機能は使えません)")
     apply(job)

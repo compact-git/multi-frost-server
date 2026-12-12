@@ -475,7 +475,7 @@ def _cifs_read_cred(name):
 def _cifs_setup(job, e, user, password, domain):
     if not shutil.which("mount.cifs"):
         job.write("SMB1 でつなぐための部品(cifs-utils)を入れています")
-        run(["bash", "-c", "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cifs-utils"], job)
+        run(["bash", "-c", "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends cifs-utils"], job)
     os.makedirs(CONF_DIR, exist_ok=True)
     cred = _cifs_cred_path(e["name"])
     fd = os.open(cred, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

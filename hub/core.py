@@ -13,6 +13,8 @@ import uuid
 
 KIT_DIR = os.environ.get("MFS_KIT_DIR", "/opt/multi-frost-server")
 STATE_DIR = os.environ.get("MFS_STATE_DIR", "/var/lib/multi-frost-server")
+# キットの記録(openmediavault の WriteCache で /var/log がメモリ上になっても消えない場所)
+LOG_DIR = os.path.join(STATE_DIR, "logs")
 CONFIG_PATH = os.path.join(STATE_DIR, "config.json")
 DEFAULT_DATA_ROOT = "/srv/multi-frost-server"
 
@@ -342,8 +344,9 @@ def start_update(tag):
     repo = VERSIONS.get("KIT_REPO", "compact-git/multi-frost-server")
     script = (f"curl -fsSL https://raw.githubusercontent.com/{repo}/{tag}/install.sh -o /root/mfs-install.sh "
               f"&& bash /root/mfs-install.sh --tag {tag}")
+    os.makedirs(LOG_DIR, exist_ok=True)
     subprocess.Popen(["systemd-run", "--unit", f"mfs-update-{int(time.time())}", "--collect",
-                      "bash", "-c", script + " >> /var/log/multi-frost-server-update.log 2>&1"])
+                      "bash", "-c", script + f" >> {LOG_DIR}/update.log 2>&1"])
 
 
 # ---------------------------------------------------------------- SSH(openmediavault 対策)

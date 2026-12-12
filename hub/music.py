@@ -38,7 +38,7 @@ WantedBy=multi-user.target
 
 
 def install_host(job):
-    run("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends squeezelite", job)
+    run("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends squeezelite", job)
     # Debian の squeezelite の自動起動は止める(キットの設定で、名前と出し先を決めて動かす)
     subprocess.run(["systemctl", "disable", "--now", "squeezelite"], capture_output=True)
     write_unit()

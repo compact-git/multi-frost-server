@@ -22,7 +22,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 import hlspull
-from core import STATE_DIR, data_root, load_config, module_cfg
+from core import data_root, load_config, module_cfg, save_config, STATE_DIR
 
 AUTHKEY = "bcd151073c03b352e1ef2fd66c32209da9ca0afa"  # radiko HTML5 プレーヤー公開鍵
 UA = "Mozilla/5.0 (X11; Linux aarch64) MultiFrostServer"

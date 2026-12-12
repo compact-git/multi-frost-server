@@ -20,7 +20,7 @@ import subprocess
 import threading
 import time
 
-from core import STATE_DIR, VERSIONS, run, sh
+from core import LOG_DIR, STATE_DIR, VERSIONS, run, sh
 
 APP = "/opt/vpn-frost-se"
 CFG = "/etc/vpn-frost-se/config.json"
@@ -170,7 +170,7 @@ def status(adblock_on=False):
 
 
 # ---------------------------------------------------------------- 導入・有効・無効・取り外し
-INSTALL_LOG = "/var/log/mfs-vpn-install.log"
+INSTALL_LOG = os.path.join(LOG_DIR, "vpn-install.log")   # /var/log は WriteCache で消えることがある
 INSTALL_UNIT = "mfs-vpn-install"
 
 
@@ -210,6 +210,7 @@ def install(job):
     if _active(INSTALL_UNIT):
         job.write("前に始めた導入がまだ動いています。その続きを表示します。")
     else:
+        os.makedirs(LOG_DIR, exist_ok=True)
         with open(INSTALL_LOG, "w", encoding="utf-8"):
             pass
         subprocess.run(["systemctl", "reset-failed", INSTALL_UNIT], capture_output=True)

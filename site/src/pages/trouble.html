@@ -3,14 +3,14 @@
 <ul class="toc">
   <li><a href="#firstboot">初回起動で止まる</a></li><li><a href="#open">管理画面が開かない</a></li>
   <li><a href="#wifi">Wi-Fi が切れる</a></li><li><a href="#dns">機能を ON にできない</a></li>
-  <li><a href="#slow">重い・止まる</a></li><li><a href="#freeze">勝手に再起動した</a></li><li><a href="#logs">記録の場所</a></li>
+  <li><a href="#slow">重い・止まる</a></li><li><a href="#freeze">勝手に再起動した</a></li><li><a href="#nas">NAS でうまくいかない</a></li><li><a href="#logs">記録の場所</a></li>
 </ul>
 
 <h2 id="firstboot">初回起動で止まる</h2>
 <ul>
   <li><code>no network yet</code> が続く・<code>gave up: no network</code>:ネットワークにつながっていません。有線 LAN ならケーブルとルーター、Wi-Fi なら Imager で入れた Wi-Fi の名前とパスワードを確かめて、SD カードを作り直します。</li>
   <li>Wi-Fi のパスワードが合っているのにつながらないときは、準備ツールで「Wi-Fi 部品の認証タイムアウト対策を入れる」をチェックして作り直します(<a href="#wifi">下を参照</a>)。</li>
-  <li><code>install FAILED</code>:導入に失敗しました。Pi に画面とキーボードをつないでログインし、<code>/var/log/multi-frost-server-install.log</code> を確かめます。</li>
+  <li><code>install FAILED</code>:導入に失敗しました。Pi に画面とキーボードをつないでログインし、<code>/var/lib/multi-frost-server/logs/install.log</code> を確かめます(v0.9.62 までは <code>/var/log/multi-frost-server-install.log</code>)。</li>
 </ul>
 
 <h2 id="open">管理画面が開かない</h2>
@@ -52,12 +52,20 @@
   <li>見張りによる再起動は 1 日 3 回まで。前回の理由は、管理画面のホームと「設定 → フリーズの見張り」に出ます。</li>
 </ul>
 
+<h2 id="nas">NAS(openmediavault)でうまくいかない</h2>
+<ul>
+  <li><b>Windows のファイル共有(SMB/CIFS)を有効にできない</b>:ホスト名が 16 文字以上だと有効にできません。NAS のカードに注意が出るので、そこから 15 文字以内の名前に変えます。<b>ホスト名は OMV の画面では変えないでください</b>(Wi-Fi でつないでいると <code>名前.local</code> で開けなくなることがあります)。</li>
+  <li><b>FTP を有効にすると「500 - Internal Server Error」</b>:再起動で FTP の記録のフォルダが消えたためです。v0.9.63 からは管理画面が自動で直します。キットを更新してから、もう一度「適用」してください。</li>
+  <li><b>ホスト名を変えたあと <code>名前.local</code> で開けない</b>:v0.9.63 からは、管理画面の起動時に自動で直します。キットを更新して、Pi を再起動してください。</li>
+  <li><b>OMV の一括アップデートで openmediavault が削除されそうになる・CONNECTION LOST で止まる</b>:配布元の一覧が古いと起きることがあります。v0.9.63 からは、Samba をバックポートから入れない設定を自動で入れます。<code>sudo apt-get update</code> のあとで、もう一度試してください。</li>
+</ul>
+
 <h2 id="logs">記録の場所</h2>
 <div class="tbl"><table>
   <tr><th>内容</th><th>場所</th></tr>
-  <tr><td>初回の導入</td><td><code>/var/log/multi-frost-server-install.log</code></td></tr>
-  <tr><td>キットの更新</td><td><code>/var/log/multi-frost-server-update.log</code></td></tr>
-  <tr><td>VPN Frost SE の導入</td><td><code>/var/log/mfs-vpn-install.log</code></td></tr>
+  <tr><td>初回の導入</td><td><code>/var/lib/multi-frost-server/logs/install.log</code></td></tr>
+  <tr><td>キットの更新</td><td><code>/var/lib/multi-frost-server/logs/update.log</code></td></tr>
+  <tr><td>VPN Frost SE の導入</td><td><code>/var/lib/multi-frost-server/logs/vpn-install.log</code></td></tr>
   <tr><td>Docker で動く機能</td><td>各カードの「ログ」</td></tr>
 </table></div>
 <p class="muted">記録は、管理画面の「設定 → ターミナル」から見られます(SSH を使わなくても大丈夫です)。</p>

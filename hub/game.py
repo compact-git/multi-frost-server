@@ -121,7 +121,7 @@ def install(job):
     job.write("入れるもの: " + " ".join(want))
     if skipped:
         job.write("この OS に無いため飛ばすもの: " + " ".join(skipped))
-    run(["bash", "-c", "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends " + " ".join(want)], job)
+    run(["bash", "-c", "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends " + " ".join(want)], job)
     os.makedirs(os.path.dirname(PKG_LIST), exist_ok=True)
     with open(PKG_LIST, "w", encoding="utf-8") as f:
         json.dump(want, f)
