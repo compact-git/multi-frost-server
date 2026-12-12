@@ -12,15 +12,14 @@
   <tr><th>やりたいこと</th><th>使う機能</th><th>必要な準備</th></tr>
   <tr><td>管理画面を開いて、設定を変えたい・録画予約をしたい</td><td><b>Cloudflare Tunnel(VPN でも可)</b></td><td>Cloudflare のアカウントと自分のドメイン</td></tr>
   <tr><td>スマホの写真を Nextcloud にバックアップしたい</td><td><b>Cloudflare Tunnel(VPN でも可)</b></td><td>同上。動画をたくさん送るときは、家の Wi-Fi か VPN で</td></tr>
-  <tr><td>地デジ・録画を見たい</td><td><b>VPN + DDNS</b></td><td>ルーターで UDP 500・4500 を開放</td></tr>
-  <tr><td>メディアサーバー(Jellyfin)の動画を見たい</td><td><b>VPN + DDNS</b></td><td>同上</td></tr>
-  <tr><td>音楽(Music Assistant)・ラジオを聴きたい</td><td><b>VPN + DDNS</b></td><td>同上</td></tr>
-  <tr><td>NAS のファイルを使いたい</td><td><b>VPN + DDNS</b></td><td>同上</td></tr>
+  <tr><td>家の地デジや、家で録画した番組を見たい</td><td><b>VPN + DDNS</b></td><td>ルーターで UDP 500・4500 を開放</td></tr>
+  <tr><td>家にある動画(メディアサーバー)を見たい</td><td><b>VPN + DDNS</b></td><td>同上</td></tr>
+  <tr><td>家にある音楽(Music Assistant)を聴きたい</td><td><b>VPN + DDNS</b></td><td>同上</td></tr>
+  <tr><td>家の NAS のファイルを使いたい</td><td><b>VPN + DDNS</b></td><td>同上</td></tr>
   <tr><td>家族の端末で、家の中と同じように全部使いたい</td><td><b>VPN + DDNS</b></td><td>同上(家族向けのページは家の中と VPN からだけ開けます)</td></tr>
-  <tr><td>外でも広告ブロックを効かせたい</td><td><b>VPN</b></td><td>同上</td></tr>
   <tr><td>友だちや配信の視聴者と、マイクラで遊びたい</td><td><b>playit.gg(ポート開放 + DDNS でも可)</b></td><td>playit.gg の無料アカウント</td></tr>
 </table></div>
-<p class="muted">家の中(同じ Wi-Fi・LAN)では、どれも要りません。グローバル IP アドレスが付かない回線(IPv4 を共有する方式の光回線・マンションの共用回線など)では VPN が使えないため、Cloudflare Tunnel と playit.gg だけになります。Nextcloud の共有リンクで動画を人に見せるのは、Cloudflare の規約で制限されているのでおすすめしません。</p>
+<p class="muted">家の中(同じ Wi-Fi・LAN)では、どれも要りません。グローバル IP アドレスが付かない回線(IPv4 を共有する方式の光回線・マンションの共用回線など)では VPN が使えないため、Cloudflare Tunnel と playit.gg だけになります。VPN でつないでいる間は、家の広告ブロック(Pi-hole)も効きます。ラジオをその場で聴くだけなら、公式の radiko アプリで十分です(録音した番組は、録音の保存先をクラウドストレージにすると外でも聴けます)。Nextcloud の共有リンクで動画を人に見せるのは、Cloudflare の規約で制限されているのでおすすめしません。</p>
 <p class="muted">同じ表は、管理画面のホームの「外出先から使うには」でも見られます。</p>
 
 <h2 id="ip">グローバル IP アドレスとは</h2>
