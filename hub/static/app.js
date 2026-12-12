@@ -954,6 +954,8 @@ function bindMc(card, m) {
 
 // ------------------------------------------------------------ Cloudflare Tunnel の公開ホスト名
 const TN_TARGETS = [["dash", 80], ["cloud", 8081], ["media", 8096], ["tv", 8888], ["other", null]];
+// 地デジ・メディアサーバーは動画を見る画面と分けられないので、Tunnel の行き先には新しく選べないようにする(前に選んだ行は注意付きで残す)
+const TN_VIDEO = ["media", "tv"];
 function bindTunnelHosts(card, m) {
   const box = card.querySelector("[data-tnrows]"), hidden = card.querySelector('[data-k="hosts_json"]');
   if (!box) return;
@@ -964,8 +966,8 @@ function bindTunnelHosts(card, m) {
       const port = (TN_TARGETS.find(x => x[0] === r.target) || [0, null])[1];
       return `<div class="tnrow"><div class="row"><input data-tnh="${i}" value="${esc(r.host)}" placeholder="multi-cloud.example.com" autocomplete="off">
           <button data-tnx="${i}" title="${t("gm_del")}">×</button></div>
-        <div class="row"><select data-tnt="${i}" style="flex:none;width:auto">${TN_TARGETS.map(([v]) => `<option value="${v}" ${r.target === v ? "selected" : ""}>${t("tn_t_" + v)}</option>`).join("")}</select>
-          <span class="muted">${port ? `Service: <code>http://localhost:${port}</code>` : t("tn_t_other_d")}</span></div></div>`; }).join("")}` : `<p class="muted">${t("tn_none")}</p>`;
+        <div class="row"><select data-tnt="${i}" style="flex:none;width:auto">${TN_TARGETS.filter(([v]) => !TN_VIDEO.includes(v) || r.target === v).map(([v]) => `<option value="${v}" ${r.target === v ? "selected" : ""}>${t("tn_t_" + v)}</option>`).join("")}</select>
+          <span class="muted">${port ? `Service: <code>http://localhost:${port}</code>` : t("tn_t_other_d")}</span></div>${TN_VIDEO.includes(r.target) ? `<p class="err">⚠ ${t("tn_t_video_warn")}</p>` : ""}</div>`; }).join("")}` : `<p class="muted">${t("tn_none")}</p>`;
     // https:// や末尾の / を付けて貼られても、名前だけに直す(保存される形と同じにする)
     const norm = v => v.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split("/")[0];
     box.querySelectorAll("[data-tnh]").forEach(i => {

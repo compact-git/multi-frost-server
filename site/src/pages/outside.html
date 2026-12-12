@@ -2,24 +2,24 @@
 <h1>家の外から使う</h1>
 <p class="lead">Multi Frost Server は、まずは家の中(同じ Wi-Fi・LAN)で使うものです。外出先からも使いたいときは、<b>やりたいことから、使う機能を選びます</b>。言葉の意味は、表の下で順に説明します。</p>
 <ul class="toc">
-  <li><a href="#choose">やりたいこと別</a></li><li><a href="#ip">グローバル IP アドレス</a></li><li><a href="#port">ポート開放</a></li><li><a href="#ddns">DDNS</a></li>
+  <li><a href="#choose">家の外からやりたいこと別</a></li><li><a href="#ip">グローバル IP アドレス</a></li><li><a href="#port">ポート開放</a></li><li><a href="#ddns">DDNS</a></li>
   <li><a href="#vpn">VPN</a></li><li><a href="#tunnel">Cloudflare Tunnel</a></li><li><a href="#playit">playit.gg</a></li>
   <li><a href="#compare">しくみをくらべる</a></li>
 </ul>
 
-<h2 id="choose">やりたいこと別:どれを使う?</h2>
+<h2 id="choose">家の外からやりたいこと別:どれを使う?</h2>
 <div class="tbl"><table>
-  <tr><th>やりたいこと</th><th>使う機能</th><th>必要な準備</th></tr>
-  <tr><td>管理画面を開いて、設定を変えたい・録画予約をしたい</td><td><b>Cloudflare Tunnel(VPN でも可)</b></td><td>Cloudflare のアカウントと自分のドメイン</td></tr>
+  <tr><th>家の外からやりたいこと</th><th>使う機能</th><th>必要な準備</th></tr>
+  <tr><td>管理画面を開いて、設定を変えたい</td><td><b>Cloudflare Tunnel(VPN でも可)</b></td><td>Cloudflare のアカウントと自分のドメイン</td></tr>
   <tr><td>スマホの写真を Nextcloud にバックアップしたい</td><td><b>Cloudflare Tunnel(VPN でも可)</b></td><td>同上。動画をたくさん送るときは、家の Wi-Fi か VPN で</td></tr>
-  <tr><td>家の地デジや、家で録画した番組を見たい</td><td><b>VPN + DDNS</b></td><td>ルーターで UDP 500・4500 を開放</td></tr>
+  <tr><td>家の地デジを見たい・録画した番組を見たい・録画予約をしたい</td><td><b>VPN + DDNS</b></td><td>ルーターで UDP 500・4500 を開放</td></tr>
   <tr><td>家にある動画(メディアサーバー)を見たい</td><td><b>VPN + DDNS</b></td><td>同上</td></tr>
   <tr><td>家にある音楽(Music Assistant)を聴きたい</td><td><b>VPN + DDNS</b></td><td>同上</td></tr>
   <tr><td>家の NAS のファイルを使いたい</td><td><b>VPN + DDNS</b></td><td>同上</td></tr>
   <tr><td>家族の端末で、家の中と同じように全部使いたい</td><td><b>VPN + DDNS</b></td><td>同上(家族向けのページは家の中と VPN からだけ開けます)</td></tr>
-  <tr><td>友だちや配信の視聴者と、マイクラで遊びたい</td><td><b>playit.gg(ポート開放 + DDNS でも可)</b></td><td>playit.gg の無料アカウント</td></tr>
+  <tr><td>友だちや配信の視聴者と、マイクラで遊びたい</td><td><b>playit.gg</b></td><td>playit.gg の無料アカウント</td></tr>
 </table></div>
-<p class="muted">家の中(同じ Wi-Fi・LAN)では、どれも要りません。グローバル IP アドレスが付かない回線(IPv4 を共有する方式の光回線・マンションの共用回線など)では VPN が使えないため、Cloudflare Tunnel と playit.gg だけになります。VPN でつないでいる間は、家の広告ブロック(Pi-hole)も効きます。ラジオをその場で聴くだけなら、公式の radiko アプリで十分です(録音した番組は、録音の保存先をクラウドストレージにすると外でも聴けます)。Nextcloud の共有リンクで動画を人に見せるのは、Cloudflare の規約で制限されているのでおすすめしません。</p>
+<ul class="muted"><li>家の中(同じ Wi-Fi・LAN)では、どれも要りません。</li><li>グローバル IP アドレスが付かない回線(IPv4 を共有する方式の光回線・マンションの共用回線など)では VPN が使えないため、Cloudflare Tunnel と playit.gg だけになります。</li><li>地デジ(EPGStation)とメディアサーバーは、録画予約や一覧の画面と、動画を見る画面が分けられないため、Cloudflare Tunnel では公開せず VPN で使ってください。</li><li>マイクラは「ポート開放 + DDNS」でも公開できますが、参加する人に自宅の IP アドレスが分かってしまうので、配信の視聴者など知らない人と遊ぶときは playit.gg を使ってください。</li><li>VPN でつないでいる間は、家の広告ブロック(Pi-hole)も効きます。</li><li>ラジオをその場で聴くだけなら、公式の radiko アプリで十分です(録音した番組は、録音の保存先をクラウドストレージにすると外でも聴けます)。</li><li>Nextcloud の共有リンクで動画を人に見せるのは、Cloudflare の規約で制限されているのでおすすめしません。</li></ul>
 <p class="muted">同じ表は、管理画面のホームの「外出先から使うには」でも見られます。</p>
 
 <h2 id="ip">グローバル IP アドレスとは</h2>
@@ -61,13 +61,13 @@
 <ul>
   <li>使うには、Cloudflare のアカウントと、Cloudflare で管理している自分のドメインが要ります。</li>
   <li>Cloudflare の画面でトンネルを作り、表示されたトークンを管理画面の Cloudflare Tunnel のカードに貼り付けます。</li>
-  <li>カードの「公開ホスト名」に、外に出したい名前と行き先(管理画面・Nextcloud・地デジの番組表など)を登録します。Cloudflare 側に入れる行き先も、カードに出ます。</li>
+  <li>カードの「公開ホスト名」に、外に出したい名前と行き先(管理画面・Nextcloud)を登録します。地デジ・メディアサーバーは、動画を見る画面と分けられないので行き先にしません。Cloudflare 側に入れる行き先も、カードに出ます。</li>
 </ul>
 <div class="glass warn">
   <p><b>Cloudflare Tunnel にできないこと</b></p>
   <ul>
     <li>VPN は通せません(VPN には DDNS とポート開放が必要です)。</li>
-    <li>Cloudflare の無料プランの規約で、動画の配信が制限されています。<b>地デジや Jellyfin の動画を外で見るときは VPN で</b>。</li>
+    <li>Cloudflare の無料プランの規約で、動画の配信が制限されています。地デジ(EPGStation)とメディアサーバーは、録画予約や一覧の画面と動画を見る画面が分けられないので、<b>Tunnel では公開せず VPN で使います</b>。</li>
     <li>無料プランでは、1 回に送れるファイルが 100MB までです(Nextcloud のアプリは分けて送るので大丈夫です)。</li>
   </ul>
   <p class="muted">家族向けのページは、家の中(と VPN)からだけ開けます。Cloudflare Tunnel から開くことはできません。</p>
@@ -80,7 +80,7 @@
 <div class="tbl"><table>
   <tr><th>仕組み</th><th>外から使えるもの</th><th>自宅の IP</th><th>ポート開放</th></tr>
   <tr><td><b>VPN</b>(VPN Frost SE)</td><td>自分や家族の端末から、家の中と同じように<b>すべての機能</b></td><td class="n">見える(DDNS でつなぐ)</td><td class="n">必要(UDP 500・4500)</td></tr>
-  <tr><td><b>Cloudflare Tunnel</b></td><td>Web の画面だけ(Nextcloud・管理画面・番組表や録画予約など)。動画の視聴は VPN で</td><td class="y">隠れる</td><td class="y">いらない</td></tr>
+  <tr><td><b>Cloudflare Tunnel</b></td><td>Web の画面だけ(管理画面・Nextcloud)。地デジ・メディアサーバーは VPN で</td><td class="y">隠れる</td><td class="y">いらない</td></tr>
   <tr><td><b>DDNS</b>(MyDNS など)</td><td>これだけでは何も公開しない。IP が変わっても同じ名前で家に届く「名札」</td><td class="n">見える</td><td class="n">使う機能の分</td></tr>
   <tr><td><b>playit.gg</b></td><td>マイクラ(Java 版・統合版)だけ</td><td class="y">隠れる</td><td class="y">いらない</td></tr>
 </table></div>
