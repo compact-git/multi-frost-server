@@ -344,7 +344,11 @@ function cardBody(m) {
         : m.default_pw === "changed" ? `<p><span class="chip ok">✓ ${t("nas_pw_changed")}</span></p>`
         : `<p class="muted">${t("nas_note")}</p>`}
       ${m.installed ? `<p>${t("nas_ports")}: ${esc((m.web_ports || []).join(", ") || "—")}</p>` : ""}
-      ${m.needs_fix ? `<p class="err">⚠ ${t("nas_fix_d")}</p><button data-act="nas-fix">${t("nas_fix")}</button>` : ""}`;
+      ${m.needs_fix ? `<p class="err">⚠ ${t("nas_fix_d")}</p><button data-act="nas-fix">${t("nas_fix")}</button>` : ""}
+      ${m.host && !m.host.smb_ok ? `<p class="err">⚠ ${t("nas_host_long").replace("%s", esc(m.host.omv_name && m.host.omv_name.length > m.host.max ? m.host.omv_name : m.host.name)).replace("%n", m.host.max)}</p>
+        <p class="row"><input data-hostname value="${esc(m.host.suggest)}" maxlength="${m.host.max}" autocapitalize="off" spellcheck="false" style="max-width:14em">
+        <button data-act="host-rename">${t("host_rename")}</button></p>
+        <p class="muted">${t("host_rename_d")}</p>` : ""}`;
   case "tv": {
     const c = m.check || {};
     const ok = b => `<span class="chip ${b ? "ok" : "ng"}">${b ? "OK" : "—"}</span>`;
@@ -571,6 +575,18 @@ function bindCard(m) {
   if (m.id === "minecraft") bindMc(card, m);
   if (m.id === "cloud") bindNc(card, m);
   act("nas-fix", async () => { const r = await post("/api/nas/fix"); showJob(r.job); });
+  act("host-rename", async () => {
+    const name = (card.querySelector("[data-hostname]").value || "").trim().toLowerCase();
+    if (!name || !confirm(t("host_confirm").replaceAll("%s", name))) return;
+    try {
+      const r = await post("/api/system/hostname", {name});
+      // 古い「名前.local」で開いていたら、終わったあと新しい名前で開き直す(IP アドレスで開いていればそのまま)
+      showJob(r.job, j => {
+        if (j.state === "done" && host.endsWith(".local") && host !== `${name}.local`)
+          setTimeout(() => { location.href = `${location.protocol}//${name}.local${location.port ? ":" + location.port : ""}/`; }, 3000);
+      });
+    } catch (e) { toast(e.message); }
+  });
   act("fw-fetch", async () => { const r = await post("/api/tv/firmware/fetch"); showJob(r.job); });
   act("fw-file", () => card.querySelector("[data-fw]").click());
   const fw = card.querySelector("[data-fw]");

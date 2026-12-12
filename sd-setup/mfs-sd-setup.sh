@@ -15,6 +15,64 @@ UD="$BOOT/user-data"
 grep -q 'mfs-install\.sh' "$UD" && { echo "設定済みです"; exit 0; }
 
 snip() { sed "s/__TAG__/$TAG/g" "$HERE/$1"; }
+
+# ---- ホスト名の長さの確認
+# 15 文字を超えると、NAS(openmediavault)で Windows のファイル共有(SMB/CIFS)を有効にできない
+HMAX=15
+suggest_name() {
+  s=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+  while [ ${#s} -gt $HMAX ] && [ "${s%-*}" != "$s" ]; do s=${s%-*}; done
+  s=$(printf '%s' "$s" | cut -c1-$HMAX | sed 's/^-*//; s/-*$//')
+  [ -n "$s" ] || s=multi-frost
+  printf '%s' "$s"
+}
+valid_name() {
+  [ ${#1} -le $HMAX ] && printf '%s' "$1" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$' && ! printf '%s' "$1" | grep -Eq '^[0-9]+$'
+}
+# user-data の hostname: と fqdn: の行で、値が旧名のものだけ書き換える
+rename_in_ud() {
+  awk -v old="$1" -v new="$2" '
+    {
+      cr = ""; line = $0
+      if (sub(/\r$/, "", line)) cr = "\r"
+      if (match(line, /^(hostname|fqdn)[ \t]*:[ \t]*/)) {
+        head = substr(line, 1, RLENGTH); rest = substr(line, RLENGTH + 1)
+        q = ""; if (rest ~ /^["\047]/) { q = substr(rest, 1, 1); rest = substr(rest, 2) }
+        val = rest; tail = ""
+        if (match(val, /["\047 \t#]/)) { tail = substr(val, RSTART); val = substr(val, 1, RSTART - 1) }
+        if (q != "" && substr(tail, 1, 1) == q) tail = substr(tail, 2)
+        if (val == old) val = new
+        else if (head ~ /^fqdn/ && index(val, old ".") == 1) val = new substr(val, length(old) + 1)
+        line = head q val q tail
+      }
+      print line cr
+    }' "$UD" > "$UD.mfs.tmp"
+  cat "$UD.mfs.tmp" > "$UD"; rm -f "$UD.mfs.tmp"
+}
+HN=$(sed -n 's/^hostname:[[:space:]]*["'"'"']\{0,1\}\([^"'"'"'[:space:]#]*\).*/\1/p' "$UD" | head -n 1 | tr -d '\r')
+if [ -n "$HN" ] && [ ${#HN} -gt $HMAX ]; then
+  SUG=$(suggest_name "$HN")
+  echo "【注意】ホスト名「$HN」は ${#HN} 文字です。"
+  echo "  ${HMAX} 文字を超えると、NAS(openmediavault)で Windows のファイル共有(SMB/CIFS)を有効にできません。"
+  echo "  管理画面のアドレス(http://ホスト名.local/)も、この名前になります。"
+  if [ -r /dev/tty ]; then
+    while :; do
+      printf '短い名前を入力してください [Enter で %s / そのまま使うなら - ]: ' "$SUG"
+      read -r ans < /dev/tty || ans=-
+      [ -n "$ans" ] || ans=$SUG
+      [ "$ans" = "-" ] && { echo "「$HN」のまま続けます"; break; }
+      ans=$(printf '%s' "$ans" | tr 'A-Z' 'a-z')
+      if valid_name "$ans"; then
+        rename_in_ud "$HN" "$ans"
+        echo "ホスト名を「$ans」に変えました"
+        break
+      fi
+      echo "使えるのは ${HMAX} 文字以内の半角の英小文字・数字・ハイフン(先頭と末尾以外)です"
+    done
+  else
+    echo "  (入力できないため、このまま続けます。あとで管理画面の NAS のカードからも変えられます)"
+  fi
+fi
 # add_items <key> <items-file>  … 既存の key: の直後に、既存の字下げに合わせて差し込む(無ければ末尾に追加)
 add_items() {
   awk -v key="$1" -v items="$2" '

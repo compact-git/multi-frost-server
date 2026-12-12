@@ -13,8 +13,8 @@
   <li>デバイスは使う Pi(Raspberry Pi 5 / 4)、OS は <b>Raspberry Pi OS (other) → Raspberry Pi OS Lite (64-bit)</b> を選びます。<br>
     <span class="muted">デスクトップ版ではなく Lite(画面なし)を選びます。NAS(openmediavault 8)が Debian 13(trixie)専用なので、64bit の最新版にします。</span></li>
   <li>書き込み先に SD カード(または USB の SSD)を選びます。</li>
-  <li>「OS のカスタマイズ」で、<b>ホスト名</b>(例:<code>multi-frost-server</code>)・<b>ユーザー名とパスワード</b>・<b>Wi-Fi</b>(有線 LAN なら不要)・<b>タイムゾーン</b>(Asia/Tokyo)を設定して書き込みます。<br>
-    <span class="muted">ホスト名は、あとで管理画面を開くときの名前(<code>http://ホスト名.local/</code>)になります。</span></li>
+  <li>「OS のカスタマイズ」で、<b>ホスト名</b>(例:<code>multi-frost</code>。<b>15 文字以内</b>)・<b>ユーザー名とパスワード</b>・<b>Wi-Fi</b>(有線 LAN なら不要)・<b>タイムゾーン</b>(Asia/Tokyo)を設定して書き込みます。<br>
+    <span class="muted">ホスト名は、あとで管理画面を開くときの名前(<code>http://ホスト名.local/</code>)になります。16 文字以上にすると、NAS(openmediavault)で Windows のファイル共有が使えません。長いときは、次の SD カード準備ツールが短い名前を聞きます(あとで管理画面の NAS のカードからも変えられます)。</span></li>
 </ol>
 
 <h2 id="tool">2. 準備ツールで自動導入の設定を書き足す</h2>
@@ -48,7 +48,7 @@ sh mfs-sd-setup.sh /media/$USER/bootfs      # Linux</code></pre>
 
 <h2 id="admin">4. 管理画面を開く</h2>
 <ol class="steps">
-  <li>同じ家のネットワークのパソコンかスマホで、<code>http://&lt;ホスト名&gt;.local/</code> を開きます(例:<code>http://multi-frost-server.local/</code>)。<br>
+  <li>同じ家のネットワークのパソコンかスマホで、<code>http://&lt;ホスト名&gt;.local/</code> を開きます(例:<code>http://multi-frost.local/</code>)。<br>
     <span class="muted">開けないときは、ルーターの画面で Pi の IP アドレスを調べて <code>http://192.168.x.x/</code> で開きます。予備として 8090 番(<code>http://…:8090/</code>)でも開けます。</span></li>
   <li><b>管理パスワード</b>を決めます。</li>
   <li>使いたい機能のカードのスイッチを ON にします。各カードの「📖 使い方」に、その機能の設定のしかたが出ます。</li>

@@ -34,6 +34,53 @@ function Add-Items([string]$text, [string]$key, [string[]]$items) {
   return $t
 }
 
+# ---- ホスト名の長さの確認
+# 15 文字を超えると、NAS(openmediavault)で Windows のファイル共有(SMB/CIFS)を有効にできない
+$HostMax = 15
+function Get-ShortName([string]$name) {
+  $s = $name.ToLower()
+  while ($s.Length -gt $HostMax -and $s.Contains('-')) { $s = $s.Substring(0, $s.LastIndexOf('-')) }
+  if ($s.Length -gt $HostMax) { $s = $s.Substring(0, $HostMax) }
+  $s = $s.Trim('-')
+  if ($s -eq '') { $s = 'multi-frost' }
+  return $s
+}
+function Test-HostName([string]$name) {
+  return ($name.Length -le $HostMax) -and ($name -cmatch '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$') -and ($name -notmatch '^[0-9]+$')
+}
+# user-data の hostname: と fqdn: の行で、値が旧名のものだけ書き換える
+function Rename-InUserData([string]$text, [string]$old, [string]$new) {
+  $lines = $text -split "`n"
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($lines[$i] -match '^(hostname|fqdn)(\s*:\s*)(["'']?)([^"''\s#]+)(.*)$') {
+      $key = $Matches[1]; $sep = $Matches[2]; $q = $Matches[3]; $val = $Matches[4]; $rest = $Matches[5]
+      if ($val -eq $old) { $val = $new }
+      elseif ($key -eq 'fqdn' -and $val.StartsWith($old + '.')) { $val = $new + $val.Substring($old.Length) }
+      if ($q -ne '' -and $rest.StartsWith($q)) { $rest = $rest.Substring(1) }
+      $lines[$i] = $key + $sep + $q + $val + $q + $rest
+    }
+  }
+  return ($lines -join "`n")
+}
+# 長ければ短い名前を聞く。戻り値: 書き換えた user-data(中止なら $null)
+function Confirm-HostName([string]$text) {
+  if (-not ($text -match '(?m)^hostname:\s*["'']?([^"''\s#]+)')) { return $text }
+  $hn = $Matches[1]
+  if ($hn.Length -le $HostMax) { return $text }
+  Add-Type -AssemblyName Microsoft.VisualBasic
+  $msg = "ホスト名「$hn」は $($hn.Length) 文字です。`n$HostMax 文字を超えると、NAS(openmediavault)で Windows のファイル共有(SMB/CIFS)を有効にできません。`n管理画面のアドレス(http://ホスト名.local/)も、この名前になります。`n`n$HostMax 文字以内の名前を入力してください(半角の英小文字・数字・ハイフン)。`n「-」だけを入力すると、今の名前のまま続けます。"
+  $def = Get-ShortName $hn
+  while ($true) {
+    $ans = [Microsoft.VisualBasic.Interaction]::InputBox($msg, 'Multi Frost Server — ホスト名', $def)
+    if ($ans -eq '') { return $null }          # キャンセル
+    $ans = $ans.Trim().ToLower()
+    if ($ans -eq '-') { return $text }
+    if (Test-HostName $ans) { return (Rename-InUserData $text $hn $ans) }
+    [Windows.Forms.MessageBox]::Show("使えるのは $HostMax 文字以内の半角の英小文字・数字・ハイフン(先頭と末尾以外)です。", 'Multi Frost Server', 'OK', 'Warning') | Out-Null
+    $def = $ans
+  }
+}
+
 function Find-Boot {
   Get-PSDrive -PSProvider FileSystem | Where-Object {
     (Test-Path (Join-Path $_.Root 'cmdline.txt')) -and (Test-Path (Join-Path $_.Root 'config.txt'))
@@ -107,6 +154,8 @@ $go.Add_Click({
       [Windows.Forms.MessageBox]::Show("この SD カードには設定済みです。`n設定を変える場合は、Imager で書き込み直してから実行してください。", 'Multi Frost Server', 'OK', 'Information') | Out-Null
       return
     }
+    $text = Confirm-HostName $text
+    if ($null -eq $text) { return }
     $text = Add-Items $text 'bootcmd' @(Read-Snip 'snippet-bootcmd-powersave.txt')
     # Wi-Fi 部品の対策は cmdline.txt に書く(最初の起動からドライバがこの設定で読み込まれる)
     if ($chk.Checked) {

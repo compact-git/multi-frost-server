@@ -751,6 +751,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(adblock.pause(int(self.body_json().get("seconds") or 0)))
         if p == "/api/nas/fix":
             return self.send_json({"job": start_job("nas:port-fix", lambda job: modules.omv_set_port(job, 8080)).id})
+        if p == "/api/system/hostname":
+            import hostname
+            name = (self.body_json().get("name") or "").strip().lower()
+            err = hostname.check_name(name)
+            if err:
+                return self.err(err)
+            return self.send_json({"job": start_job("system:hostname", hostname.rename, name).id})
         if p == "/api/tv/firmware/fetch":
             return self.send_json({"job": start_job("tv:firmware", modules.fetch_firmware).id})
         if p == "/api/audio/test":

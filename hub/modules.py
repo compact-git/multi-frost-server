@@ -932,6 +932,8 @@ def status(mid, cfg):
         st["web_ports"] = listen_ports("nginx") if st["installed"] else []
         st["needs_fix"] = 80 in st["web_ports"]
         st["default_pw"] = omv_default_password() if st["installed"] else "unknown"
+        import hostname
+        st["host"] = hostname.status()
     if mid == "vpn":
         st.update(vpn_status(cfg))
         if st.get("running"):
