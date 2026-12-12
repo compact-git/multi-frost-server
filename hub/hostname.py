@@ -7,8 +7,9 @@ SMB の設定に別名(netbios name)を書いても、この確認は通らな�
 
 OMV の「ネットワーク → 全般」でホスト名を変えて「適用」すると、OMV のネットワーク設定(systemd-networkd)まで
 書き出され、キットが使う NetworkManager の設定とぶつかって通信が切れるおそれがある。
-ここでは OMV の記録(conf.system.network.dns)を直接書き換え、hostname / hosts / avahi / postfix(と、使っていれば samba)
-だけを反映する。
+ここでは OMV の記録(conf.system.network.dns)を直接書き換え、hostname / hosts / postfix(と、使っていれば samba)
+だけを反映する。avahi の設定も OMV に書き直させない(OMV は自分が記録している機器だけに絞って書き、
+Wi-Fi でつないでいる Pi では「名前.local」が引けなくなる。実機で確認)。
 
 Raspberry Pi OS の cloud-init は、起動のたびに user-data のホスト名へ戻すことがあるので、
 bootfs の user-data も書き換える(念のため preserve_hostname も入れる)。
@@ -182,7 +183,9 @@ def rename(job, new):
     if current() != new:
         raise RuntimeError("ホスト名を変えられませんでした。上の記録を確認してください")
     if shutil.which("omv-salt") and omv_name is not None:
-        states = "avahi postfix" + (" samba" if smb_on else "")
+        # avahi は OMV に書き直させない(OMV は自分の記録にある機器(多くは eth0)だけに絞って書くため、
+        # Wi-Fi でつないでいると「名前.local」が引けなくなる)。avahi は下で再起動するだけにする
+        states = "postfix" + (" samba" if smb_on else "")
         run(f"omv-salt deploy run {states}", job, check=False)
 
     # 3. Nextcloud の「信頼するドメイン」に新しい名前を足す(使っていれば)
