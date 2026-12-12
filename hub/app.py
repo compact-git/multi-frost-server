@@ -637,6 +637,11 @@ class Handler(BaseHTTPRequestHandler):
                         data["dirs"] = [x for x in json.loads(data["dirs"]) if isinstance(x, str) and x.startswith("/")]
                     except ValueError:
                         data.pop("dirs")
+                if mid == "ddns":
+                    import vpn
+                    if vpn.mydns_active():   # MyDNS は VPN Frost SE の受け持ち(前の値を残す)
+                        for k in ("mydns_id", "mydns_password", "mydns_ipv6"):
+                            data.pop(k, None)
                 for k, v in data.items():
                     if k in SETTING_KEYS.get(mid, set()) and v != "********":
                         if k == "hosts_json":     # Cloudflare Tunnel の公開ホスト名の一覧
@@ -773,6 +778,8 @@ class Handler(BaseHTTPRequestHandler):
                     f[k] = bool(d[k])
             if isinstance(d.get("hide"), list):
                 f["hide"] = [x for x in d["hide"] if x in family.FEATURES]
+            if isinstance(d.get("order"), list):
+                f["order"] = [x for x in d["order"] if x in family.FEATURES]
             cfg["family"] = f
             save_config(cfg)
             return self.send_json(family.settings(cfg))
@@ -850,7 +857,10 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/wifi":
             d = self.body_json()
             if "guard" in d:
-                wifi.set_guard(bool(d["guard"]))
+                try:
+                    wifi.set_guard(bool(d["guard"]))
+                except PermissionError as e:
+                    return self.err(e, 409)
             if "chip_fix" in d:
                 wifi.set_chip_fix(bool(d["chip_fix"]))
             return self.send_json(wifi.status())
@@ -986,6 +996,8 @@ def main():
     cloud.watch()   # 詰まったクラウドのマウントをつなぎ直す
     import vpn
     vpn.watch()     # VPN の端末の通信を Docker に落とされないよう、DOCKER-USER を合わせる
+    threading.Thread(target=wifi.ensure_guard, daemon=True).start()   # VPN Frost SE があれば Wi-Fi の見張りは必ずオン
+    wifi.fallback_watch()   # 予備の DNS は、ふだんの DNS で引けないあいだだけ
     radio.start()
     ddns.start()
     try:

@@ -15,7 +15,10 @@ FEATURES = ["tv", "media", "radio", "music", "speaker", "game", "adblock", "clou
 
 def settings(cfg=None):
     f = (cfg or load_config()).get("family") or {}
+    order = [x for x in (f.get("order") or []) if x in FEATURES]
+    order += [x for x in FEATURES if x not in order]      # 新しく増えた機能は後ろに
     return {"enabled": f.get("enabled", True), "hide": [x for x in (f.get("hide") or []) if x in FEATURES],
+            "order": order,
             "radio_reserve": f.get("radio_reserve", True), "bt_pair": f.get("bt_pair", True)}
 
 
@@ -105,6 +108,8 @@ def state(handler, host):
         shares = smb_shares()
         if shares:
             add("nas", ip=ip, shares=shares)
+    rank = {x: i for i, x in enumerate(fs["order"])}
+    items.sort(key=lambda x: rank.get(x["id"], 99))
     return {"items": items, "name": _pi_name(cfg)}
 
 

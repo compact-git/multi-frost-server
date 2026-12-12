@@ -247,6 +247,8 @@ def install(job):
     else:
         job.write("入りました(設定済みだったので、更新になりました)")
     docker_rules()
+    import wifi
+    wifi.ensure_guard()   # VPN Frost SE は、Wi-Fi の見張りを Multi Frost Server に任せる
 
 
 def new_code(job):

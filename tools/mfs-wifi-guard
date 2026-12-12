@@ -5,7 +5,7 @@
 #      1) 再接続 → 2) NetworkManager 再起動 → 3) Wi-Fi ドライバ(brcmfmac)の読み直し
 #  - 認証の時間切れ(status_code=16)が 10 分に 2 回以上続いたら、ドライバの対策を自動で入れて読み直す
 #    (自動で入れた対策でも続くときは 1 回だけ外して戻す。起動ごとに 1 往復まで)
-#  - VPN Frost SE / WIRES-X Pi キットの見張り(vfse-wifi-watch / wx-wifi-watch)が動いていれば任せる
+#  - WIRES-X Pi キットの見張り(wx-wifi-watch)が動いていれば任せる(VPN Frost SE の見張りは、こちらに任せてくる)
 #  - 状態を /var/lib/multi-frost-server/wifi-guard.json に書く(管理画面に表示)
 CONF=/etc/multi-frost-server/wifi-guard.conf
 STATE=/var/lib/multi-frost-server/wifi-guard.json
@@ -37,7 +37,8 @@ reload_driver() {
 }
 other_watch() {
   local u
-  for u in vfse-wifi-watch wx-wifi-watch; do
+  # VPN Frost SE(v0.3.5 から)の見張りは、こちらが有効なら何もしないので、譲り先に入れない(譲り合うとどちらも見張らない)
+  for u in wx-wifi-watch; do
     systemctl is-active --quiet "$u.service" 2>/dev/null && { echo "$u"; return 0; }
   done
   return 1

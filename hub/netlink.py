@@ -53,13 +53,22 @@ def _ipv4(dev):
     return m.group(1) if m else None
 
 
+def _physical(dev):
+    """実物の部品があるアダプターか(Docker の veth・docker0・br-*・VPN の tap は device を持たない)。"""
+    return os.path.exists(f"/sys/class/net/{dev}/device")
+
+
+PREFER = {"eth": "eth0", "wifi": "wlan0"}   # VPN Frost SE との取り決め:Multi Frost Server が受け持つのは eth0 と wlan0
+
+
 def devices():
     res = {}
     for line in sh(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"]).splitlines():
         p = _split(line)
-        if len(p) >= 4 and p[1] in ("ethernet", "wifi"):
+        if len(p) >= 4 and p[1] in ("ethernet", "wifi") and _physical(p[0]):
             k = "eth" if p[1] == "ethernet" else "wifi"
-            if k in res and res[k]["state"].startswith("connected"):
+            if k in res and (res[k]["device"] == PREFER[k] or
+                             (p[0] != PREFER[k] and res[k]["state"].startswith("connected"))):
                 continue
             res[k] = {"device": p[0], "state": p[2], "connection": p[3], "ip": _ipv4(p[0]),
                       "carrier": _carrier(p[0]) if k == "eth" else None}

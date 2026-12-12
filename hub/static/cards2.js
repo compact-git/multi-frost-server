@@ -163,15 +163,25 @@ async function loadFamilySet() {
     <div class="row"><code style="flex:1;word-break:break-all">${esc(url)}</code><button data-facopy>${t("mc_copy")}</button><a class="btnlink" href="/family" target="_blank" rel="noopener">${t("open")} ↗</a></div>
     <p class="muted">${t("fa_lan")}</p>
     <h4 style="margin:10px 0 4px">${t("fa_show")}</h4>
-    ${FAMILY_FEATURES.map(f => `<label class="chk"><input type="checkbox" data-fashow="${f}" ${s.hide.includes(f) ? "" : "checked"}><span>${t("fa_f_" + f)}</span></label>`).join("")}
+    <p class="muted">${t("fa_order_d")}</p>
+    <ol class="faorder">${(s.order || FAMILY_FEATURES).map(f => `<li data-faf="${f}"><label class="chk"><input type="checkbox" data-fashow="${f}" ${s.hide.includes(f) ? "" : "checked"}><span>${t("fa_f_" + f)}</span></label>
+      <button data-faup title="${t("ui_prev")}" aria-label="${t("ui_prev")}">▲</button><button data-fadown title="${t("ui_next")}" aria-label="${t("ui_next")}">▼</button></li>`).join("")}</ol>
     <p class="muted">${t("fa_show_d")}</p>
     <h4 style="margin:10px 0 4px">${t("fa_ops")}</h4>
     <label class="chk"><input type="checkbox" data-fa="radio_reserve" ${s.radio_reserve ? "checked" : ""}><span>${t("fa_reserve")}</span></label>
     <label class="chk"><input type="checkbox" data-fa="bt_pair" ${s.bt_pair ? "checked" : ""}><span>${t("fa_pair")}</span></label>
     <button data-fasave class="primary">${t("save")}</button>`;
   box.querySelector("[data-facopy]").onclick = () => { copyText(url); toast(t("copied")); };
+  // 並べ替え(▲▼で 1 つずつ動かす。保存で家族向けのページの並びになる)
+  box.querySelectorAll("[data-faup],[data-fadown]").forEach(b => b.onclick = () => {
+    const li = b.closest("li"), up = b.hasAttribute("data-faup");
+    const to = up ? li.previousElementSibling : li.nextElementSibling;
+    if (to) to.insertAdjacentElement(up ? "beforebegin" : "afterend", li);
+    b.focus();
+  });
   box.querySelector("[data-fasave]").onclick = async () => {
-    const body = {hide: [...box.querySelectorAll("[data-fashow]")].filter(c => !c.checked).map(c => c.dataset.fashow)};
+    const body = {hide: [...box.querySelectorAll("[data-fashow]")].filter(c => !c.checked).map(c => c.dataset.fashow),
+      order: [...box.querySelectorAll("[data-faf]")].map(li => li.dataset.faf)};
     box.querySelectorAll("[data-fa]").forEach(c => body[c.dataset.fa] = c.checked);
     try { await post("/api/family-settings", body); toast(t("saved")); } catch (e) { toast(e.message); }
   };
@@ -240,3 +250,11 @@ function bindLicenses() {
   });
 }
 bindLicenses();
+
+// 画面の色の切り替え
+(function () {
+  const sel = document.getElementById("theme-sel");
+  if (!sel || !window.mfsTheme) return;
+  sel.value = mfsTheme.get();
+  sel.onchange = () => mfsTheme.set(sel.value);
+})();

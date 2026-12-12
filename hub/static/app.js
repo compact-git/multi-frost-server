@@ -263,8 +263,14 @@ function updateClamp(card) {
   const exp = EXPANDED === card.dataset.id, bin = body.querySelector(".bin");
   // 先に広げる/たたむを切り替えてから測る(広げたままの高さで測ると、たたんだあとに「すべて表示」が出なくなる)
   card.classList.toggle("expanded", exp);
-  const long = exp ? (card.classList.contains("clampable") || bin.scrollHeight > CLAMP_PX)
-    : bin.scrollHeight > body.clientHeight + 4;
+  if (!exp) card.dataset.bodyh = body.clientHeight;          // ふつうの大きさのときの本文の高さを覚える
+  const std = +card.dataset.bodyh || CLAMP_PX;
+  const long = exp ? bin.scrollHeight > std + 4 : bin.scrollHeight > body.clientHeight + 4;
+  if (exp && !long) {
+    // 欄を閉じるなどして、ふつうの大きさに収まるようになった → ふつうの大きさに戻す(ボタンは出さない)
+    EXPANDED = null;
+    return updateClamp(card);
+  }
   card.classList.toggle("clampable", long && !REORDER);
   btn.classList.toggle("hidden", !long || REORDER || card.classList.contains("folded"));
   btn.textContent = exp ? "▴ " + t("card_less") : "▾ " + t("card_more");
@@ -424,14 +430,20 @@ function cardBody(m) {
       <div class="row"><button data-act="tn-add">＋ ${t("tn_add")}</button><span style="flex:1"></span><button data-act="save">${t("save")}</button></div>
       <p class="muted">⚠ ${t("tunnel_warn")}</p></details>`;
   case "ddns":
-    return `${m.vfse_mydns ? `<p class="pwarn">${t("ddns_vfse")}</p>` : ""}<details><summary>${t("settings")}</summary>
-      <label>${t("ddns_id")}<input data-k="mydns_id" value="${esc(S.mydns_id)}"></label>
-      <label>${t("ddns_pw")}<input data-k="mydns_password" type="password" value="${esc(S.mydns_password)}"></label>
-      <label><input type="checkbox" data-k="mydns_ipv6" style="width:auto" ${S.mydns_ipv6 ? "checked" : ""}> ${t("ddns_v6")}</label>
+  {
+    const lk = m.vfse_mydns ? "disabled" : "";
+    const vui = `https://${IS_LAN_HOST ? host : (lanIp() || host)}:9443/`;
+    return `${m.vfse_mydns ? `<div class="lockbar">🔒 <b>${t("ddns_vfse_t")}</b> ${t("ddns_vfse")}
+        <div class="row" style="margin-top:6px"><a class="btnlink" href="${esc(vui)}" target="_blank" rel="noopener">${t("ddns_vfse_open")} ↗</a></div></div>`
+      : `<p class="muted">${t("ddns_vfse_hint")}</p>`}<details><summary>${t("settings")}</summary>
+      <label>${t("ddns_id")}<input data-k="mydns_id" value="${esc(S.mydns_id)}" ${lk}></label>
+      <label>${t("ddns_pw")}<input data-k="mydns_password" type="password" value="${esc(S.mydns_password)}" ${lk}></label>
+      <label><input type="checkbox" data-k="mydns_ipv6" style="width:auto" ${S.mydns_ipv6 ? "checked" : ""} ${lk}> ${t("ddns_v6")}</label>
       <label>${t("ddns_urls")}<textarea data-k="custom_urls" rows="2">${esc(S.custom_urls)}</textarea></label>
       <label>${t("ddns_int")}<input data-k="interval_min" type="number" min="10" value="${esc(S.interval_min || 60)}"></label>
       <div class="row"><button data-act="save">${t("save")}</button><button data-act="ddns-test">${t("ddns_test")}</button></div>
       <pre data-ddns class="hidden"></pre></details>`;
+  }
   }
   return "";
 }
@@ -1421,7 +1433,8 @@ async function loadDns() {
     <table><tr><td>${t("dns_servers")}</td><td>${esc(d.servers.join(", ") || "—")}</td></tr>
       ${Object.entries(d.tests).map(([h, ok]) => `<tr><td>${t("dns_test")}: ${esc(h)}</td><td><span class="chip ${ok ? "ok" : "ng"}">${ok ? "OK" : "NG"}</span></td></tr>`).join("")}</table>
     ${ng ? `<p class="err">⚠ ${t("dns_ng")}</p>` : ""}
-    <div class="row"><label class="switch"><input type="checkbox" id="dns-fb" ${d.fallback ? "checked" : ""}><span></span></label> ${t("dns_fb")}</div>
+    <div class="row"><label class="switch"><input type="checkbox" id="dns-fb" ${d.fallback ? "checked" : ""}><span></span></label> ${t("dns_fb")}
+      ${d.fallback ? `<span class="chip ${d.fallback_active ? "warn" : "ok"}">${t(d.fallback_active ? "dns_fb_using" : "dns_fb_idle")}</span>` : ""}</div>
     <p class="muted">${t("dns_fb_d")}</p>`;
   $("#dns-fb").onchange = async e => {
     try { await post("/api/dns", {fallback: e.target.checked}); } catch (err) { toast(err.message); }
@@ -1443,7 +1456,8 @@ async function loadWifi() {
       <tr><td>${t("wf_ps")}</td><td>${esc(w.powersave || "—")}</td></tr>
       <tr><td>${t("wf_counts")}</td><td>${c.reconnects || 0} / ${c.nm_restarts || 0} / ${c.driver_reloads || 0} ${c.last_time ? "(" + esc(c.last_action) + " " + esc(c.last_time) + ")" : ""}</td></tr></table>
     ${w.rej16 >= 3 ? `<p class="err">⚠ ${t("wf_rej").replace("%n", w.rej16)}</p>` : ""}
-    <div class="row"><label class="switch"><input type="checkbox" id="wf-guard" ${w.guard ? "checked" : ""}><span></span></label> ${t("wf_guard")}</div>
+    <div class="row"><label class="switch"><input type="checkbox" id="wf-guard" ${w.guard ? "checked" : ""} ${w.guard_locked ? "disabled" : ""}><span></span></label> ${t("wf_guard")}</div>
+    ${w.guard_locked ? `<p class="lockbar">🔒 ${t("wf_guard_locked")}</p>` : ""}
     <p class="muted">${t("wf_guard_d")}</p>
     <div class="row"><label class="switch"><input type="checkbox" id="wf-chip" ${w.chip_fix.length ? "checked" : ""}><span></span></label> ${t("wf_chip")}${w.chip_auto ? ` <span class="chip">${t("wf_chip_auto")}</span>` : ""}</div>
     <p class="muted">${t("wf_chip_d")}</p>`;

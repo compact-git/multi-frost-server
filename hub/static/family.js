@@ -119,6 +119,8 @@ async function load() {
         <div class="fcode"><code>${esc(u)}</code><button data-copy="${esc(u)}">${t("copy")}</button></div>`; }).join("")}
     <details class="fhow"><summary>${t("nas_how")}</summary><p class="muted">${t("nas_how_body")}</p></details>`);
   $("#fam").innerHTML = h || `<p class="muted center">${t("none")}</p>`;
+  // 管理画面の「家族向けのページ」で決めた順に並べ直す(state の items はその順)
+  STATE.items.forEach(x => { const el = document.getElementById("f-" + x.id); if (el) $("#fam").appendChild(el); });
   bind(by);
 }
 
@@ -306,3 +308,11 @@ function bindLicenses() {
   });
 }
 bindLicenses();
+
+// 画面の色の切り替え
+(function () {
+  const sel = document.getElementById("theme-sel");
+  if (!sel || !window.mfsTheme) return;
+  sel.value = mfsTheme.get();
+  sel.onchange = () => mfsTheme.set(sel.value);
+})();

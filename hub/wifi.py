@@ -43,7 +43,7 @@ def chip_fix_files():
 
 
 def status():
-    st = {"iface": os.path.isdir("/sys/class/net/wlan0"), "guard": _guard_enabled(),
+    st = {"iface": os.path.isdir("/sys/class/net/wlan0"), "guard": _guard_enabled(), "guard_locked": guard_locked(),
           "chip_fix": chip_fix_files(), "chip_loaded": os.path.isdir("/sys/module/brcmfmac")}
     try:
         with open(CHIP_CONF, encoding="utf-8") as f:
@@ -68,7 +68,29 @@ def status():
     return st
 
 
-def set_guard(on):
+def guard_locked():
+    """VPN Frost SE が入っているあいだは、見張りをオフにできない。
+    VPN Frost SE(v0.3.5 から)の見張りは、mfs-wifi-guard が有効なら何もしないので、
+    こちらを止めると、どちらも見張らなくなる。"""
+    import vpn
+    return vpn.installed()
+
+
+def ensure_guard():
+    """管理画面の起動時と VPN の導入のあと:VPN Frost SE があれば、見張りを必ずオンにしておく。"""
+    if not guard_locked():
+        return
+    changed = not _guard_enabled()
+    if changed:
+        set_guard(True, force=True)
+    subprocess.run(["systemctl", "enable", "--now", "mfs-wifi-guard.service"], capture_output=True)
+    if changed:   # 設定ファイルは見張りが起動するときに読むので、読み直させる
+        subprocess.run(["systemctl", "restart", "mfs-wifi-guard.service"], capture_output=True)
+
+
+def set_guard(on, force=False):
+    if not on and not force and guard_locked():
+        raise PermissionError("VPN Frost SE が入っているあいだは、VPN を保つため、見張りはオフにできません")
     os.makedirs(os.path.dirname(GUARD_CONF), exist_ok=True)
     with open(GUARD_CONF, "w", encoding="utf-8") as f:
         f.write(f"ENABLED={1 if on else 0}\nINTERVAL=30\nAUTO_CHIP=1\n")
@@ -101,7 +123,12 @@ def set_chip_fix(on):
 
 
 # ---------------------------------------------------------------- DNS
-FALLBACK_DNS = "1.1.1.1 8.8.8.8"
+# 予備の DNS は「ルーターの DNS で名前が引けないあいだだけ」足す本当の予備にする。
+#  - ふだんから足しておくと、DHCP の接続では 1.1.1.1 がルーターの DNS より先に使われ、
+#    同じ Pi の広告ブロックや、ルーターが知っている家の中の名前が Pi 自身から引けなくなるため
+#  - 足すときは今の DNS の後ろに足し(+ipv4.dns)、外すときは足した 2 つだけを外す(固定 IP の DNS を消さない)
+FALLBACK = ["1.1.1.1", "8.8.8.8"]
+FALLBACK_DNS = " ".join(FALLBACK)
 TEST_HOSTS = ["registry-1.docker.io", "ghcr.io", "radiko.jp"]
 
 
@@ -112,6 +139,99 @@ def _active_connections():
         if len(parts) == 3 and parts[1] in ("802-11-wireless", "802-3-ethernet"):
             out.append({"name": parts[0].replace("\\:", ":"), "type": parts[1], "device": parts[2]})
     return out
+
+
+def _conn_dns(name):
+    return sh(["nmcli", "-g", "ipv4.dns", "connection", "show", name]).replace(",", " ").split()
+
+
+def fallback_active():
+    return any(d in _conn_dns(c["name"]) for c in _active_connections() for d in FALLBACK)
+
+
+def _set_fallback(on):
+    """接続に予備の DNS を足す・外す(足した 2 つだけ)。"""
+    for c in _active_connections():
+        cur = _conn_dns(c["name"])
+        if on:
+            args = [x for d in FALLBACK if d not in cur for x in ("+ipv4.dns", d)]
+        else:
+            args = [x for d in FALLBACK if d in cur for x in ("-ipv4.dns", d)]
+        if not args:
+            continue
+        subprocess.run(["nmcli", "connection", "modify", c["name"], *args], capture_output=True)
+        # 接続を切らずに反映。できなければ接続し直す
+        if subprocess.run(["nmcli", "device", "reapply", c["device"]], capture_output=True).returncode != 0:
+            subprocess.run(["nmcli", "connection", "up", c["name"]], capture_output=True)
+
+
+def router_dns():
+    """予備を除いた、ふだんの DNS(ルーターが配るもの・固定 IP で入れたもの)。"""
+    out = []
+    for c in _active_connections():
+        for line in sh(["nmcli", "-g", "IP4.DNS", "device", "show", c["device"]]).replace("|", "\n").splitlines():
+            ip = line.strip()
+            if ip and ip not in FALLBACK and ip not in out:
+                out.append(ip)
+    return out
+
+
+def _query(server, host="radiko.jp", timeout=2.5):
+    """DNS サーバーに直接たずねて、答えが返るか(予備を使わずに、ふだんの DNS が生きているかを見る)。"""
+    import random
+    import struct
+    qid = random.randint(0, 0xFFFF)
+    q = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0)
+    q += b"".join(bytes([len(p)]) + p.encode() for p in host.split(".")) + b"\0" + struct.pack(">HH", 1, 1)
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as so:
+            so.settimeout(timeout)
+            so.sendto(q, (server, 53))
+            r = so.recv(1500)
+        return len(r) >= 12 and struct.unpack(">H", r[:2])[0] == qid and (r[3] & 0x0F) == 0 and struct.unpack(">H", r[6:8])[0] > 0
+    except OSError:
+        return False
+
+
+def _auto_on():
+    from core import load_config
+    return bool(load_config().get("dns_fallback_auto", False))
+
+
+def fallback_check():
+    """自動の予備:ふだんの DNS で引けないあいだだけ予備を足し、引けるようになったら外す。"""
+    if not _auto_on():
+        return
+    servers = router_dns()
+    ok = any(_query(sv) for sv in servers) if servers else False
+    act = fallback_active()
+    if not ok and not act:
+        _set_fallback(True)
+    elif ok and act:
+        _set_fallback(False)
+
+
+def fallback_watch():
+    import threading
+    import time
+    from core import load_config, save_config
+
+    def loop():
+        time.sleep(30)
+        try:   # 前の版(いつも足しておく形)で ON にしていた → 自動に切り替える
+            cfg = load_config()
+            if "dns_fallback_auto" not in cfg:
+                cfg["dns_fallback_auto"] = fallback_active()
+                save_config(cfg)
+        except Exception:  # noqa: BLE001
+            pass
+        while True:
+            try:
+                fallback_check()
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(180)
+    threading.Thread(target=loop, daemon=True).start()
 
 
 def dns_status():
@@ -129,21 +249,20 @@ def dns_status():
         except OSError:
             tests[h] = False
     conns = _active_connections()
-    fallback = any(FALLBACK_DNS.split()[0] in sh(["nmcli", "-g", "ipv4.dns", "connection", "show", c["name"]])
-                   for c in conns)
-    return {"servers": servers, "tests": tests, "fallback": fallback,
+    return {"servers": servers, "tests": tests, "fallback": _auto_on(), "fallback_active": fallback_active(),
             "connections": [c["name"] for c in conns]}
 
 
 def set_fallback_dns(on):
-    """使用中の接続に予備の DNS を足す(ルーターの DNS もそのまま使う)。設定は再起動後も残る。"""
-    conns = _active_connections()
-    if not conns:
+    """「予備の DNS を自動で使う」の切り替え。オフにしたら、足していた予備も外す。"""
+    from core import load_config, save_config
+    if not _active_connections():
         raise RuntimeError("使用中のネットワーク接続がありません")
-    for c in conns:
-        subprocess.run(["nmcli", "connection", "modify", c["name"], "ipv4.dns", FALLBACK_DNS if on else ""],
-                       capture_output=True)
-        # 接続を切らずに反映。できなければ接続し直す
-        if subprocess.run(["nmcli", "device", "reapply", c["device"]], capture_output=True).returncode != 0:
-            subprocess.run(["nmcli", "connection", "up", c["name"]], capture_output=True)
+    cfg = load_config()
+    cfg["dns_fallback_auto"] = bool(on)
+    save_config(cfg)
+    if on:
+        fallback_check()
+    else:
+        _set_fallback(False)
     return dns_status()

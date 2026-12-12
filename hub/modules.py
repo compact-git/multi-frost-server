@@ -779,7 +779,7 @@ def enable(job, mid):
         # Pi-hole が止まっても Pi 自身は名前解決できるよう、予備の DNS を足しておく
         try:
             wifi.set_fallback_dns(True)
-            job.write("Pi 自身の予備の DNS(1.1.1.1 / 8.8.8.8)を有効にしました")
+            job.write("Pi 自身の「予備の DNS を自動で使う」を ON にしました(Pi-hole が止まって名前が引けないあいだだけ 1.1.1.1 / 8.8.8.8 を使います)")
         except Exception as e:  # noqa: BLE001
             job.write(f"予備の DNS を設定できませんでした: {e}")
         ips = " / ".join(sh("hostname -I").split()[:1])
