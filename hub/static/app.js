@@ -1446,6 +1446,9 @@ async function loadLink() {
     : `<span class="chip">${k === "eth" && !x.carrier ? t("ln_nocable") : t("ln_off")}</span>`;
   const modes = [["auto", t("ln_auto"), t("ln_auto_d")], ["wired", t("ln_wired"), t("ln_wired_d")], ["wifi", t("ln_wifi"), t("ln_wifi_d")]];
   // アダプタごとのカードの見出し(状態)
+  const sig = JSON.stringify([eth && eth.ip, wifi && wifi.ip]);   // つながり方が変わったら IP アドレスの欄も読み直す
+  if (window._lnSig !== undefined && window._lnSig !== sig) loadIp();
+  window._lnSig = sig;
   $("#nic-eth-st").innerHTML = st(eth, "eth");
   $("#nic-wifi-st").innerHTML = st(wifi, "wifi") + (wifi && !d.radio ? ` <span class="chip">${t("ln_radio_off")}</span>` : "");
   $("#nic-wifi").classList.toggle("nicoff", !wifi);
@@ -1508,10 +1511,18 @@ async function loadLink() {
 }
 
 // ------------------------------------------------------------ IP アドレス(DHCP / 固定)
+document.querySelectorAll('details[data-nicsec$="-ip"]').forEach(dt => dt.addEventListener("toggle", () => { if (dt.open) loadIp(); }));
 async function loadIp() {
-  const d = await api("/api/net");
   const box = {wired: $("#ipcfg-eth"), wifi: $("#ipcfg-wifi")};
   const sum = {wired: $("#nic-eth-sum"), wifi: $("#nic-wifi-sum")};
+  // 取得には数秒かかる。ケーブルを挿した直後などで失敗したら、理由と「読み込み直す」を出す(空のままにしない)
+  for (const k of ["wired", "wifi"]) if (!box[k].innerHTML.trim()) box[k].innerHTML = `<p class="muted">${t("ip_loading")}</p>`;
+  let d;
+  try { d = await api("/api/net"); } catch (e) {
+    for (const k of ["wired", "wifi"]) box[k].innerHTML = `<p class="err">${esc(e.message)}</p><div class="row"><button data-ipreload>${t("ip_reload")}</button></div>`;
+    document.querySelectorAll("[data-ipreload]").forEach(b => b.onclick = loadIp);
+    return;
+  }
   for (const k of ["wired", "wifi"]) { box[k].innerHTML = `<p class="muted">${t("ad_ip_none")}</p>`; sum[k].innerHTML = ""; }
   d.connections.forEach((c, i) => {
     const k = c.type === "wifi" ? "wifi" : "wired";
