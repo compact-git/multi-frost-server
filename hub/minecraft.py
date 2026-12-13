@@ -386,10 +386,104 @@ def wl_add(name, bedrock=False):
     if bedrock:
         if not settings().get("bedrock"):
             raise RuntimeError("統合版の受け入れが OFF です")
-        out = rcon(f"fwhitelist add {name}")[0]
-    else:
-        out = rcon(f"whitelist add {name}")[0]
+        sname = "." + name.replace(" ", "_")
+        uuid = bedrock_uuid(sname)
+        if not uuid:
+            # 名前(ゲーマータグ)での追加は、Floodgate が「Unable to find user in our cache」で失敗することがある
+            # (空白入りのゲーマータグなど)。一度入ったことがあれば、その記録の UUID で追加できる
+            raise RuntimeError("この統合版の人は、まだサーバーに入ったことがないので追加できません。"
+                               "一度サーバーに入ってもらってから追加してください(「参加者受付」中に入ってもらうと、"
+                               "受付の終わりに自動で追加されます)")
+        ok = _bedrock_add(sname, uuid)
+        return {"result": f"{sname} を追加しました" if ok else f"{sname} を追加できませんでした"}
+    out = rcon(f"whitelist add {name}")[0]
     return {"result": out}
+
+
+_JOIN_BE = re.compile(r"Floodgate player logged in as (\.[^\s]+) joined \(UUID: ([0-9a-fA-F-]{36})\)")
+_JOIN_ANY = re.compile(r"(?:System chat: |\]: )(\.?[A-Za-z0-9_]{2,32}) joined the game")
+
+
+def _log_joins(since=None, tail=None):
+    """サーバーの記録から、入った人の名前と、統合版の人の Floodgate の UUID を拾う。
+    30 秒ごとの「いま誰がいるか」の確認だけだと、短い時間で抜けた人を取りこぼすため。"""
+    cmd = ["docker", "logs"]
+    if since:
+        cmd += ["--since", str(int(since))]
+    if tail:
+        cmd += ["--tail", str(tail)]
+    try:
+        r = subprocess.run(cmd + [CONTAINER], capture_output=True, text=True, timeout=30)
+        text = r.stdout + r.stderr
+    except Exception:  # noqa: BLE001
+        return [], {}
+    names, uuids = [], {}
+    for line in text.splitlines():
+        m = _JOIN_BE.search(line)
+        if m:
+            uuids[m.group(1)] = m.group(2).lower()
+            if m.group(1) not in names:
+                names.append(m.group(1))
+            continue
+        m = _JOIN_ANY.search(line)
+        if m and m.group(1) not in names:
+            names.append(m.group(1))
+    return names, uuids
+
+
+def bedrock_uuid(sname):
+    """統合版の人(.付きの名前)の Floodgate の UUID。サーバーの記録と usercache.json から探す。"""
+    low = sname.lower()
+    try:
+        with open(os.path.join(data_dir(), "usercache.json"), encoding="utf-8") as f:
+            for e in json.load(f):
+                if (e.get("name") or "").lower() == low and e.get("uuid"):
+                    return e["uuid"].lower()
+    except (OSError, ValueError):
+        pass
+    _, uuids = _log_joins(tail=50000)
+    for n, u in uuids.items():
+        if n.lower() == low:
+            return u
+    return None
+
+
+def _bedrock_add(sname, uuid):
+    """統合版の人を UUID でホワイトリストに入れる。Floodgate で入らなければ whitelist.json に直接書く。"""
+    try:
+        rcon(f"fwhitelist add {uuid}")
+    except RuntimeError:
+        pass
+    p = os.path.join(data_dir(), "whitelist.json")
+
+    def listed():
+        try:
+            with open(p, encoding="utf-8") as f:
+                return any((e.get("uuid") or "").lower() == uuid for e in json.load(f))
+        except (OSError, ValueError):
+            return False
+    time.sleep(1.5)
+    if listed():
+        return True
+    try:
+        with open(p, encoding="utf-8") as f:
+            wl = json.load(f)
+    except (OSError, ValueError):
+        wl = []
+    if not any((e.get("uuid") or "").lower() == uuid for e in wl):
+        wl.append({"uuid": uuid, "name": sname})
+        with open(p + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(wl, f, indent=2, ensure_ascii=False)
+        os.replace(p + ".tmp", p)
+        try:
+            os.chown(p, MC_UID, MC_UID)
+        except OSError:
+            pass
+    try:
+        rcon("whitelist reload")
+    except RuntimeError:
+        pass
+    return listed()
 
 
 def wl_remove(name):
@@ -437,23 +531,34 @@ def recruit_close():
         d = _rload()
         if not d.get("open"):
             return {"open": False, "added": []}
-        _track(d)
-        added = []
+        _track(d, logs=True)
+        added, failed = [], []
         try:
             cmds = ["whitelist on"]
+            bedrock = []
             if d.get("autoadd"):
                 listed = set(n.lower() for n in whitelist())
                 for n in d.get("joined", []):
                     if n.lower() in listed:
                         continue
-                    cmds.append(f"fwhitelist add {n[1:]}" if n.startswith(".") else f"whitelist add {n}")
-                    added.append(n)
+                    if n.startswith("."):
+                        bedrock.append(n)     # 統合版の人は UUID で(名前での追加は失敗することがある)
+                    else:
+                        cmds.append(f"whitelist add {n}")
+                        added.append(n)
             cmds += ["whitelist reload", "say 参加者受付を終了しました"]
             rcon(*cmds)
+            uuids = d.get("uuids", {})
+            for n in bedrock:
+                u = uuids.get(n) or bedrock_uuid(n)
+                if u and _bedrock_add(n, u):
+                    added.append(n)
+                else:
+                    failed.append(n)
         except RuntimeError:
             pass   # サーバーが止まっていても、次の起動でホワイトリストは ON に戻る
-        _rsave({"open": False, "last_added": added})
-    return {"open": False, "added": added}
+        _rsave({"open": False, "last_added": added, "last_failed": failed})
+    return {"open": False, "added": added, "failed": failed}
 
 
 def _wl_flag():
@@ -479,12 +584,20 @@ def _ensure_wl_off():
         return False   # まだ起動中。30 秒後にもう一度試す
 
 
-def _track(d):
+def _track(d, logs=False):
+    """受付中に入った人を記録する。いまいる人に加えて、サーバーの記録(受付を始めてから)も見る。"""
     o = online()
     if o:
         for n in o["players"]:
             if n not in d.setdefault("joined", []):
                 d["joined"].append(n)
+    if logs or time.time() - d.get("logs_at", 0) > 25:
+        names, uuids = _log_joins(since=d.get("started") or (time.time() - 3600))
+        for n in names:
+            if n not in d.setdefault("joined", []):
+                d["joined"].append(n)
+        d.setdefault("uuids", {}).update(uuids)
+        d["logs_at"] = time.time()
 
 
 # ---------------------------------------------------------------- プラグイン
@@ -913,6 +1026,8 @@ def start():
                                 cur = _rload()
                                 if cur.get("open"):
                                     cur["joined"] = d.get("joined", [])
+                                    cur["uuids"] = d.get("uuids", {})
+                                    cur["logs_at"] = d.get("logs_at", 0)
                                     _rsave(cur)
                     s = settings(cfg)
                     if s.get("publish") == "playit":

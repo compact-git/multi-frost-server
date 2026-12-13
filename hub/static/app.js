@@ -783,6 +783,8 @@ function mcSettings(m) {
     <div data-pub="playit"><label>${t("mc_playit_key")}<input data-k="playit_key" type="password" value="${esc(S.playit_key || "")}" placeholder="SECRET_KEY"></label>
       <label>${t("mc_playit_geyser")}<textarea data-k="playit_geyser" rows="4" spellcheck="false" placeholder="bedrock:&#10;  transport: nethernet&#10;  …">${esc(S.playit_geyser || "")}</textarea></label>
       <p class="muted">${t("mc_playit_geyser_note")}</p>
+      ${m.enabled && mc.geyser_join ? `<div class="row"><span>${t("mc_geyser_reg")}: <code>${esc(mc.geyser_join.host)}</code></span><button data-act="mc-nxs">${t("mc_nxs_reset")}</button></div>
+        <p class="muted">${t("mc_nxs_d")}</p>` : ""}
       <label>${t("mc_addr_java")}<input data-k="addr_java" value="${esc(S.addr_java || "")}" placeholder="xxx.tun.ply.gg"></label>
       <label>${t("mc_addr_bedrock")}<input data-k="addr_bedrock" value="${esc(S.addr_bedrock || "")}" placeholder="xxx.tun.ply.gg:19132"></label>
       <p class="muted">${t("mc_addr_note")}</p></div>
@@ -834,7 +836,6 @@ function mcBody(m) {
   let h = pwarn + `<table>
       <tr><td>${t("mc_state")}</td><td colspan="2">${o ? `<span class="chip ok">${t("mc_running")}</span> ${o.count}/${o.max} ${t("mc_people")}` : `<span class="chip warn">${t("mc_stopped")}</span>`}${mc.version ? ` · ${esc(mc.version)}` : ""}</td></tr>
       ${mc.playit ? `<tr><td>playit.gg</td><td colspan="2"><span class="chip ${mc.playit === "ok" ? "ok" : "warn"}">${t("mc_playit_" + mc.playit)}</span></td></tr>` : ""}
-      ${gj && !mc.geyser_mismatch ? `<tr><td>${t("mc_geyser_reg")}</td><td colspan="2"><code>${esc(gj.host)}</code> <button data-act="mc-nxs">${t("mc_nxs_reset")}</button></td></tr>` : ""}
       ${S.publish !== "lan" && !a.public_java ? `<tr><td>${t("mc_pub_java")}</td><td colspan="2"><span class="muted">${esc(pubJ)}</span></td></tr>` : ""}
       ${addr(t("mc_pub_java"), a.public_java)}${addr(t("mc_pub_bedrock"), a.public_bedrock, a.public_bedrock_port)}
       ${addr(t("mc_lan_java"), a.lan_java)}${(S.bedrock === undefined || S.bedrock) ? addr(t("mc_lan_bedrock"), a.lan_bedrock, a.lan_bedrock_port) : ""}</table>`;
@@ -947,8 +948,11 @@ function bindMc(card, m) {
   const body = () => { const o = {}; card.querySelectorAll("[data-k]").forEach(i => o[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value); return o; };
   act("mc-apply", async () => { await post("/api/module/minecraft/settings", body()); const r = await post("/api/module/minecraft/enable"); showJob(r.job); });
   act("mc-ropen", async () => { await post("/api/mc/recruit", {open: true, minutes: +card.querySelector("[data-mcmin]").value, autoadd: card.querySelector("[data-mcauto]").checked}); refresh(); });
-  act("mc-rclose", async () => { const r = await post("/api/mc/recruit", {open: false}); if (r.added && r.added.length) toast(t("mc_rec_added") + ": " + r.added.join(", ")); refresh(); });
-  act("mc-wladd", async () => { await post("/api/mc/whitelist", {name: card.querySelector("[data-mcwl]").value, bedrock: card.querySelector("[data-mcwle]").value === "be"}); setTimeout(refresh, 800); });
+  act("mc-rclose", async () => { const r = await post("/api/mc/recruit", {open: false});
+    if (r.added && r.added.length) toast(t("mc_rec_added") + ": " + r.added.join(", "));
+    if (r.failed && r.failed.length) toast(t("mc_rec_failed") + ": " + r.failed.join(", "));
+    refresh(); });
+  act("mc-wladd", async () => { const r = await post("/api/mc/whitelist", {name: card.querySelector("[data-mcwl]").value, bedrock: card.querySelector("[data-mcwle]").value === "be"}); if (r && r.result) toast(r.result); setTimeout(refresh, 800); });
   card.querySelectorAll("[data-mcwlrm]").forEach(b => b.onclick = async () => {
     if (!confirm(t("gm_del_q").replace("%s", b.dataset.mcwlrm))) return;
     try { await post("/api/mc/whitelist", {action: "remove", name: b.dataset.mcwlrm}); setTimeout(refresh, 800); } catch (e) { toast(e.message); } });
