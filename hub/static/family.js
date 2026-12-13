@@ -27,6 +27,8 @@ const W = {
   kw: ["キーワード予約", "Keyword recording"], kw_d: ["1 行に 1 つ。番組名・出演者に含まれる番組を自動で予約します(管理画面と同じ一覧です)。",
     "One per line. Programs whose title or cast contains a keyword are recorded automatically (same list as the admin page)."],
   kw_save: ["保存", "Save"], kw_saved: ["保存しました", "Saved"],
+  kw_res: ["予約済みの番組", "Scheduled recordings"], kw_res_none: ["予約済みの番組はありません", "No scheduled recordings"],
+  kw_res_mark: ["🔑 はキーワード予約、🏠 は家族向けのページから入れた予約です。", "🔑 = keyword, 🏠 = from this page."], rec_now: ["録音中", "Recording"],
   music: ["音楽", "Music"], music_d: ["NAS の曲を聴きます(Music Assistant)。画面の下で、聴く場所(この端末 / {pi}のスピーカー)を選べます。",
     "Listen to music from the NAS (Music Assistant). Choose where to play (this device / {pi}'s speaker) at the bottom of its screen."],
   music_open: ["Music Assistant を開く", "Open Music Assistant"],
@@ -189,8 +191,20 @@ async function radioUi(info) {
     body.innerHTML = `<p class="muted">${t("kw_d")}</p><textarea data-kw rows="4" style="width:100%">${esc((kws || []).join("\n"))}</textarea>
       <div class="fbtns"><button class="primary" data-kwsave>${t("kw_save")}</button></div>`;
     body.querySelector("[data-kwsave]").onclick = async () => {
-      try { await post("/api/family/radio/keywords", {keywords: body.querySelector("[data-kw]").value.split("\n")}); toast(t("kw_saved")); } catch (x) { toast(x.message); }
+      try { await post("/api/family/radio/keywords", {keywords: body.querySelector("[data-kw]").value.split("\n")}); toast(t("kw_saved"));
+        setTimeout(() => { if (R.tab === "kw") radioUi(info); }, 3000);   // キーワードで入った予約を一覧に出す
+      } catch (x) { toast(x.message); }
     };
+    // 予約済みの一覧(キーワード予約で入ったものも、手で入れたものも)
+    const rs = await get("/api/family/radio/reserved").catch(() => []);
+    const stamp = d => `${d.slice(4, 6)}/${d.slice(6, 8)} ${d.slice(8, 10)}:${d.slice(10, 12)}`;
+    const box2 = document.createElement("div");
+    box2.innerHTML = `<p class="muted" style="margin-top:14px"><b>${t("kw_res")}</b>${rs.length ? `<br>${t("kw_res_mark")}` : ""}</p>`
+      + (rs.length ? `<div class="flist">${rs.map(r => `<div class="fnow" style="border-color:var(--line);background:transparent">
+          <b>${stamp(r.ft)}–${stamp(r.to).slice(6)}</b> ${r.source === "keyword" ? "🔑 " : r.source === "family" ? "🏠 " : ""}${esc(r.title)}
+          <span class="sub muted">${esc(name(r.station))}${r.state === "recording" ? ` — 🔴 ${t("rec_now")}` : ""}</span></div>`).join("")}</div>`
+        : `<p class="muted">${t("kw_res_none")}</p>`);
+    body.appendChild(box2);
     return;
   }
   if (R.tab === "recs") {

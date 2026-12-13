@@ -235,6 +235,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.stream_live(q.get("target", ""), q.get("fmt", "mp3"), timefree=True)
                 if sub == "keywords":
                     return self.send_json(radio.keywords() if family.settings()["radio_reserve"] else [])
+                if sub == "reserved":   # これから録音する予約の一覧
+                    return self.send_json(family.radio_reserved() if family.settings()["radio_reserve"] else [])
                 if sub == "saves":   # タイムフリーの保存の状態(最近のもの)
                     return self.send_json(family.radio_saves())
                 m = re.fullmatch(r"file/(.+)", sub)

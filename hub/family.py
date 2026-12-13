@@ -174,6 +174,16 @@ def radio_tf_save(d):
     return radio.add_timefree(p, source="family")
 
 
+def radio_reserved():
+    """これから録音する予約(キーワード予約で入ったものも含む。放送の早い順に 50 件)。"""
+    import radio
+    out = [{"title": r.get("title", ""), "station": r["station"], "ft": r["ft"], "to": r["to"],
+            "state": r["state"], "source": r.get("source", "")}
+           for r in radio.reservations() if r.get("kind") != "timefree" and r["state"] in ("waiting", "recording")]
+    out.sort(key=lambda x: x["ft"])
+    return out[:50]
+
+
 def radio_saves():
     """タイムフリーの保存の状態(新しい順に 20 件。家族向けに出すのは名前と状態だけ)。"""
     import radio
