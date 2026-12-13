@@ -106,9 +106,11 @@ def _parse_progs(raw, sid):
     root = ET.fromstring(raw)
     out = []
     for p in root.iter("prog"):
-        ng = (p.findtext("ts_in_ng") or "").strip()
+        # ts_in_ng:自分のエリアから聴くときのタイムフリーの印。0 = 聴ける、1 = 一部が配信停止、2 = 全部が配信停止。
+        # 1 も実際には聴けないことが多いので、0 以外は「タイムフリーの対象外」として押せないようにする
+        ng = (p.findtext("ts_in_ng") or "0").strip()
         out.append({"station": sid, "ft": p.get("ft"), "to": p.get("to"),
-                    "tf_ng": ng not in ("", "0"),   # タイムフリーで配信されない印(試すことはできる)
+                    "tf_ng": ng not in ("", "0"), "tf_ng_kind": "part" if ng == "1" else ("all" if ng not in ("", "0") else ""),
                     "title": (p.findtext("title") or "").strip(),
                     "pfm": (p.findtext("pfm") or "").strip(),
                     "info": re.sub(r"<[^>]+>", "", p.findtext("info") or "")[:300]})
@@ -171,6 +173,9 @@ def tf_check(sid, ft, to):
         raise RuntimeError("タイムフリーで聴けるのは、放送から 7 日以内の番組です")
     if sid not in [x["id"] for x in stations()["stations"]]:
         raise RuntimeError("住んでいるエリアの外の局です(無料のタイムフリーは、エリアの中の局だけです)")
+    prog = _find_prog(sid, ft)
+    if prog and prog.get("tf_ng"):
+        raise RuntimeError("この番組はタイムフリーの対象外です(権利の都合で配信されていません)")
     token, _ = auth()
     req = urllib.request.Request(timefree_url(sid, ft, to), headers={"User-Agent": UA, "X-Radiko-AuthToken": token})
     try:
@@ -189,6 +194,17 @@ def tf_check(sid, ft, to):
     if "#EXTM3U" not in text:
         raise RuntimeError("この番組はタイムフリーで配信されていない可能性があります(radiko の応答が再生リストではありません)")
     return True
+
+
+def _find_prog(sid, ft):
+    """番組表から、その局・開始時刻の番組を探す(見つからなければ None)。"""
+    try:
+        for p in programs(sid, radiko_date(_ts(ft))):
+            if p["ft"] == ft:
+                return p
+    except Exception:  # noqa: BLE001
+        pass
+    return None
 
 
 def tf_puller(sid, ft, to):

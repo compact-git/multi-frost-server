@@ -1102,31 +1102,53 @@ async function loadRadio() {
   $("#radio-log").textContent = (await api("/api/radio/log")).join("\n");
 }
 
-// 終わった番組(7 日以内)はタイムフリーで「聴く」「保存」、まだの番組は「予約」
+// 番組表のボタン:放送中は「リアルタイムで聴く」、終わった番組(7 日以内・タイムフリー対応)は「タイムフリーで聴く」「保存」、
+// タイムフリーの対象外は押せないボタン、まだの番組は「予約」
 const ymdhms = d => d.getFullYear() + [d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()].map(x => String(x).padStart(2, "0")).join("");
 const tfTarget = p => `${p.station}:${p.ft}:${p.to}`;
+// 押してから始まるまでのあいだ、ボタンに「準備中…」を出す(反応が遅いのか、だめなのかが分かるように)
+async function busyBtn(b, fn) {
+  const label = b.textContent; b.disabled = true; b.textContent = t("tf_wait");
+  try { await fn(); } finally { b.disabled = false; b.textContent = label; }
+}
+function playerWait() {   // ブラウザの再生が始まる(または失敗する)まで待つ
+  const pl = $("#player");
+  return new Promise(ok => {
+    const done = () => { pl.removeEventListener("playing", done); pl.removeEventListener("error", done); clearTimeout(tm); ok(); };
+    const tm = setTimeout(done, 30000);
+    pl.addEventListener("playing", done); pl.addEventListener("error", done);
+  });
+}
 async function loadPrograms() {
   const list = await api(`/api/radio/programs?station=${encodeURIComponent($("#pg-station").value)}&date=${$("#pg-date").value}`);
   const now = ymdhms(new Date()), week = ymdhms(new Date(Date.now() - 7 * 86400000));
   $("#programs").innerHTML = list.map((p, i) => {
-    const past = p.to <= now, tf = past && p.ft >= week;
-    const btns = !past ? `<button data-a="res" data-i="${i}">${t("reserve")}</button>`
-      : tf ? `<button data-a="tfplay" data-i="${i}">${t("tf_play")}</button><button data-a="tfsave" data-i="${i}">${t("tf_save")}</button>` : "";
-    return `<div class="item"><div class="t"><b>${esc(p.title)}</b><span>${fmtT(p.ft)}–${p.to.slice(8, 10)}:${p.to.slice(10, 12)} ${esc(p.pfm)}
-      ${tf && p.tf_ng ? ` <span class="chip warn" title="${esc(t("tf_ng_d"))}">${t("tf_ng")}</span>` : ""}</span></div>${btns}</div>`;
+    const onair = p.ft <= now && p.to > now, past = p.to <= now, inweek = past && p.ft >= week;
+    let btns = "";
+    if (onair) btns = `<button data-a="live" data-i="${i}" class="primary">▶ ${t("tf_live")}</button><button data-a="res" data-i="${i}">${t("reserve")}</button>`;
+    else if (!past) btns = `<button data-a="res" data-i="${i}">${t("reserve")}</button>`;
+    else if (inweek && !p.tf_ng) btns = `<button data-a="tfplay" data-i="${i}" class="primary">⏪ ${t("tf_play")}</button><button data-a="tfsave" data-i="${i}">${t("tf_save")}</button>`;
+    else if (inweek) btns = `<button disabled title="${esc(t(p.tf_ng_kind === "part" ? "tf_ng_part" : "tf_ng_d"))}">${t("tf_ng")}</button>`;
+    return `<div class="item"><div class="t"><b>${onair ? `<span class="chip ok">${t("tf_onair")}</span> ` : ""}${esc(p.title)}</b><span>${fmtT(p.ft)}–${p.to.slice(8, 10)}:${p.to.slice(10, 12)} ${esc(p.pfm)}</span></div>${btns}</div>`;
   }).join("");
-  $("#programs").querySelectorAll("button[data-a]").forEach(b => b.onclick = async () => {
+  $("#programs").querySelectorAll("button[data-a]").forEach(b => b.onclick = () => busyBtn(b, async () => {
     const p = list[+b.dataset.i];
     try {
-      if (b.dataset.a === "res") { await post("/api/radio/reservations", p); b.disabled = true; loadRes(); }
-      if (b.dataset.a === "tfsave") { await post("/api/radio/timefree", p); b.disabled = true; toast(t("tf_saving")); loadRes(); }
-      if (b.dataset.a === "tfplay") {
+      if (b.dataset.a === "res") { await post("/api/radio/reservations", p); loadRes(); toast(t("reserved_ok")); }
+      if (b.dataset.a === "tfsave") { await post("/api/radio/timefree", p); toast(t("tf_saving")); loadRes(); }
+      if (b.dataset.a === "live" || b.dataset.a === "tfplay") {
+        const tf = b.dataset.a === "tfplay";
         $("#play-err").textContent = "";
-        if (outMode() === "pi") { await piPlay("timefree", tfTarget(p), p.title); return; }
-        const pl = $("#player"); pl.src = `/api/radio/tf?target=${encodeURIComponent(tfTarget(p))}&fmt=${$("#out-fmt").value}&t=${Date.now()}`; pl.play().catch(() => {});
+        if (outMode() === "pi") { await piPlay(tf ? "timefree" : "live", tf ? tfTarget(p) : p.station, p.title); return; }
+        if (tf) await post("/api/radio/tf-check", {target: tfTarget(p)});   // 聴けないときは、理由をすぐ出す
+        const pl = $("#player");
+        pl.src = tf ? `/api/radio/tf?target=${encodeURIComponent(tfTarget(p))}&fmt=${$("#out-fmt").value}&t=${Date.now()}`
+                    : `/api/radio/live/${p.station}?fmt=${$("#out-fmt").value}&t=${Date.now()}`;
+        pl.play().catch(() => {});
+        await playerWait();
       }
     } catch (e) { toast(e.message); }
-  });
+  }));
 }
 
 async function loadRes() {

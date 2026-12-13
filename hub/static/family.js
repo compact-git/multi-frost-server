@@ -18,9 +18,10 @@ const W = {
   reserve: ["録音を予約", "Record"], reserved: ["予約しました", "Scheduled"], no_recs: ["まだありません", "None yet"],
   pick_station: ["放送局を選んでください", "Choose a station"],
   guide_any: ["番組表(過去 7 日のタイムフリーも)", "Program guide (incl. time-free, past 7 days)"],
-  tf: ["タイムフリー", "Time-free"], tf_here: ["この端末で聴く", "Listen here"], tf_pi: ["{pi}で聴く", "Play on {pi}"], tf_save: ["保存", "Save"],
+  tf: ["タイムフリー", "Time-free"], tf_here: ["タイムフリーで聴く(この端末)", "Listen time-free (here)"], tf_pi: ["タイムフリーで聴く({pi})", "Listen time-free ({pi})"], tf_save: ["保存", "Save"],
+  live_here: ["リアルタイムで聴く(この端末)", "Listen live (here)"], live_pi: ["リアルタイムで聴く({pi})", "Listen live ({pi})"], onair: ["放送中", "On air"], wait: ["準備中…", "Preparing…"],
   tf_saving: ["保存を始めました。終わると「録音した番組」に入ります", "Saving started. It appears in Recordings when done"],
-  tf_ng: ["配信なしかも", "Maybe unavailable"], tf_note: ["終わった番組は、放送から 7 日までタイムフリーで聴けます(住んでいるエリアの局だけ。無料で聴ける時間に上限があります)。",
+  tf_ng: ["タイムフリー対象外", "Not available (time-free)"], tf_note: ["終わった番組は、放送から 7 日までタイムフリーで聴けます(住んでいるエリアの局だけ。無料で聴ける時間に上限があります)。",
     "Finished programs can be heard as time-free for 7 days (local stations only; the free plan has a listening-time limit)."],
   saves: ["タイムフリーの保存", "Time-free saves"], st_waiting: ["待機", "Waiting"], st_recording: ["保存中", "Saving"], st_done: ["完了", "Done"], st_failed: ["失敗", "Failed"],
   kw: ["キーワード予約", "Keyword recording"], kw_d: ["1 行に 1 つ。番組名・出演者に含まれる番組を自動で予約します(管理画面と同じ一覧です)。",
@@ -230,32 +231,37 @@ async function radioUi(info) {
     const ts = d => d.getFullYear() + [d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()].map(x => String(x).padStart(2, "0")).join("");
     const nowS = ts(now), week = ts(new Date(Date.now() - 7 * 86400000));
     g.innerHTML = `<p class="muted">${t("tf_note")}</p><div class="flist">${ps.map((p, i) => {
-      const past = p.to <= nowS, tf = past && p.ft >= week;
-      const btns = !past ? (info.reserve && p.ft > nowS ? `<button data-res="${i}">${t("reserve")}</button>` : "")
-        : tf ? `<button data-tfh="${i}">${t("tf_here")}</button><button data-tfp="${i}">${t("tf_pi")}</button>${info.reserve ? `<button data-tfs="${i}">${t("tf_save")}</button>` : ""}` : "";
-      if (past && !tf) return "";
+      const onair = p.ft <= nowS && p.to > nowS, past = p.to <= nowS, inweek = past && p.ft >= week;
+      if (past && !inweek) return "";
+      let btns = "";
+      if (onair) btns = `<button class="primary" data-live="${i}">▶ ${t("live_here")}</button><button data-livepi="${i}">▶ ${t("live_pi")}</button>${info.reserve ? `<button data-res="${i}">${t("reserve")}</button>` : ""}`;
+      else if (!past) btns = info.reserve ? `<button data-res="${i}">${t("reserve")}</button>` : "";
+      else if (!p.tf_ng) btns = `<button class="primary" data-tfh="${i}">⏪ ${t("tf_here")}</button><button data-tfp="${i}">⏪ ${t("tf_pi")}</button>${info.reserve ? `<button data-tfs="${i}">${t("tf_save")}</button>` : ""}`;
+      else btns = `<button disabled>${t("tf_ng")}</button>`;
       return `<div class="fnow" style="border-color:var(--line);background:transparent">
-        <b>${stamp(p.ft)}–${stamp(p.to).slice(6)}</b> ${esc(p.title)}${tf ? ` <span class="sub muted">${t("tf")}${p.tf_ng ? " · " + t("tf_ng") : ""}</span>` : ""}<span class="sub muted">${esc(p.pfm)}</span>
+        <b>${onair ? `🔴 ${t("onair")} ` : ""}${stamp(p.ft)}–${stamp(p.to).slice(6)}</b> ${esc(p.title)}<span class="sub muted">${esc(p.pfm)}</span>
         ${btns ? `<div class="fbtns">${btns}</div>` : ""}</div>`;
     }).join("")}</div>`;
     const target = p => `${p.station}:${p.ft}:${p.to}`;
-    g.querySelectorAll("[data-res]").forEach(b => b.onclick = async () => {
-      try { await post("/api/family/radio/reserve", ps[+b.dataset.res]); toast(t("reserved")); b.disabled = true; } catch (x) { toast(x.message); }
+    // 押してから始まるまで「準備中…」を出す(反応が遅いのか、だめなのかが分かるように)
+    const busy = (sel, fn) => g.querySelectorAll(sel).forEach(b => b.onclick = async () => {
+      const label = b.textContent; b.disabled = true; b.textContent = t("wait");
+      try { await fn(ps[+Object.values(b.dataset)[0]]); } catch (x) { toast(x.message); }
+      b.disabled = false; b.textContent = label;
     });
-    g.querySelectorAll("[data-tfh]").forEach(b => b.onclick = () => {
-      const p = ps[+b.dataset.tfh];
+    const waitHere = () => new Promise(ok => { const a = $("#fam-audio");
+      const done = () => { a.removeEventListener("playing", done); a.removeEventListener("error", done); clearTimeout(tm); ok(); };
+      const tm = setTimeout(done, 30000); a.addEventListener("playing", done); a.addEventListener("error", done); });
+    busy("[data-res]", async p => { await post("/api/family/radio/reserve", p); toast(t("reserved")); });
+    busy("[data-live]", async p => { playHere("/api/family/radio/live/" + p.station + "?fmt=mp3", name(p.station)); await waitHere(); });
+    busy("[data-livepi]", async p => { await post("/api/family/radio/local", {kind: "live", target: p.station}); radioUi(info); piNow(); });
+    busy("[data-tfh]", async p => {
+      await post("/api/family/radio/tf-check", {target: target(p)});   // 聴けないときは理由をすぐ出す
       playHere("/api/family/radio/tf?fmt=mp3&target=" + encodeURIComponent(target(p)), `${t("tf")} ${p.title}`);
+      await waitHere();
     });
-    g.querySelectorAll("[data-tfp]").forEach(b => b.onclick = async () => {
-      const p = ps[+b.dataset.tfp];
-      b.disabled = true;
-      try { await post("/api/family/radio/local", {kind: "timefree", target: target(p), title: p.title}); radioUi(info); piNow(); } catch (x) { toast(x.message); }
-      b.disabled = false;
-    });
-    g.querySelectorAll("[data-tfs]").forEach(b => b.onclick = async () => {
-      const p = ps[+b.dataset.tfs];
-      try { await post("/api/family/radio/tf-save", p); toast(t("tf_saving")); b.disabled = true; } catch (x) { toast(x.message); }
-    });
+    busy("[data-tfp]", async p => { await post("/api/family/radio/local", {kind: "timefree", target: target(p), title: p.title}); radioUi(info); piNow(); });
+    busy("[data-tfs]", async p => { await post("/api/family/radio/tf-save", p); toast(t("tf_saving")); });
   };
   dsel.onchange = loadGuide;
   act.querySelector("details").addEventListener("toggle", e => { if (e.target.open) loadGuide(); });
