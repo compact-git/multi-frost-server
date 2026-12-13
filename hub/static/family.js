@@ -17,6 +17,15 @@ const W = {
   pi_now: ["{pi}のスピーカーで再生中", "Playing on {pi}'s speaker"], here_now: ["この端末で再生中", "Playing on this device"], recs: ["録音した番組", "Recordings"], guide: ["今日の番組表", "Today's guide"],
   reserve: ["録音を予約", "Record"], reserved: ["予約しました", "Scheduled"], no_recs: ["まだありません", "None yet"],
   pick_station: ["放送局を選んでください", "Choose a station"],
+  guide_any: ["番組表(過去 7 日のタイムフリーも)", "Program guide (incl. time-free, past 7 days)"],
+  tf: ["タイムフリー", "Time-free"], tf_here: ["この端末で聴く", "Listen here"], tf_pi: ["{pi}で聴く", "Play on {pi}"], tf_save: ["保存", "Save"],
+  tf_saving: ["保存を始めました。終わると「録音した番組」に入ります", "Saving started. It appears in Recordings when done"],
+  tf_ng: ["配信なしかも", "Maybe unavailable"], tf_note: ["終わった番組は、放送から 7 日までタイムフリーで聴けます(住んでいるエリアの局だけ。無料で聴ける時間に上限があります)。",
+    "Finished programs can be heard as time-free for 7 days (local stations only; the free plan has a listening-time limit)."],
+  saves: ["タイムフリーの保存", "Time-free saves"], st_waiting: ["待機", "Waiting"], st_recording: ["保存中", "Saving"], st_done: ["完了", "Done"], st_failed: ["失敗", "Failed"],
+  kw: ["キーワード予約", "Keyword recording"], kw_d: ["1 行に 1 つ。番組名・出演者に含まれる番組を自動で予約します(管理画面と同じ一覧です)。",
+    "One per line. Programs whose title or cast contains a keyword are recorded automatically (same list as the admin page)."],
+  kw_save: ["保存", "Save"], kw_saved: ["保存しました", "Saved"],
   music: ["音楽", "Music"], music_d: ["NAS の曲を聴きます(Music Assistant)。画面の下で、聴く場所(この端末 / {pi}のスピーカー)を選べます。",
     "Listen to music from the NAS (Music Assistant). Choose where to play (this device / {pi}'s speaker) at the bottom of its screen."],
   music_open: ["Music Assistant を開く", "Open Music Assistant"],
@@ -161,22 +170,36 @@ async function radioUi(info) {
   st.stations.forEach(x => P.names[x.id] = x.name);
   if (first) piNow();   // 上の表示を局名で出し直す
   const name = id => (st.stations.find(s => s.id === id) || {}).name || id;
-  box.innerHTML = `${loc.playing ? `<div class="fnow">🔊 ${t("pi_now")}: <b>${esc(loc.what && loc.what.kind === "live" ? name(loc.what.target) : (loc.what || {}).target || "")}</b>
+  const wname = w => !w ? "" : w.kind === "live" ? name(w.target) : w.kind === "timefree" ? `${t("tf")} ${w.title || ""}` : (w.target || "");
+  box.innerHTML = `${loc.playing ? `<div class="fnow">🔊 ${t("pi_now")}: <b>${esc(wname(loc.what))}</b>
       <div class="fbtns"><button data-rstop>${t("stop")}</button></div>
       <div class="fvol">${t("vol")}<input type="range" min="0" max="150" value="${loc.volume || 80}" data-rvol></div></div>` : ""}
-    <div class="ftabs"><button data-rt="live" class="${R.tab === "live" ? "on" : ""}">${t("radio")}</button><button data-rt="recs" class="${R.tab === "recs" ? "on" : ""}">${t("recs")}</button></div>
+    <div class="ftabs"><button data-rt="live" class="${R.tab === "live" ? "on" : ""}">${t("radio")}</button><button data-rt="recs" class="${R.tab === "recs" ? "on" : ""}">${t("recs")}</button>${info.reserve ? `<button data-rt="kw" class="${R.tab === "kw" ? "on" : ""}">${t("kw")}</button>` : ""}</div>
     <div data-rbody></div>`;
   box.querySelectorAll("[data-rt]").forEach(b => b.onclick = () => { R.tab = b.dataset.rt; radioUi(info); });
   const stop = box.querySelector("[data-rstop]");
   if (stop) stop.onclick = stopPi;
   const vol = box.querySelector("[data-rvol]");
-  if (vol) vol.onchange = async () => { await post("/api/family/radio/local", {kind: loc.what.kind, target: loc.what.target, volume: +vol.value}).catch(e => toast(e.message)); };
+  if (vol) vol.onchange = async () => { if (loc.what.kind === "timefree") return;   // タイムフリーは頭からになるので、次の再生から
+    await post("/api/family/radio/local", {kind: loc.what.kind, target: loc.what.target, volume: +vol.value}).catch(e => toast(e.message)); };
   const body = box.querySelector("[data-rbody]");
+  if (R.tab === "kw" && info.reserve) {
+    const kws = await get("/api/family/radio/keywords").catch(() => []);
+    body.innerHTML = `<p class="muted">${t("kw_d")}</p><textarea data-kw rows="4" style="width:100%">${esc((kws || []).join("\n"))}</textarea>
+      <div class="fbtns"><button class="primary" data-kwsave>${t("kw_save")}</button></div>`;
+    body.querySelector("[data-kwsave]").onclick = async () => {
+      try { await post("/api/family/radio/keywords", {keywords: body.querySelector("[data-kw]").value.split("\n")}); toast(t("kw_saved")); } catch (x) { toast(x.message); }
+    };
+    return;
+  }
   if (R.tab === "recs") {
     const recs = await get("/api/family/radio/recordings").catch(() => []);
+    const saves = await get("/api/family/radio/saves").catch(() => []);
     const list = (Array.isArray(recs) ? recs : recs.recordings || []);
-    body.innerHTML = list.length ? `<div class="flist">${list.slice(0, 50).map(r => `<button data-rec="${esc(r.name)}">${esc(r.name.replace(/\.m4a$/, ""))}</button>`).join("")}</div>`
-      : `<p class="muted">${t("no_recs")}</p>`;
+    const sv = (saves || []).filter(x => x.state !== "done").slice(0, 10);
+    body.innerHTML = (sv.length ? `<p class="muted">${t("saves")}</p><div class="flist">${sv.map(x => `<div class="fnow" style="border-color:var(--line);background:transparent">${esc(x.title)} <span class="sub muted">${t("st_" + x.state) || esc(x.state)}${x.error ? " — " + esc(x.error) : ""}</span></div>`).join("")}</div>` : "")
+      + (list.length ? `<div class="flist">${list.slice(0, 50).map(r => `<button data-rec="${esc(r.name)}">${esc(r.name.replace(/\.m4a$/, ""))}</button>`).join("")}</div>`
+      : `<p class="muted">${t("no_recs")}</p>`);
     body.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => playHere("/api/family/radio/file/" + encodeURIComponent(b.dataset.rec), b.dataset.rec.replace(/\.m4a$/, "")));
     return;
   }
@@ -186,27 +209,56 @@ async function radioUi(info) {
   const act = body.querySelector("[data-ract]");
   if (!R.station) { act.innerHTML = `<p class="muted">${t("pick_station")}</p>`; return; }
   act.innerHTML = `<div class="fbtns"><button class="primary" data-here>${t("here")}</button><button data-pi>${t("onpi")}</button></div>
-    <details class="fhow"><summary>${t("guide")}</summary><div data-guide>…</div></details>`;
+    <details class="fhow"><summary>${t("guide_any")}</summary><select data-gdate style="margin:6px 0"></select><div data-guide>…</div></details>`;
   act.querySelector("[data-here]").onclick = () => playHere("/api/family/radio/live/" + R.station + "?fmt=mp3", name(R.station));
   act.querySelector("[data-pi]").onclick = async () => {
     try { await post("/api/family/radio/local", {kind: "live", target: R.station}); radioUi(info); piNow(); } catch (e) { toast(e.message); }
   };
-  act.querySelector("details").addEventListener("toggle", async e => {
-    if (!e.target.open) return;
+  // 日付:過去 7 日(タイムフリー)から今日まで。radiko の 1 日は朝 5 時から
+  const ymd = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+  const base = new Date(); if (base.getHours() < 5) base.setDate(base.getDate() - 1);
+  const dsel = act.querySelector("[data-gdate]");
+  for (let i = -7; i <= 1; i++) { const d = new Date(base); d.setDate(d.getDate() + i);
+    dsel.insertAdjacentHTML("beforeend", `<option value="${ymd(d)}" ${i === 0 ? "selected" : ""}>${d.getMonth() + 1}/${d.getDate()}</option>`); }
+  if (R.date) dsel.value = R.date;
+  const loadGuide = async () => {
     const g = act.querySelector("[data-guide]");
+    R.date = dsel.value;
     let ps;
-    try { ps = await get("/api/family/radio/programs?station=" + encodeURIComponent(R.station)); } catch (x) { g.textContent = x.message; return; }
-    const now = new Date(), stamp = d => `${d.slice(8, 10)}:${d.slice(10, 12)}`;
-    const nowS = now.getFullYear() + String(now.getMonth() + 1).padStart(2, "0") + String(now.getDate()).padStart(2, "0") + String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0") + "00";
-    g.innerHTML = `<div class="flist">${ps.filter(p => p.to > nowS).map((p, i) => `<div class="fnow" style="border-color:var(--line);background:transparent">
-        <b>${stamp(p.ft)}–${stamp(p.to)}</b> ${esc(p.title)}<span class="sub muted">${esc(p.pfm)}</span>
-        ${info.reserve && p.ft > nowS ? `<div class="fbtns"><button data-res="${i}">${t("reserve")}</button></div>` : ""}</div>`).join("")}</div>`;
-    const future = ps.filter(p => p.to > nowS);
+    try { ps = await get("/api/family/radio/programs?station=" + encodeURIComponent(R.station) + "&date=" + dsel.value); } catch (x) { g.textContent = x.message; return; }
+    const now = new Date(), stamp = d => `${d.slice(4, 6)}/${d.slice(6, 8)} ${d.slice(8, 10)}:${d.slice(10, 12)}`;
+    const ts = d => d.getFullYear() + [d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()].map(x => String(x).padStart(2, "0")).join("");
+    const nowS = ts(now), week = ts(new Date(Date.now() - 7 * 86400000));
+    g.innerHTML = `<p class="muted">${t("tf_note")}</p><div class="flist">${ps.map((p, i) => {
+      const past = p.to <= nowS, tf = past && p.ft >= week;
+      const btns = !past ? (info.reserve && p.ft > nowS ? `<button data-res="${i}">${t("reserve")}</button>` : "")
+        : tf ? `<button data-tfh="${i}">${t("tf_here")}</button><button data-tfp="${i}">${t("tf_pi")}</button>${info.reserve ? `<button data-tfs="${i}">${t("tf_save")}</button>` : ""}` : "";
+      if (past && !tf) return "";
+      return `<div class="fnow" style="border-color:var(--line);background:transparent">
+        <b>${stamp(p.ft)}–${stamp(p.to).slice(6)}</b> ${esc(p.title)}${tf ? ` <span class="sub muted">${t("tf")}${p.tf_ng ? " · " + t("tf_ng") : ""}</span>` : ""}<span class="sub muted">${esc(p.pfm)}</span>
+        ${btns ? `<div class="fbtns">${btns}</div>` : ""}</div>`;
+    }).join("")}</div>`;
+    const target = p => `${p.station}:${p.ft}:${p.to}`;
     g.querySelectorAll("[data-res]").forEach(b => b.onclick = async () => {
-      const p = future[+b.dataset.res];
-      try { await post("/api/family/radio/reserve", p); toast(t("reserved")); b.disabled = true; } catch (x) { toast(x.message); }
+      try { await post("/api/family/radio/reserve", ps[+b.dataset.res]); toast(t("reserved")); b.disabled = true; } catch (x) { toast(x.message); }
     });
-  });
+    g.querySelectorAll("[data-tfh]").forEach(b => b.onclick = () => {
+      const p = ps[+b.dataset.tfh];
+      playHere("/api/family/radio/tf?fmt=mp3&target=" + encodeURIComponent(target(p)), `${t("tf")} ${p.title}`);
+    });
+    g.querySelectorAll("[data-tfp]").forEach(b => b.onclick = async () => {
+      const p = ps[+b.dataset.tfp];
+      b.disabled = true;
+      try { await post("/api/family/radio/local", {kind: "timefree", target: target(p), title: p.title}); radioUi(info); piNow(); } catch (x) { toast(x.message); }
+      b.disabled = false;
+    });
+    g.querySelectorAll("[data-tfs]").forEach(b => b.onclick = async () => {
+      const p = ps[+b.dataset.tfs];
+      try { await post("/api/family/radio/tf-save", p); toast(t("tf_saving")); b.disabled = true; } catch (x) { toast(x.message); }
+    });
+  };
+  dsel.onchange = loadGuide;
+  act.querySelector("details").addEventListener("toggle", e => { if (e.target.open) loadGuide(); });
 }
 // ------------------------------------------------------------ 再生中の表示(画面の上に出したまま)
 function playHere(url, title) {
@@ -229,7 +281,7 @@ async function piNow() {
   const row = $("#fam-pi");
   if (loc.playing) {
     const w = loc.what || {};
-    $("#fam-pi-t").textContent = `${t("pi_now")}: ${w.kind === "live" ? (P.names[w.target] || w.target || "") : (w.target || "").replace(/\.m4a$/, "")}`;
+    $("#fam-pi-t").textContent = `${t("pi_now")}: ${w.kind === "live" ? (P.names[w.target] || w.target || "") : w.kind === "timefree" ? `${t("tf")} ${w.title || ""}` : (w.target || "").replace(/\.m4a$/, "")}`;
     row.classList.remove("hidden");
   } else row.classList.add("hidden");
   P.timer = setTimeout(piNow, loc.playing ? 10000 : 30000);

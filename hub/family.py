@@ -146,3 +146,38 @@ def radio_reserve(d):
         raise ValueError("bad program")
     p["title"], p["pfm"] = p["title"][:200], p["pfm"][:200]
     return radio.add_reservation(p, source="family")
+
+
+def _need_reserve():
+    if not settings()["radio_reserve"]:
+        raise RuntimeError("家族向けのページからの予約・保存は、管理者が止めています")
+
+
+def radio_keywords(kws):
+    """キーワード自動予約の一覧を書き換える(管理画面と同じ一覧)。"""
+    import threading
+    import radio
+    _need_reserve()
+    if not isinstance(kws, list):
+        raise ValueError("bad keywords")
+    radio.set_keywords([str(k)[:60] for k in kws][:50])
+    threading.Thread(target=radio.apply_keywords, daemon=True).start()
+    return radio.keywords()
+
+
+def radio_tf_save(d):
+    """タイムフリーの番組を保存する。"""
+    import radio
+    _need_reserve()
+    p = {k: str(d.get(k) or "") for k in ("station", "ft", "to", "title", "pfm")}
+    p["title"], p["pfm"] = p["title"][:200], p["pfm"][:200]
+    return radio.add_timefree(p, source="family")
+
+
+def radio_saves():
+    """タイムフリーの保存の状態(新しい順に 20 件。家族向けに出すのは名前と状態だけ)。"""
+    import radio
+    out = [{"title": r.get("title", ""), "station": r["station"], "ft": r["ft"], "state": r["state"],
+            "error": r.get("error", "")} for r in radio.reservations() if r.get("kind") == "timefree"]
+    out.sort(key=lambda x: x["ft"], reverse=True)
+    return out[:20]

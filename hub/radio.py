@@ -4,6 +4,8 @@
 - ライブ聴取: Pi が受信した AAC をそのままブラウザへ中継(再エンコードなし)
 - 予約録音: 番組表から選択/キーワード自動予約。同じ番組の重複予約は不可(登録順優先)
 - 録音失敗時は放送終了後にタイムフリーで取り直す
+- タイムフリー:過去 7 日の番組を聴く(Pi・ブラウザ)・保存する(無料の範囲=住んでいるエリアの局だけ。
+  無料版は聴ける時間に上限がある。取れないときは radiko の応答から理由を出す)
 - 保存先: データ保存先/radio(NAS・Nextcloud・メディアサーバーから見える)。録音の保存先(クラウドストレージ・NAS)を選ぶと、終わるたびにそこへ移す
 """
 import base64
@@ -104,7 +106,9 @@ def _parse_progs(raw, sid):
     root = ET.fromstring(raw)
     out = []
     for p in root.iter("prog"):
+        ng = (p.findtext("ts_in_ng") or "").strip()
         out.append({"station": sid, "ft": p.get("ft"), "to": p.get("to"),
+                    "tf_ng": ng not in ("", "0"),   # タイムフリーで配信されない印(試すことはできる)
                     "title": (p.findtext("title") or "").strip(),
                     "pfm": (p.findtext("pfm") or "").strip(),
                     "info": re.sub(r"<[^>]+>", "", p.findtext("info") or "")[:300]})
@@ -143,6 +147,65 @@ def live_url(sid):
 
 def timefree_url(sid, ft, to):
     return f"https://radiko.jp/v2/api/ts/playlist.m3u8?station_id={sid}&l=15&ft={ft}&to={to}"
+
+
+TF_DAYS = 7
+
+
+def tf_parse(target):
+    """「局:開始:終了」(例 TBS:20261213010000:20261213030000)を分ける。"""
+    m = re.fullmatch(r"([A-Z0-9\-_]+):(\d{14}):(\d{14})", target or "")
+    if not m:
+        raise ValueError("bad timefree target")
+    return m.group(1), m.group(2), m.group(3)
+
+
+def tf_check(sid, ft, to):
+    """タイムフリーで取れるかを radiko に確かめる。取れなければ理由つきで RuntimeError。"""
+    if not re.fullmatch(r"[A-Z0-9\-_]+", sid) or not re.fullmatch(r"\d{14}", ft) or not re.fullmatch(r"\d{14}", to):
+        raise ValueError("bad program")
+    now = dt.datetime.now()
+    if _ts(to) > now:
+        raise RuntimeError("まだ終わっていない番組です。終わってから聴けます(録音は「予約」で)")
+    if _ts(ft) < now - dt.timedelta(days=TF_DAYS):
+        raise RuntimeError("タイムフリーで聴けるのは、放送から 7 日以内の番組です")
+    if sid not in [x["id"] for x in stations()["stations"]]:
+        raise RuntimeError("住んでいるエリアの外の局です(無料のタイムフリーは、エリアの中の局だけです)")
+    token, _ = auth()
+    req = urllib.request.Request(timefree_url(sid, ft, to), headers={"User-Agent": UA, "X-Radiko-AuthToken": token})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            text = r.read(20000).decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as e:
+        body = e.read(500).decode("utf-8", errors="replace")
+        log(f"タイムフリー {sid} {ft}: HTTP {e.code} {body[:120]}")
+        if e.code == 403:
+            raise RuntimeError("radiko が聴くことを認めませんでした。無料で聴ける時間の上限に達したか、"
+                               "エリアの外の扱いになっている可能性があります") from None
+        if e.code in (400, 404):
+            raise RuntimeError("この番組はタイムフリーで配信されていません(権利の都合など)。"
+                               "または、7 日を過ぎています") from None
+        raise RuntimeError(f"radiko が受け付けませんでした(HTTP {e.code})") from None
+    if "#EXTM3U" not in text:
+        raise RuntimeError("この番組はタイムフリーで配信されていない可能性があります(radiko の応答が再生リストではありません)")
+    return True
+
+
+def tf_puller(sid, ft, to):
+    # タイムフリーは番組の頭から全部取る(back を大きくして、最初の再生リストの分も捨てない)
+    return make_puller(sid, back=10 ** 6, create=timefree_url(sid, ft, to))
+
+
+def open_timefree(target, fmt="mp3"):
+    """タイムフリーの番組をブラウザへ流す(open_live と同じ形)。"""
+    sid, ft, to = tf_parse(target)
+    tf_check(sid, ft, to)
+    if fmt == "aac":
+        out, ctype = ["-c:a", "copy", "-f", "adts"], "audio/aac"
+    else:
+        out, ctype = ["-c:a", "libmp3lame", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-f", "mp3"], "audio/mpeg"
+    feed = Feed(tf_puller(sid, ft, to), ["-vn", *out, "pipe:1"], f"タイムフリー {sid}")
+    return feed, ctype
 
 
 _HLS_OPTS = None
@@ -419,12 +482,14 @@ def local_stop():
                 pass
 
 
-def local_play(kind, target, device=None, volume=80):
-    """kind: live(target=局ID)/ file(target=録音ファイル名)"""
+def local_play(kind, target, device=None, volume=80, title=None):
+    """kind: live(target=局ID)/ file(target=録音ファイル名)/ timefree(target=局:開始:終了)"""
     if game_on():
         raise RuntimeError("レトロゲームを使用中のため、Pi 本体では再生できません。ブラウザで再生してください")
+    if kind == "timefree":
+        tf_check(*tf_parse(target))      # 取れないときは、ここで理由を出す
     with _LOCAL_LOCK:
-        return _local_play(kind, target, device, volume)
+        return _local_play(kind, target, device, volume, title)
 
 
 DUCK = {"what": None}
@@ -446,7 +511,7 @@ def duck(on):
                 log(f"AI アシスタントのあとの再開に失敗: {e}")
 
 
-def _local_play(kind, target, device, volume):
+def _local_play(kind, target, device, volume, title=None):
     local_stop()
     devs = audio_devices()
     if not devs:
@@ -460,6 +525,9 @@ def _local_play(kind, target, device, volume):
             raise ValueError("bad station")
         url = target
         proc = Feed(make_puller(target), out, f"Pi 再生 {target}", stdout=subprocess.DEVNULL)
+    elif kind == "timefree":
+        sid, ft, to = tf_parse(target)
+        proc = Feed(tf_puller(sid, ft, to), out, f"Pi 再生 タイムフリー {sid}", stdout=subprocess.DEVNULL)
     else:
         path = find_rec(target)
         if not path:
@@ -469,9 +537,11 @@ def _local_play(kind, target, device, volume):
         _drain_stderr(proc, f"Pi 再生 {os.path.basename(target)}")
     label = target
     _LOCAL_ALL.append(proc)
-    LOCAL.update(proc=proc, what={"kind": kind, "target": label}, device=device, volume=volume,
-                 started=time.time())
-    time.sleep(4 if kind == "live" else 1.5)
+    what = {"kind": kind, "target": label}
+    if title:
+        what["title"] = str(title)[:200]
+    LOCAL.update(proc=proc, what=what, device=device, volume=volume, started=time.time())
+    time.sleep(4 if kind in ("live", "timefree") else 1.5)
     if proc.poll() is not None:
         if url:
             diagnose_station(url)
@@ -514,6 +584,25 @@ def add_reservation(p, source="manual"):
         res.sort(key=lambda r: r["ft"])
         _save(RES_PATH, res)
         return True
+
+
+def add_timefree(p, source="manual"):
+    """タイムフリーの番組を保存する(予約の一覧に「タイムフリー」として入れ、すぐ取りに行く)。"""
+    sid, ft, to = str(p.get("station") or ""), str(p.get("ft") or ""), str(p.get("to") or "")
+    tf_check(sid, ft, to)
+    with _lock:
+        res = reservations()
+        for r in res:
+            if r["station"] == sid and r["ft"] == ft:
+                if r["state"] in ("waiting", "recording") or (r["state"] == "done" and find_rec(r.get("file", ""))):
+                    raise RuntimeError("この番組は、もう保存してあるか、保存中です")
+        res = [r for r in res if not (r["station"] == sid and r["ft"] == ft)]   # 失敗した前のものは置き換える
+        res.append({"id": secrets.token_hex(6), "station": sid, "ft": ft, "to": to,
+                    "title": str(p.get("title") or "")[:200], "pfm": str(p.get("pfm") or "")[:200],
+                    "source": source, "kind": "timefree", "state": "waiting", "saved_at": time.time()})
+        res.sort(key=lambda r: r["ft"])
+        _save(RES_PATH, res)
+    return True
 
 
 def remove_reservation(rid):
@@ -623,19 +712,60 @@ def _record(r):
         diagnose_station(r["station"])
         log(f"ライブ録音が不完全のため、タイムフリーで取り直します: {r['title']}")
         time.sleep(max(0, (to - dt.datetime.now()).total_seconds()) + 120)
-        feed = Feed(make_puller(r["station"], create=timefree_url(r["station"], r["ft"], r["to"])),
+        feed = Feed(tf_puller(r["station"], r["ft"], r["to"]),
                     ["-vn", "-c:a", "copy", "-bsf:a", "aac_adtstoasc", "-metadata", f"title={r['title']}",
                      "-y", out], f"タイムフリー {r['station']}", stdout=subprocess.DEVNULL)
         while feed.poll() is None and not feed.puller.ended:
             time.sleep(1)
         rc = feed.finish(timeout=120)
         ok = rc == 0 and os.path.exists(out) and os.path.getsize(out) > 0
+    _finish(r, out, ok)
+
+
+_TF_SEM = threading.Semaphore(2)   # タイムフリーの保存は同時に 2 つまで
+
+
+def _record_tf(r):
+    """タイムフリーの番組を保存する(放送の長さより速く取れる)。"""
+    with _TF_SEM:
+        ft, to = _ts(r["ft"]), _ts(r["to"])
+        out = os.path.join(rec_dir(), f"{r['ft'][:8]}_{r['ft'][8:12]}_{r['station']}_{_safe(r['title'])}.m4a")
+        _RECORDING_NOW.add(out)
+        _update(r["id"], state="recording", file=os.path.basename(out))
+        log(f"タイムフリーの保存開始: {r['station']} {r['title']}")
+        try:
+            tf_check(r["station"], r["ft"], r["to"])
+        except Exception as e:  # noqa: BLE001
+            _RECORDING_NOW.discard(out)
+            _update(r["id"], state="failed", error=str(e))
+            log(f"タイムフリーの保存失敗: {r['title']}: {e}")
+            return
+        feed = Feed(tf_puller(r["station"], r["ft"], r["to"]),
+                    ["-vn", "-c:a", "copy", "-bsf:a", "aac_adtstoasc", "-metadata", f"title={r['title']}",
+                     "-metadata", f"artist={r.get('pfm', '')}", "-y", out], f"タイムフリー保存 {r['station']}",
+                    stdout=subprocess.DEVNULL)
+        limit = time.time() + (to - ft).total_seconds() * 2 + 600
+        while feed.poll() is None and not feed.puller.ended and time.time() < limit:
+            time.sleep(1)
+        rc = feed.finish(timeout=120)
+        expected = (to - ft).total_seconds()
+        ok = rc == 0 and os.path.exists(out) and os.path.getsize(out) > expected * 4000
+        if not ok and os.path.exists(out):
+            try:
+                os.remove(out)
+            except OSError:
+                pass
+        _finish(r, out, ok, err="" if ok else "途中までしか取れませんでした。無料で聴ける時間の上限に達したか、"
+                                                "通信が切れた可能性があります。ラジオの「ログ」を確認してください")
+
+
+def _finish(r, out, ok, err=""):
     if not ok:
         _RECORDING_NOW.discard(out)
-        _update(r["id"], state="failed")
+        _update(r["id"], state="failed", **({"error": err} if err else {}))
         log(f"録音失敗: {r['title']}")
         return
-    _update(r["id"], state="done")
+    _update(r["id"], state="done", error="")
     log(f"録音完了: {os.path.basename(out)}")
     _RECORDING_NOW.discard(out)
     if sending():
@@ -830,6 +960,10 @@ def scheduler():
                 now = dt.datetime.now()
                 nows = now.strftime("%Y%m%d%H%M%S")
                 for r in reservations():
+                    if r["state"] == "waiting" and r.get("kind") == "timefree":
+                        _update(r["id"], state="recording")
+                        threading.Thread(target=_record_tf, args=(r,), daemon=True).start()
+                        continue
                     if r["state"] == "waiting" and r["ft"] <= (now + dt.timedelta(seconds=5)).strftime("%Y%m%d%H%M%S"):
                         if r["to"] <= nows:
                             _update(r["id"], state="missed")
@@ -840,7 +974,8 @@ def scheduler():
                 limit = (now - dt.timedelta(days=7)).strftime("%Y%m%d%H%M%S")
                 with _lock:
                     res = reservations()
-                    keep = [r for r in res if r["state"] in ("waiting", "recording") or r["to"] > limit]
+                    keep = [r for r in res if r["state"] in ("waiting", "recording") or r["to"] > limit
+                            or (r.get("kind") == "timefree" and r.get("saved_at", 0) > time.time() - 7 * 86400)]
                     if len(keep) != len(res):
                         _save(RES_PATH, keep)
                 if time.time() - last_deliver > 300:   # Pi に残った録音を保存先へ送り直す
@@ -862,6 +997,6 @@ def start():
         now = dt.datetime.now().strftime("%Y%m%d%H%M%S")
         for r in res:
             if r["state"] == "recording":
-                r["state"] = "waiting" if r["to"] > now else "failed"
+                r["state"] = "waiting" if (r["to"] > now or r.get("kind") == "timefree") else "failed"
         _save(RES_PATH, res)
     threading.Thread(target=scheduler, daemon=True).start()

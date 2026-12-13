@@ -1080,8 +1080,8 @@ async function loadRadio() {
     $("#out").onchange = () => { store.set("mfs_out", $("#out").value); applyOut(); };
     $("#out-fmt").onchange = () => store.set("mfs_fmt", $("#out-fmt").value);
     $("#pi-stop").onclick = piStop;
-    $("#pi-vol").onchange = () => { store.set("mfs_vol", $("#pi-vol").value); const w = piState && piState.what; if (piState && piState.playing && w) piPlay(w.kind, w.target); };
-    $("#pi-dev").onchange = () => { store.set("mfs_dev", $("#pi-dev").value); const w = piState && piState.what; if (piState && piState.playing && w) piPlay(w.kind, w.target); };
+    $("#pi-vol").onchange = () => { store.set("mfs_vol", $("#pi-vol").value); const w = piState && piState.what; if (piState && piState.playing && w && w.kind !== "timefree") piPlay(w.kind, w.target, w.title); };
+    $("#pi-dev").onchange = () => { store.set("mfs_dev", $("#pi-dev").value); const w = piState && piState.what; if (piState && piState.playing && w && w.kind !== "timefree") piPlay(w.kind, w.target, w.title); };
     $("#pi-vol").value = store.get("mfs_vol", "80");
     applyOut();
     $("#pg-station").innerHTML = st.stations.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
@@ -1102,21 +1102,38 @@ async function loadRadio() {
   $("#radio-log").textContent = (await api("/api/radio/log")).join("\n");
 }
 
+// 終わった番組(7 日以内)はタイムフリーで「聴く」「保存」、まだの番組は「予約」
+const ymdhms = d => d.getFullYear() + [d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()].map(x => String(x).padStart(2, "0")).join("");
+const tfTarget = p => `${p.station}:${p.ft}:${p.to}`;
 async function loadPrograms() {
   const list = await api(`/api/radio/programs?station=${encodeURIComponent($("#pg-station").value)}&date=${$("#pg-date").value}`);
-  $("#programs").innerHTML = list.map((p, i) =>
-    `<div class="item"><div class="t"><b>${esc(p.title)}</b><span>${fmtT(p.ft)}–${p.to.slice(8, 10)}:${p.to.slice(10, 12)} ${esc(p.pfm)}</span></div>
-     <button data-i="${i}">${t("reserve")}</button></div>`).join("");
-  $("#programs").querySelectorAll("button").forEach(b => b.onclick = async () => {
-    try { await post("/api/radio/reservations", list[+b.dataset.i]); b.disabled = true; loadRes(); } catch (e) { toast(e.message); }
+  const now = ymdhms(new Date()), week = ymdhms(new Date(Date.now() - 7 * 86400000));
+  $("#programs").innerHTML = list.map((p, i) => {
+    const past = p.to <= now, tf = past && p.ft >= week;
+    const btns = !past ? `<button data-a="res" data-i="${i}">${t("reserve")}</button>`
+      : tf ? `<button data-a="tfplay" data-i="${i}">${t("tf_play")}</button><button data-a="tfsave" data-i="${i}">${t("tf_save")}</button>` : "";
+    return `<div class="item"><div class="t"><b>${esc(p.title)}</b><span>${fmtT(p.ft)}–${p.to.slice(8, 10)}:${p.to.slice(10, 12)} ${esc(p.pfm)}
+      ${tf && p.tf_ng ? ` <span class="chip warn" title="${esc(t("tf_ng_d"))}">${t("tf_ng")}</span>` : ""}</span></div>${btns}</div>`;
+  }).join("");
+  $("#programs").querySelectorAll("button[data-a]").forEach(b => b.onclick = async () => {
+    const p = list[+b.dataset.i];
+    try {
+      if (b.dataset.a === "res") { await post("/api/radio/reservations", p); b.disabled = true; loadRes(); }
+      if (b.dataset.a === "tfsave") { await post("/api/radio/timefree", p); b.disabled = true; toast(t("tf_saving")); loadRes(); }
+      if (b.dataset.a === "tfplay") {
+        $("#play-err").textContent = "";
+        if (outMode() === "pi") { await piPlay("timefree", tfTarget(p), p.title); return; }
+        const pl = $("#player"); pl.src = `/api/radio/tf?target=${encodeURIComponent(tfTarget(p))}&fmt=${$("#out-fmt").value}&t=${Date.now()}`; pl.play().catch(() => {});
+      }
+    } catch (e) { toast(e.message); }
   });
 }
 
 async function loadRes() {
   const res = await api("/api/radio/reservations");
   $("#reservations").innerHTML = res.map(r =>
-    `<div class="item"><div class="t"><b>${esc(r.title)}</b><span>${fmtT(r.ft)} ${esc(r.station)} ${r.source === "keyword" ? "🔑" : ""}</span></div>
-     <span class="chip ${r.state === "done" ? "ok" : r.state === "failed" || r.state === "missed" ? "ng" : r.state === "recording" ? "warn" : ""}">${t("st_" + r.state)}</span>
+    `<div class="item"><div class="t"><b>${esc(r.title)}</b><span>${fmtT(r.ft)} ${esc(r.station)} ${r.source === "keyword" ? "🔑" : ""}${r.source === "family" ? "🏠" : ""}${r.kind === "timefree" ? ` <span class="chip">${t("tf")}</span>` : ""}${r.error ? `<br><span class="err">${esc(r.error)}</span>` : ""}</span></div>
+     <span class="chip ${r.state === "done" ? "ok" : r.state === "failed" || r.state === "missed" ? "ng" : r.state === "recording" ? "warn" : ""}">${t(r.kind === "timefree" && r.state === "recording" ? "st_saving" : "st_" + r.state)}</span>
      ${r.state === "waiting" ? `<button data-id="${esc(r.id)}">${t("del")}</button>` : ""}</div>`).join("");
   $("#reservations").querySelectorAll("button").forEach(b => b.onclick = async () => {
     await api("/api/radio/reservations", {method: "DELETE", body: {id: b.dataset.id}}); loadRes();
@@ -1576,12 +1593,12 @@ async function refreshPi() {
                                          : `<option value="">${t("pi_nodev")}</option>`;
   if (want && piState.devices.some(d => d.id === want)) sel.value = want;
   const w = piState.what;
-  $("#pi-now").textContent = piState.playing ? `${t("pi_playing")} ${w.kind === "live" ? w.target : w.target}` : t("pi_idle");
+  $("#pi-now").textContent = piState.playing ? `${t("pi_playing")} ${w.kind === "timefree" ? `${t("tf")} ${w.title || w.target}` : w.target}` : t("pi_idle");
   $("#stations").querySelectorAll("button").forEach(b => b.classList.toggle("on", !!(piState.playing && w.kind === "live" && w.target === b.dataset.sid)));
 }
-async function piPlay(kind, target) {
+async function piPlay(kind, target, title) {
   $("#play-err").textContent = "";
-  try { await post("/api/radio/local", {kind, target, device: $("#pi-dev").value, volume: +$("#pi-vol").value}); }
+  try { await post("/api/radio/local", {kind, target, title, device: $("#pi-dev").value, volume: +$("#pi-vol").value}); }
   catch (e) { $("#play-err").textContent = e.message; $("#radio-log").textContent = (await api("/api/radio/log")).join("\n"); }
   refreshPi();
 }

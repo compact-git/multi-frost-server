@@ -231,6 +231,12 @@ class Handler(BaseHTTPRequestHandler):
                 m = re.fullmatch(r"live/([A-Z0-9\-_]+)", sub)
                 if m:
                     return self.stream_live(m.group(1), q.get("fmt", "mp3"))
+                if sub == "tf":   # タイムフリーをこの端末で聴く
+                    return self.stream_live(q.get("target", ""), q.get("fmt", "mp3"), timefree=True)
+                if sub == "keywords":
+                    return self.send_json(radio.keywords() if family.settings()["radio_reserve"] else [])
+                if sub == "saves":   # タイムフリーの保存の状態(最近のもの)
+                    return self.send_json(family.radio_saves())
                 m = re.fullmatch(r"file/(.+)", sub)
                 if m:
                     f = radio.find_rec(os.path.basename(unquote(m.group(1))))
@@ -248,9 +254,13 @@ class Handler(BaseHTTPRequestHandler):
             if d.get("action") == "stop":
                 radio.local_stop()
             else:
-                radio.local_play(d.get("kind", "live"), d.get("target", ""), None, d.get("volume", 80))
+                radio.local_play(d.get("kind", "live"), d.get("target", ""), None, d.get("volume", 80), d.get("title"))
             st = radio.local_status()
             return self.send_json({k: st[k] for k in ("playing", "what", "volume", "game_on")})
+        if p == "/api/family/radio/keywords" and need("radio"):
+            return self.send_json(family.radio_keywords(d.get("keywords", [])))
+        if p == "/api/family/radio/tf-save" and need("radio"):
+            return self.send_json({"ok": family.radio_tf_save(d)})
         if p == "/api/family/radio/reserve" and need("radio"):
             ok = family.radio_reserve(d)
             return self.send_json({"ok": ok}) if ok else self.err("重複している、または終了済みの番組です")
@@ -372,6 +382,8 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/radio/live/([A-Z0-9\-_]+)", p)
         if m:
             return self.stream_live(m.group(1), q.get("fmt", "mp3"))
+        if p == "/api/radio/tf":   # タイムフリーをブラウザで聴く(target=局:開始:終了)
+            return self.stream_live(q.get("target", ""), q.get("fmt", "mp3"), timefree=True)
         if p == "/api/radio/reservations":
             return self.send_json(radio.reservations())
         if p == "/api/radio/keywords":
@@ -462,13 +474,17 @@ class Handler(BaseHTTPRequestHandler):
                                    "docker": modules.docker_ready()})
         return self.err("not found", 404)
 
-    def stream_live(self, sid, fmt):
-        proc, ctype = radio.open_live(sid, fmt)
+    def stream_live(self, sid, fmt, timefree=False):
+        try:
+            proc, ctype = radio.open_timefree(sid, fmt) if timefree else radio.open_live(sid, fmt)
+        except RuntimeError as e:
+            return self.err(str(e), 409)
         first = proc.stdout.read(4096)
         if not first:
             proc.kill()
             time.sleep(0.3)
-            radio.diagnose_station(getattr(proc, "diag_sid", "") or sid)
+            if not timefree:
+                radio.diagnose_station(getattr(proc, "diag_sid", "") or sid)
             return self.err("受信できませんでした。ラジオの「ログ」を確認してください", 502)
         self.send_response(200)
         self.send_header("Content-Type", ctype)
@@ -830,6 +846,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True})
             ok = radio.add_reservation(d)
             return self.send_json({"ok": ok}) if ok else self.err("重複している、または終了済みの番組です")
+        if p == "/api/radio/timefree":   # タイムフリーの番組を保存
+            return self.send_json({"ok": radio.add_timefree(self.body_json(), "manual")})
         if p == "/api/radio/keywords":
             radio.set_keywords(self.body_json().get("keywords", []))
             threading.Thread(target=radio.apply_keywords, daemon=True).start()
@@ -851,7 +869,7 @@ class Handler(BaseHTTPRequestHandler):
                 radio.local_stop()
                 return self.send_json(radio.local_status())
             return self.send_json(radio.local_play(d.get("kind", "live"), d.get("target", ""),
-                                                   d.get("device"), d.get("volume", 80)))
+                                                   d.get("device"), d.get("volume", 80), d.get("title")))
         # ---- ターミナル(開くたびに管理パスワードの再入力が必要)
         if p == "/api/term/open":
             d = self.body_json()
