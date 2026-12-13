@@ -257,6 +257,7 @@ bindLicenses();
   if (!sel || !window.mfsTheme) return;
   sel.value = mfsTheme.get();
   sel.onchange = () => mfsTheme.set(sel.value);
+  window.addEventListener("mfs-theme", () => { sel.value = mfsTheme.get(); });   // タイトルの横のボタンで変えたとき
 })();
 
 // ------------------------------------------------------------ フリーズの見張り

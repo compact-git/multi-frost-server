@@ -321,3 +321,10 @@ ol.faorder li{display:flex;align-items:center;gap:6px;padding:2px 6px;border:1px
 ol.faorder li label{flex:1;margin:4px 0}
 ol.faorder li button{padding:2px 9px;font-size:12px}
 .lockbar{border:1px solid var(--warn);background:rgba(255,207,110,.1);color:var(--warn);border-radius:10px;padding:6px 10px;margin:6px 0;font-weight:600}
+
+/* タイトルの横の小さなボタン(家族向けのページ・画面の色) */
+.hdbtn{flex:none;width:auto;min-width:0;margin:0 0 0 4px;padding:4px 9px;font-size:16px;line-height:1.2;border-radius:999px}
+.item button{flex:none;width:auto;margin-top:0;white-space:nowrap}   /* 一覧の行のボタンは、文字の欄を押しつぶさない */
+.hdpop{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.hdpop>div{background:var(--bg2);color:inherit;border-radius:14px;padding:16px;max-width:360px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.hdpop .qr svg{width:220px;height:220px;display:block;margin:8px auto;background:#fff;border-radius:8px}

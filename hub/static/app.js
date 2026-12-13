@@ -50,12 +50,12 @@ async function boot() {
   $("#ver").textContent = "Multi Frost Server v" + (me.kit || "?") + " — © compact";
   BOOT_KIT = BOOT_KIT || me.kit;
   if (me.logged_in) {
-    $("#auth").classList.add("hidden"); $("#main").classList.remove("hidden"); $("#tabs").classList.remove("hidden");
+    $("#auth").classList.add("hidden"); $("#main").classList.remove("hidden"); $("#tabs").classList.remove("hidden"); $("#hd-family").classList.remove("hidden");
     await refresh(); startActivity(); if (location.hash === "#radio") showPage("radio");
     const jid = new URLSearchParams(location.search).get("job"); if (jid) showJob(jid);
     return;
   }
-  $("#main").classList.add("hidden"); $("#tabs").classList.add("hidden"); $("#auth").classList.remove("hidden");
+  $("#main").classList.add("hidden"); $("#tabs").classList.add("hidden"); $("#hd-family").classList.add("hidden"); $("#auth").classList.remove("hidden");
   const setup = me.setup;
   $("#auth-title").textContent = t(setup ? "setup_title" : "login_title");
   $("#auth-desc").textContent = t(setup ? "setup_desc" : "login_desc");
@@ -1773,3 +1773,28 @@ setInterval(() => {
   if (!busy && !$("#main").classList.contains("hidden") && $("#job").classList.contains("hidden")) refresh().catch(() => {});
 }, 15000);
 boot().then(() => api("/api/me").then(me => { $("#lang").value = me.lang || "auto"; $("#pw-old").placeholder = t("pw_old"); $("#pw-new").placeholder = t("pw_new"); }));
+
+// ------------------------------------------------------------ タイトルの横:家族向けのページ(アドレス・QR)と、画面の色の切り替え
+async function famPop() {
+  let s = {};
+  try { s = await api("/api/family-settings"); } catch (e) { toast(e.message); return; }
+  const url = IS_LAN_HOST ? `${location.protocol}//${location.host}/family` : `http://${lanIp() || location.hostname}/family`;
+  const pop = document.createElement("div");
+  pop.className = "hdpop";
+  pop.innerHTML = `<div><h3 style="margin-top:0">🏠 ${t("hd_family")}</h3>
+    ${s.enabled ? `<div class="qr">${qrSvg(url)}</div>
+      <div class="row"><code style="flex:1;word-break:break-all">${esc(url)}</code></div>
+      <div class="row"><button data-hcopy>${t("mc_copy")}</button><a class="btnlink" href="/family" target="_blank" rel="noopener">${t("open")} ↗</a></div>
+      <p class="muted">${t("fa_lan")}</p>`
+    : `<p>${t("hd_family_off")}</p>`}
+    <div class="row"><button data-hclose>${t("close")}</button></div></div>`;
+  document.body.appendChild(pop);
+  const close = () => pop.remove();
+  pop.onclick = e => { if (e.target === pop) close(); };
+  pop.querySelector("[data-hclose]").onclick = close;
+  const c = pop.querySelector("[data-hcopy]");
+  if (c) c.onclick = () => copyText(url).then(() => toast(t("term_copied"))).catch(() => toast(t("copy_ng")));
+}
+$("#hd-family").onclick = famPop;
+$("#hd-family").title = t("hd_family");
+if (window.mfsTheme) mfsTheme.bindButton($("#hd-theme"), {std: t("th_std"), auto: t("th_auto"), dark: t("th_dark"), light: t("th_light")}, t("th_title"));

@@ -383,4 +383,7 @@ bindLicenses();
   if (!sel || !window.mfsTheme) return;
   sel.value = mfsTheme.get();
   sel.onchange = () => mfsTheme.set(sel.value);
+  window.addEventListener("mfs-theme", () => { sel.value = mfsTheme.get(); });
+  const names = EN ? {std: "Standard", auto: "Auto", dark: "Dark", light: "Light"} : {std: "標準", auto: "自動", dark: "ダーク", light: "ライト"};
+  mfsTheme.bindButton(document.getElementById("fam-theme"), names, EN ? "Theme" : "画面の色");
 })();

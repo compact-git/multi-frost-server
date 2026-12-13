@@ -35,3 +35,6 @@ details.fhow summary{cursor:pointer;color:var(--accent)}
 .fbusy{border:1px solid rgba(255,207,110,.45);background:rgba(255,207,110,.08);border-radius:10px;padding:8px 10px;margin:8px 0}
 .fbusy p{margin:0 0 6px}
 .fthemesel{width:auto;font-size:12px;padding:4px 8px;color:var(--muted)}
+
+/* タイトルの横の小さなボタン(家族向けのページ・画面の色) */
+.hdbtn{flex:none;width:auto;min-width:0;margin:0 0 0 4px;padding:4px 9px;font-size:16px;line-height:1.2;border-radius:999px}
