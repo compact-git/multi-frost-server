@@ -168,6 +168,12 @@ function lanIp() {
   const ips = ((STATUS && STATUS.system && STATUS.system.ips) || []).filter(x => /^\d+\.\d+\.\d+\.\d+$/.test(x));
   return ips.find(x => /^(192\.168|10)\./.test(x)) || ips.find(x => !/^172\.(1[6-9]|2\d|3[01])\./.test(x)) || ips[0] || "";
 }
+// 家族向けのページのアドレス:Pi の IP アドレスで作る(ホスト名 ○○.local は VPN 越しの Android などで引けないため)
+function famUrl() {
+  const ip = lanIp();
+  const port = location.port && IS_LAN_HOST ? ":" + location.port : "";
+  return ip ? `http://${ip}${port}/family` : IS_LAN_HOST ? `${location.protocol}//${location.host}/family` : `http://${location.hostname}/family`;
+}
 function tunnelHostFor(mid) {
   const tn = STATUS && STATUS.modules.find(x => x.id === "tunnel");
   const rows = (tn && tn.settings && Array.isArray(tn.settings.hosts)) ? tn.settings.hosts : [];
@@ -1805,14 +1811,14 @@ boot().then(() => api("/api/me").then(me => { $("#lang").value = me.lang || "aut
 async function famPop() {
   let s = {};
   try { s = await api("/api/family-settings"); } catch (e) { toast(e.message); return; }
-  const url = IS_LAN_HOST ? `${location.protocol}//${location.host}/family` : `http://${lanIp() || location.hostname}/family`;
+  const url = famUrl();
   const pop = document.createElement("div");
   pop.className = "hdpop";
   pop.innerHTML = `<div><h3 style="margin-top:0">🏠 ${t("hd_family")}</h3>
     ${s.enabled ? `<div class="qr">${qrSvg(url)}</div>
       <div class="row"><code style="flex:1;word-break:break-all">${esc(url)}</code></div>
-      <div class="row"><button data-hcopy>${t("mc_copy")}</button><a class="btnlink" href="/family" target="_blank" rel="noopener">${t("open")} ↗</a></div>
-      <p class="muted">${t("fa_lan")}</p>`
+      <div class="row"><button data-hcopy>${t("mc_copy")}</button><a class="btnlink" href="${esc(url)}" target="_blank" rel="noopener">${t("open")} ↗</a></div>
+      <p class="muted">${t("fa_lan")} ${t("fa_ip_note")}</p>`
     : `<p>${t("hd_family_off")}</p>`}
     <div class="row"><button data-hclose>${t("close")}</button></div></div>`;
   document.body.appendChild(pop);

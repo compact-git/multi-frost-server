@@ -160,11 +160,11 @@ async function loadFamilySet() {
   let s;
   try { s = await api("/api/family-settings"); } catch (e) { box.textContent = e.message; return; }
   // 外(Tunnel)から開いているときも、家族に教えるのは家の中のアドレス
-  const url = IS_LAN_HOST ? `${location.protocol}//${location.host}/family` : `http://${lanIp() || location.hostname}/family`;
+  const url = famUrl();
   box.innerHTML = `<p class="muted">${t("fa_d")}</p>
     <label class="chk"><input type="checkbox" data-fa="enabled" ${s.enabled ? "checked" : ""}><span>${t("fa_enable")}</span></label>
-    <div class="row"><code style="flex:1;word-break:break-all">${esc(url)}</code><button data-facopy>${t("mc_copy")}</button><a class="btnlink" href="/family" target="_blank" rel="noopener">${t("open")} ↗</a></div>
-    <p class="muted">${t("fa_lan")}</p>
+    <div class="row"><code style="flex:1;word-break:break-all">${esc(url)}</code><button data-facopy>${t("mc_copy")}</button><a class="btnlink" href="${esc(url)}" target="_blank" rel="noopener">${t("open")} ↗</a></div>
+    <p class="muted">${t("fa_lan")} ${t("fa_ip_note")}</p>
     <h4 style="margin:10px 0 4px">${t("fa_show")}</h4>
     <p class="muted">${t("fa_order_d")}</p>
     <ol class="faorder">${(s.order || FAMILY_FEATURES).map(f => `<li data-faf="${f}"><label class="chk"><input type="checkbox" data-fashow="${f}" ${s.hide.includes(f) ? "" : "checked"}><span>${t("fa_f_" + f)}</span></label>
