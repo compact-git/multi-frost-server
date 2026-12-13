@@ -162,12 +162,16 @@ def parse_playlist(text, base):
 class Puller:
     """ADTS バイト列を順に返す。stop() で止まる。
     auth: (force) -> (token, area) / bases: () -> [playlist_create_url, ...]
-    create: タイムフリーなど、作成済みの再生リスト URL を使う場合に渡す
+    create: タイムフリー用。(pos) -> [再生リスト URL, ...]。pos はここまで取った秒数で、
+            取り直しのときに続きから頼むのに使う。最初の再生リストは全部取る
+    limit: タイムフリーの番組の長さ(秒)。そこまで取ったら終わる
     back: 開始時に遡る秒数(15〜300、ライブの窓)"""
 
-    def __init__(self, station, auth, bases=None, create=None, back=15, ua="Mozilla/5.0", log=None):
+    def __init__(self, station, auth, bases=None, create=None, back=15, ua="Mozilla/5.0", log=None, limit=None):
         self.station, self.auth, self.bases, self.create = station, auth, bases, create
         self.back = int(min(300, max(15, back)))
+        self.limit = limit
+        self.pos = 0.0
         self.ua, self.log = ua, log or (lambda m: None)
         self._stop = threading.Event()
         self.bytes = 0
@@ -197,7 +201,7 @@ class Puller:
     def _session(self, token, area):
         """内側の再生リスト(チャンクリスト)の URL を作る"""
         if self.create:
-            candidates = [self.create]
+            candidates = list(self.create(self.pos))
         else:
             bases = list(self.bases() if self.bases else [])
             if FALLBACK_PLAYLIST not in bases:
@@ -260,7 +264,10 @@ class Puller:
                     text = body.decode("utf-8", errors="replace")
                 pl = parse_playlist(text, chunk)
                 text = None
-                if first:
+                if first and self.create:
+                    todo = list(pl["segs"])
+                    first = False
+                elif first:
                     todo, acc = [], 0.0
                     for s in reversed(pl["segs"]):
                         if todo and acc + s["dur"] > self.back + 0.5:
@@ -278,7 +285,11 @@ class Puller:
                 for s in todo:
                     if self.stopped:
                         return
+                    if self.limit and self.pos >= self.limit:
+                        self.ended = True
+                        return
                     body = self._segment(s["url"], token, area)
+                    self.pos += s["dur"]
                     if body:
                         frames = adts_from_segment(body)
                         if frames:

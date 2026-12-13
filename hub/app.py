@@ -260,8 +260,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/family/radio/keywords" and need("radio"):
             return self.send_json(family.radio_keywords(d.get("keywords", [])))
         if p == "/api/family/radio/tf-check" and need("radio"):
-            radio.tf_check(*radio.tf_parse(d.get("target", "")))
-            return self.send_json({"ok": True})
+            return self.send_json(radio.tf_status(d.get("target", "")))
         if p == "/api/family/radio/tf-save" and need("radio"):
             return self.send_json({"ok": family.radio_tf_save(d)})
         if p == "/api/family/radio/reserve" and need("radio"):
@@ -850,8 +849,7 @@ class Handler(BaseHTTPRequestHandler):
             ok = radio.add_reservation(d)
             return self.send_json({"ok": ok}) if ok else self.err("重複している、または終了済みの番組です")
         if p == "/api/radio/tf-check":   # タイムフリーで聴けるか(だめなら理由)
-            radio.tf_check(*radio.tf_parse(self.body_json().get("target", "")))
-            return self.send_json({"ok": True})
+            return self.send_json(radio.tf_status(self.body_json().get("target", "")))
         if p == "/api/radio/timefree":   # タイムフリーの番組を保存
             return self.send_json({"ok": radio.add_timefree(self.body_json(), "manual")})
         if p == "/api/radio/keywords":

@@ -246,7 +246,7 @@ async function radioUi(info) {
     // 押してから始まるまで「準備中…」を出す(反応が遅いのか、だめなのかが分かるように)
     const busy = (sel, fn) => g.querySelectorAll(sel).forEach(b => b.onclick = async () => {
       const label = b.textContent; b.disabled = true; b.textContent = t("wait");
-      try { await fn(ps[+Object.values(b.dataset)[0]]); } catch (x) { toast(x.message); }
+      try { await fn(ps[+Object.values(b.dataset)[0]], b); } catch (x) { toast(x.message); }
       b.disabled = false; b.textContent = label;
     });
     const waitHere = () => new Promise(ok => { const a = $("#fam-audio");
@@ -255,13 +255,22 @@ async function radioUi(info) {
     busy("[data-res]", async p => { await post("/api/family/radio/reserve", p); toast(t("reserved")); });
     busy("[data-live]", async p => { playHere("/api/family/radio/live/" + p.station + "?fmt=mp3", name(p.station)); await waitHere(); });
     busy("[data-livepi]", async p => { await post("/api/family/radio/local", {kind: "live", target: p.station}); radioUi(info); piNow(); });
-    busy("[data-tfh]", async p => {
-      await post("/api/family/radio/tf-check", {target: target(p)});   // 聴けないときは理由をすぐ出す
+    // タイムフリーは先に radiko に確かめる。配信されていない番組なら、その場で押せないボタンに変える
+    const tfOk = async (p, b) => {
+      const r = await post("/api/family/radio/tf-check", {target: target(p)});
+      if (r.ok) return true;
+      const row = b && b.closest(".fbtns");
+      if (r.ng && row) row.innerHTML = `<button disabled title="${esc(r.error)}">${t("tf_ng")}</button>`;
+      toast(r.error);
+      return false;
+    };
+    busy("[data-tfh]", async (p, b) => {
+      if (!(await tfOk(p, b))) return;
       playHere("/api/family/radio/tf?fmt=mp3&target=" + encodeURIComponent(target(p)), `${t("tf")} ${p.title}`);
       await waitHere();
     });
-    busy("[data-tfp]", async p => { await post("/api/family/radio/local", {kind: "timefree", target: target(p), title: p.title}); radioUi(info); piNow(); });
-    busy("[data-tfs]", async p => { await post("/api/family/radio/tf-save", p); toast(t("tf_saving")); });
+    busy("[data-tfp]", async (p, b) => { if (!(await tfOk(p, b))) return; await post("/api/family/radio/local", {kind: "timefree", target: target(p), title: p.title}); radioUi(info); piNow(); });
+    busy("[data-tfs]", async (p, b) => { if (!(await tfOk(p, b))) return; await post("/api/family/radio/tf-save", p); toast(t("tf_saving")); });
   };
   dsel.onchange = loadGuide;
   act.querySelector("details").addEventListener("toggle", e => { if (e.target.open) loadGuide(); });

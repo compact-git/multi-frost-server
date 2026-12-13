@@ -1119,6 +1119,18 @@ function playerWait() {   // ブラウザの再生が始まる(または失敗�
     pl.addEventListener("playing", done); pl.addEventListener("error", done);
   });
 }
+async function tfOk(p, b) {
+  const r = await post("/api/radio/tf-check", {target: tfTarget(p)});
+  if (r.ok) return true;
+  const row = b.closest(".item");
+  if (r.ng && row) {
+    row.querySelectorAll('button[data-a="tfplay"],button[data-a="tfsave"]').forEach(x => x.remove());
+    const d = document.createElement("button"); d.disabled = true; d.title = r.error; d.textContent = t("tf_ng");
+    row.appendChild(d);
+  }
+  toast(r.error);
+  return false;
+}
 async function loadPrograms() {
   const list = await api(`/api/radio/programs?station=${encodeURIComponent($("#pg-station").value)}&date=${$("#pg-date").value}`);
   const now = ymdhms(new Date()), week = ymdhms(new Date(Date.now() - 7 * 86400000));
@@ -1135,12 +1147,13 @@ async function loadPrograms() {
     const p = list[+b.dataset.i];
     try {
       if (b.dataset.a === "res") { await post("/api/radio/reservations", p); loadRes(); toast(t("reserved_ok")); }
+      // タイムフリーは先に radiko に確かめる。配信されていない番組なら、その場で押せないボタンに変える
+      if ((b.dataset.a === "tfsave" || b.dataset.a === "tfplay") && !(await tfOk(p, b))) return;
       if (b.dataset.a === "tfsave") { await post("/api/radio/timefree", p); toast(t("tf_saving")); loadRes(); }
       if (b.dataset.a === "live" || b.dataset.a === "tfplay") {
         const tf = b.dataset.a === "tfplay";
         $("#play-err").textContent = "";
         if (outMode() === "pi") { await piPlay(tf ? "timefree" : "live", tf ? tfTarget(p) : p.station, p.title); return; }
-        if (tf) await post("/api/radio/tf-check", {target: tfTarget(p)});   // 聴けないときは、理由をすぐ出す
         const pl = $("#player");
         pl.src = tf ? `/api/radio/tf?target=${encodeURIComponent(tfTarget(p))}&fmt=${$("#out-fmt").value}&t=${Date.now()}`
                     : `/api/radio/live/${p.station}?fmt=${$("#out-fmt").value}&t=${Date.now()}`;

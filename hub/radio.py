@@ -125,7 +125,29 @@ def programs(sid, date=None):
     def fetch():
         raw, _ = _get(f"https://radiko.jp/v3/program/station/date/{date}/{sid}.xml")
         return _parse_progs(raw, sid)
-    return _cached(f"pg:{sid}:{date}", 1800, fetch)
+    return _mark_ng(_cached(f"pg:{sid}:{date}", 1800, fetch))
+
+
+# 実際に試して radiko が配信を返さなかった番組(局:開始:終了 → 時刻)。番組表で押せないボタンにする
+_TF_NG = {}
+
+
+def _mark_ng(progs):
+    now = time.time()
+    for k in [k for k, v in _TF_NG.items() if now - v > 6 * 3600]:
+        _TF_NG.pop(k, None)
+    if not _TF_NG:
+        return progs
+    out = []
+    for p in progs:
+        if f"{p.get('station')}:{p.get('ft')}:{p.get('to')}" in _TF_NG and not p.get("tf_ng"):
+            p = dict(p, tf_ng=True, tf_ng_kind="all")
+        out.append(p)
+    return out
+
+
+class TFUnavailable(RuntimeError):
+    """この番組はタイムフリーで聴けない(待っても変わらない)"""
 
 
 def weekly(sid):
@@ -147,8 +169,45 @@ def live_url(sid):
     return f"{base}?station_id={sid}&l=15&lsid={secrets.token_hex(16)}&type=b"
 
 
-def timefree_url(sid, ft, to):
-    return f"https://radiko.jp/v2/api/ts/playlist.m3u8?station_id={sid}&l=15&ft={ft}&to={to}"
+# タイムフリーの再生リストを作る先(局ごとの stream XML の timefree="1")。
+# 旧来の v2 の ts/playlist.m3u8 は今は 400/404 を返すため使わない
+_TF_LATER = ("https://c-rpaa.smartstream.ne.jp", "https://si-c-radiko.smartstream.ne.jp",
+             "https://tf-f-rpaa-radiko.smartstream.ne.jp", "https://tf-c-rpaa-radiko.smartstream.ne.jp",
+             "https://si-f-radiko.smartstream.ne.jp", "https://rpaa.smartstream.ne.jp")
+_TF_LIVE_ONLY = ("https://c-radiko.smartstream.ne.jp",)
+
+
+def _tf_bases(sid):
+    def fetch():
+        raw, _ = _get(f"https://radiko.jp/v3/station/stream/pc_html5/{sid}.xml")
+        root = ET.fromstring(raw)
+        out = []
+        for u in root.iter("url"):
+            pcu = (u.findtext("playlist_create_url") or "").strip()
+            if u.get("timefree") == "1" and pcu and pcu not in out and not pcu.startswith(_TF_LIVE_ONLY):
+                out.append(pcu)
+        # 安定して取れる配信元を先に、つまずきやすい配信元は後ろに
+        out.sort(key=lambda x: x.startswith(_TF_LATER))
+        return out
+    return _cached("tfbases:" + sid, 6 * 3600, fetch)
+
+
+def _tf_sec(ft, to):
+    return max(0, int((_ts(to) - _ts(ft)).total_seconds()))
+
+
+def timefree_urls(sid, ft, to, pos=0):
+    """タイムフリーの再生リスト URL の候補。pos 秒目から(取り直しのときに続きから頼む)。"""
+    seek = (_ts(ft) + dt.timedelta(seconds=int(pos))).strftime("%Y%m%d%H%M%S")
+    q = {"station_id": sid, "start_at": ft, "ft": ft, "end_at": to, "to": to, "seek": seek,
+         "l": "15", "type": "b"}
+    out = []
+    for b in _tf_bases(sid):
+        q["lsid"] = secrets.token_hex(16)
+        out.append(b + ("&" if "?" in b else "?") + urllib.parse.urlencode(q))
+    if not out:
+        raise RuntimeError("この局のタイムフリーの配信先が見つかりません")
+    return out
 
 
 TF_DAYS = 7
@@ -162,6 +221,17 @@ def tf_parse(target):
     return m.group(1), m.group(2), m.group(3)
 
 
+def tf_status(target):
+    """画面用:聴けるなら {"ok": True}、だめなら理由と、ずっとだめ(ng)かどうか。"""
+    try:
+        tf_check(*tf_parse(target))
+        return {"ok": True}
+    except TFUnavailable as e:
+        return {"ok": False, "ng": True, "error": str(e)}
+    except (RuntimeError, OSError) as e:
+        return {"ok": False, "ng": False, "error": str(e)}
+
+
 def tf_check(sid, ft, to):
     """タイムフリーで取れるかを radiko に確かめる。取れなければ理由つきで RuntimeError。"""
     if not re.fullmatch(r"[A-Z0-9\-_]+", sid) or not re.fullmatch(r"\d{14}", ft) or not re.fullmatch(r"\d{14}", to):
@@ -170,30 +240,42 @@ def tf_check(sid, ft, to):
     if _ts(to) > now:
         raise RuntimeError("まだ終わっていない番組です。終わってから聴けます(録音は「予約」で)")
     if _ts(ft) < now - dt.timedelta(days=TF_DAYS):
-        raise RuntimeError("タイムフリーで聴けるのは、放送から 7 日以内の番組です")
+        raise TFUnavailable("タイムフリーで聴けるのは、放送から 7 日以内の番組です")
     if sid not in [x["id"] for x in stations()["stations"]]:
-        raise RuntimeError("住んでいるエリアの外の局です(無料のタイムフリーは、エリアの中の局だけです)")
+        raise TFUnavailable("住んでいるエリアの外の局です(無料のタイムフリーは、エリアの中の局だけです)")
     prog = _find_prog(sid, ft)
     if prog and prog.get("tf_ng"):
-        raise RuntimeError("この番組はタイムフリーの対象外です(権利の都合で配信されていません)")
-    token, _ = auth()
-    req = urllib.request.Request(timefree_url(sid, ft, to), headers={"User-Agent": UA, "X-Radiko-AuthToken": token})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            text = r.read(20000).decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as e:
-        body = e.read(500).decode("utf-8", errors="replace")
-        log(f"タイムフリー {sid} {ft}: HTTP {e.code} {body[:120]}")
-        if e.code == 403:
-            raise RuntimeError("radiko が聴くことを認めませんでした。無料で聴ける時間の上限に達したか、"
-                               "エリアの外の扱いになっている可能性があります") from None
-        if e.code in (400, 404):
-            raise RuntimeError("この番組はタイムフリーで配信されていません(権利の都合など)。"
-                               "または、7 日を過ぎています") from None
-        raise RuntimeError(f"radiko が受け付けませんでした(HTTP {e.code})") from None
-    if "#EXTM3U" not in text:
-        raise RuntimeError("この番組はタイムフリーで配信されていない可能性があります(radiko の応答が再生リストではありません)")
-    return True
+        raise TFUnavailable("この番組はタイムフリーの対象外です(権利の都合で配信されていません)")
+    codes = []
+    for retry in (False, True):
+        token, area = auth(retry)
+        for url in timefree_urls(sid, ft, to):
+            req = urllib.request.Request(url, headers={"User-Agent": UA, "X-Radiko-AuthToken": token,
+                                                       "X-Radiko-AreaId": area})
+            try:
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    text = r.read(20000).decode("utf-8", errors="replace")
+                if "#EXTM3U" in text:
+                    return True
+                codes.append("not-m3u")
+            except urllib.error.HTTPError as e:
+                body = e.read(300).decode("utf-8", errors="replace")
+                log(f"タイムフリー {sid} {ft}: {url.split('?')[0]} HTTP {e.code} {body[:120]}")
+                codes.append(e.code)
+            except OSError as e:
+                log(f"タイムフリー {sid} {ft}: {url.split('?')[0]} {e}")
+                codes.append("net")
+        if 401 not in codes:
+            break
+    if 403 in codes:
+        raise RuntimeError("radiko が聴くことを認めませんでした。無料で聴ける時間の上限に達したか、"
+                           "エリアの外の扱いになっている可能性があります")
+    if codes and all(c in (400, 404) for c in codes):
+        _TF_NG[f"{sid}:{ft}:{to}"] = time.time()
+        raise TFUnavailable("radiko がこの番組の配信を返しませんでした(権利の都合で配信されていない番組の可能性があります)")
+    if "net" in codes:
+        raise RuntimeError("radiko につながりませんでした。少し待ってからもう一度試してください")
+    raise RuntimeError(f"radiko が受け付けませんでした({', '.join(str(c) for c in codes[:3])})")
 
 
 def _find_prog(sid, ft):
@@ -208,8 +290,9 @@ def _find_prog(sid, ft):
 
 
 def tf_puller(sid, ft, to):
-    # タイムフリーは番組の頭から全部取る(back を大きくして、最初の再生リストの分も捨てない)
-    return make_puller(sid, back=10 ** 6, create=timefree_url(sid, ft, to))
+    # タイムフリーは番組の頭から終わりまで取る(取り直しは続きの位置から)
+    return hlspull.Puller(sid, lambda force: auth(force), create=lambda pos: timefree_urls(sid, ft, to, pos),
+                          ua=UA, log=lambda m: log(f"{sid}: {m}"), limit=_tf_sec(ft, to))
 
 
 def open_timefree(target, fmt="mp3"):
