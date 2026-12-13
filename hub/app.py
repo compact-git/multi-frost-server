@@ -347,6 +347,10 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/module/(\w+)/logs", p)
         if m and m.group(1) in modules.MODULE_IDS:
             return self.send_json(modules.container_logs(m.group(1)))
+        m = re.fullmatch(r"/api/module/(\w+)/uninstall", p)
+        if m and m.group(1) in modules.MODULE_IDS:   # アンインストールの前の確かめ(ほかの機能への影響・消すもの)
+            import uninstall
+            return self.send_json(uninstall.check(m.group(1)))
         m = re.fullmatch(r"/api/jobs/(\w+)", p)
         if m:
             j = JOBS.get(m.group(1))
@@ -649,6 +653,11 @@ class Handler(BaseHTTPRequestHandler):
             "Set-Cookie": f"{COOKIE}={tok}; Path=/; Max-Age={SESSIONS.TTL}; HttpOnly; SameSite=Strict"})
 
     def route_write(self, method, p):
+        m = re.fullmatch(r"/api/module/(\w+)/uninstall", p)
+        if m and m.group(1) in modules.MODULE_IDS:
+            import uninstall
+            mid, with_data = m.group(1), bool(self.body_json().get("data"))
+            return self.send_json({"job": start_job(f"{mid}:uninstall", lambda job: uninstall.run_uninstall(job, mid, with_data)).id})
         m = re.fullmatch(r"/api/module/(\w+)/(enable|disable|settings)", p)
         if m:
             mid, act = m.groups()

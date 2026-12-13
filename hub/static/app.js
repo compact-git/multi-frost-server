@@ -333,7 +333,7 @@ function cardHtml(m) {
     <div class="head"><div class="ico">${ICONS[m.id]}</div>
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
       ${REORDER ? ctl : `${ctl}${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label>`}</div>
-    <div class="body"><div class="bin">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${["tunnel", "ddns", "vpn", "minecraft"].includes(m.id) ? mcExplain() : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}</div></div>
+    <div class="body"><div class="bin">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${["tunnel", "ddns", "vpn", "minecraft"].includes(m.id) ? mcExplain() : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}<details class="uninst"><summary>🗑 ${t("un_title")}</summary><div data-uninst></div></details></div></div>
     <button class="more hidden" data-more></button>
     <div class="row">${open}${m.kind === "compose" && m.enabled ? `<span style="flex:1"></span><button data-act="clogs" class="${total && running < total ? "warn" : ""}">${t("c_logs")}</button>` : ""}</div>
     <pre data-clogs class="hidden clogs"></pre></div>`;
@@ -473,9 +473,39 @@ function resetCard(id) {
   applyCardLayout();
   toast(t("discarded"));
 }
+// アンインストール:開いたときに、ほかの機能への影響と消すものを調べて出す
+function bindUninstall(card, m) {
+  const d = card.querySelector("details.uninst");
+  if (!d) return;
+  d.addEventListener("toggle", async () => {
+    if (!d.open) return;
+    const box = d.querySelector("[data-uninst]");
+    box.innerHTML = `<p class="muted">${t("un_checking")}</p>`;
+    let c;
+    try { c = await api(`/api/module/${m.id}/uninstall`); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    const imp = c.impacts.map(x => `<li>${x.module ? `<b>${t("m_" + x.module)}</b>: ` : ""}${t(x.key)}${x.detail ? ` <code>${esc(x.detail)}</code>` : ""}</li>`).join("");
+    const list = a => a.map(x => `<li><code>${esc(x)}</code></li>`).join("");
+    const dataLabel = m.id === "vpn" ? t("un_data_vpn") : t("un_data");
+    box.innerHTML = `<p class="muted">${t("un_d")}</p>
+      ${imp ? `<div class="pwarn"><b>⚠ ${t("un_imp")}</b><ul>${imp}</ul></div>` : `<p class="muted">${t("un_imp_none")}</p>`}
+      ${c.note ? `<p class="muted">${t(c.note)}</p>` : ""}
+      ${c.state.length ? `<p class="muted">${t("un_state")}</p><ul class="muted">${list(c.state)}</ul>` : ""}
+      ${c.data.length || m.id === "vpn" ? `<label class="chk"><input type="checkbox" data-un-data><span>${dataLabel}</span></label>
+        ${c.data.length ? `<ul class="muted">${list(c.data)}</ul>` : ""}` : ""}
+      <div class="row"><button class="warn" data-un-go>${t("un_btn")}</button></div>`;
+    box.querySelector("[data-un-go]").onclick = async () => {
+      const withData = !!(box.querySelector("[data-un-data]") || {}).checked;
+      const impTxt = c.impacts.length ? "\n\n" + t("un_imp") + ":\n" + c.impacts.map(x => "・" + (x.module ? t("m_" + x.module) + ": " : "") + t(x.key) + (x.detail ? " " + x.detail : "")).join("\n") : "";
+      if (!confirm(t(withData ? "un_q_data" : "un_q").replace("%s", t("m_" + m.id)) + impTxt)) return;
+      try { const r = await post(`/api/module/${m.id}/uninstall`, {data: withData}); showJob(r.job, refresh); } catch (e) { toast(e.message); }
+    };
+  });
+}
+
 function bindCard(m) {
   const card = $("#card-" + m.id);
   bindClamp(card);
+  bindUninstall(card, m);
   if (REORDER) {
     card.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => moveCard(m.id, +b.dataset.mv));
     card.ondragstart = e => { DRAG_ID = m.id; card.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", m.id); };

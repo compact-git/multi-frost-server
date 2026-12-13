@@ -329,3 +329,8 @@ ol.faorder li button{padding:2px 9px;font-size:12px}
 .hdpop>div{background:var(--bg2);color:inherit;border-radius:14px;padding:16px;max-width:360px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.3)}
 .hdpop .qr{width:fit-content;margin:8px auto;padding:10px;box-sizing:content-box}
 .hdpop .qr svg{width:200px;height:200px;display:block;margin:0;background:#fff}
+/* アンインストール(カードのいちばん下。目立たせすぎない) */
+details.uninst{margin-top:10px;border-top:1px dashed var(--line);padding-top:6px}
+details.uninst>summary{cursor:pointer;color:var(--muted);font-size:.9em}
+details.uninst ul{margin:4px 0 8px 1.2em;padding:0}
+details.uninst ul code{word-break:break-all}

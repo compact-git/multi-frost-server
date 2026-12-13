@@ -220,10 +220,7 @@ function vpnBody(m) {
     ${m.mydns ? `<p class="muted">${t("vpn_mydns")}</p>` : ""}
     ${m.dns_hint ? `<p class="pwarn">${t("vpn_dns_hint").replace("%s", esc(m.lan_ip))}</p>` : ""}
     <p class="muted">${t("vpn_net_note")}</p>
-    <details><summary>${t("vpn_rm")}</summary>
-      <p class="muted">${t("vpn_rm_d")}</p>
-      <label class="chk"><input type="checkbox" data-vpn-purge> ${t("vpn_purge")}</label>
-      <div class="row"><button class="warn" data-act="vpn-rm">${t("vpn_rm_btn")}</button></div></details>`;
+`;   // 取り外しは、カードの下の「アンインストール」にまとめた
 }
 function bindVpn(card, m) {
   const b = card.querySelector('[data-act="vpn-code"]');
