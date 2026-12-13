@@ -777,6 +777,16 @@ def use_tmp():
     return _remote() and settings().get("tmp_local", True) is not False
 
 
+def keep_sent():
+    """一時保存の録音を、保存先へ送り終えたあとも残すか(既定は消す)。"""
+    return settings().get("tmp_keep", False) is True
+
+
+def sent_dir():
+    """送り終えて残しておく録音の場所(一時保存と同じディスクの radio-sent)。"""
+    return os.path.join(tmp_root(), "radio-sent")
+
+
 def rec_dir():
     """録音中に書く場所。保存先がクラウドなどで一時保存が ON なら、ローカルの一時保存。"""
     d = os.path.join(tmp_root(), "radio-tmp") if use_tmp() else final_dir()
@@ -941,15 +951,15 @@ def dest_status():
     tr = tmp_root()
     sd = storage.is_sd(tr)
     st = {"remote": _remote(), "tmp_local": settings().get("tmp_local", True) is not False,
-          "tmp_root": tr, "tmp_root_set": settings().get("tmp_root") or "", "tmp_sd": sd,
+          "tmp_root": tr, "tmp_root_set": settings().get("tmp_root") or "", "tmp_sd": sd, "tmp_keep": keep_sent(),
           "tmp_free": storage.usage(tr).get("free"), "final": final_dir(),
           "pending": len(_pending_files()) if sending() else 0,
           "legacy": f"{name}/{folder}" if e else ""}
     return st
 
 
-def set_tmp(on, root):
-    """一時保存の ON / OFF と場所(ローカルだけ)。"""
+def set_tmp(on, root, keep=None):
+    """一時保存の ON / OFF と場所(ローカルだけ)、送り終えたものを残すか。"""
     import storage
     root = (root or "").strip()
     if root and (not os.path.isdir(root) or storage.place_kind(root) != "local"):
@@ -957,6 +967,8 @@ def set_tmp(on, root):
     cfg = load_config()
     st = module_cfg(cfg, "radio")["settings"]
     st["tmp_local"], st["tmp_root"] = bool(on), root
+    if keep is not None:
+        st["tmp_keep"] = bool(keep)
     save_config(cfg)
     threading.Thread(target=deliver_pending, daemon=True).start()
     return dest_status()
@@ -992,7 +1004,15 @@ def _deliver(path):
         os.remove(tmp)
         raise OSError("コピーの大きさが合いません")
     os.replace(tmp, dst)
-    os.remove(path)
+    if use_tmp() and keep_sent():   # 送り終えたものを残す設定なら、送り直さないよう別のフォルダへ
+        sd = sent_dir()
+        os.makedirs(sd, exist_ok=True)
+        try:
+            os.replace(path, os.path.join(sd, os.path.basename(path)))
+        except OSError:
+            shutil.move(path, os.path.join(sd, os.path.basename(path)))
+    else:
+        os.remove(path)
     return True
 
 
@@ -1017,12 +1037,26 @@ def deliver_pending():
         _DELIVER_LOCK.release()
 
 
+def delete_rec(name):
+    """録音を消す(保存先と、Pi に残した控えの両方)。"""
+    name = os.path.basename(name or "")
+    if not name.endswith(".m4a"):
+        return False
+    done = False
+    for d in (rec_dir(), dest_dir(), sent_dir() if use_tmp() else None):
+        p = os.path.join(d, name) if d else None
+        if p and os.path.isfile(p) and p not in _RECORDING_NOW:
+            os.remove(p)
+            done = True
+    return done
+
+
 def find_rec(name):
     """録音ファイルの場所(Pi か保存先)。"""
     name = os.path.basename(name or "")
     if not name.endswith(".m4a"):
         return None
-    for d in (rec_dir(), dest_dir()):
+    for d in (rec_dir(), dest_dir(), sent_dir() if use_tmp() else None):
         if d:
             p = os.path.join(d, name)
             if os.path.isfile(p):
@@ -1035,6 +1069,15 @@ def recordings():
     files = {}
     snd = sending()
     dd = dest_dir() if snd else None
+    sd = sent_dir() if use_tmp() else None
+    if sd and os.path.isdir(sd):   # 送り終えて Pi にも残してあるもの(保存先に同じものがあれば、そちらを出す)
+        for n in os.listdir(sd):
+            if n.endswith(".m4a"):
+                p = os.path.join(sd, n)
+                try:
+                    files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p), "where": "pi"}
+                except OSError:
+                    pass
     if dd and os.path.isdir(dd):
         label = "" if use_tmp() else "/".join(dest_info()[0::2])
         for n in os.listdir(dd):

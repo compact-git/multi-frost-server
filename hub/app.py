@@ -864,16 +864,14 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=radio.apply_keywords, daemon=True).start()
             return self.send_json({"ok": True})
         if p == "/api/radio/recordings" and method == "DELETE":
-            f = radio.find_rec(self.body_json().get("name", ""))
-            if f:
-                os.remove(f)
+            radio.delete_rec(self.body_json().get("name", ""))
             return self.send_json({"ok": True})
         if p == "/api/radio/dest":
             d = self.body_json()
             return self.send_json(radio.set_dest(d.get("dest", ""), d.get("folder", "")))
         if p == "/api/radio/tmp":
             d = self.body_json()
-            return self.send_json(radio.set_tmp(d.get("on", True), d.get("root", "")))
+            return self.send_json(radio.set_tmp(d.get("on", True), d.get("root", ""), d.get("keep")))
         if p == "/api/radio/local":
             d = self.body_json()
             if d.get("action") == "stop":

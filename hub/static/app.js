@@ -1365,6 +1365,9 @@ async function radioTmpUi(d, row) {
     .concat(local.map(c => `<option value="${esc(c.path)}" ${r.tmp_root_set === c.path ? "selected" : ""}>${esc(c.label)} — ${esc(c.path)}</option>`));
   box.innerHTML = `<div class="row" style="margin-top:6px"><label class="switch"><input type="checkbox" id="rt-on" ${r.tmp_local ? "checked" : ""}><span></span></label> ${t("rt_on")}</div>
     ${r.tmp_local ? `<label>${t("rt_where")}<select id="rt-root">${opts.join("")}</select></label>
+      <label>${t("rt_keep")}<select id="rt-keep"><option value="0" ${r.tmp_keep ? "" : "selected"}>${t("rt_keep_del")}</option>
+        <option value="1" ${r.tmp_keep ? "selected" : ""}>${t("rt_keep_keep")}</option></select></label>
+      <p class="muted">${t(r.tmp_keep ? "rt_keep_d1" : "rt_keep_d0")}</p>
       <p class="muted">${t("rt_note")}</p>
       ${r.tmp_sd ? `<p class="pwarn">⚠ ${t("rt_sd")}</p>` : ""}
       <p class="${low ? "pwarn" : "muted"}">${t("rt_free").replace("%s", free)}${r.pending ? " · " + t("rd_pending_n").replace("%n", r.pending) : ""}${low ? " — " + t("rt_low") : ""}</p>`
@@ -1372,7 +1375,7 @@ async function radioTmpUi(d, row) {
     <div class="row"><button id="rt-save">${t("save")}</button></div>`;
   $("#rt-on").onchange = () => { if (!$("#rt-on").checked && !confirm(t("rt_off_warn"))) $("#rt-on").checked = true; };
   $("#rt-save").onclick = async () => {
-    try { await post("/api/radio/tmp", {on: $("#rt-on").checked, root: $("#rt-root") ? $("#rt-root").value : r.tmp_root_set});
+    try { await post("/api/radio/tmp", {on: $("#rt-on").checked, root: $("#rt-root") ? $("#rt-root").value : r.tmp_root_set, keep: $("#rt-keep") ? $("#rt-keep").value === "1" : r.tmp_keep});
       toast(t("saved")); radioTmpUi(d, row); } catch (e) { toast(e.message); }
   };
 }
