@@ -782,14 +782,33 @@ def keep_sent():
     return settings().get("tmp_keep", False) is True
 
 
+def tmp_base():
+    """一時保存先(のルート)。選んだフォルダそのもの。自動のときは、その中の radio-temp。"""
+    r = tmp_root()
+    if (settings().get("tmp_root") or "").strip() == r or r == os.path.join(STATE_DIR, "radio"):
+        return r
+    return os.path.join(r, "radio-temp")
+
+
+PENDING_NAME = "未移動"
+
+
 def sent_dir():
-    """送り終えて残しておく録音の場所(一時保存と同じディスクの radio-sent)。"""
-    return os.path.join(tmp_root(), "radio-sent")
+    """送り終えて残しておく録音の場所 = 一時保存先のルート(キットは管理しない)。"""
+    d = tmp_base()
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _legacy_pending():
+    """v0.9.73 までの未移動の録音の置き場所(残っていれば、続けて送る)。"""
+    d = os.path.join(tmp_root(), "radio-tmp")
+    return [d] if use_tmp() and os.path.isdir(d) and d != rec_dir() else []
 
 
 def rec_dir():
     """録音中に書く場所。保存先がクラウドなどで一時保存が ON なら、ローカルの一時保存。"""
-    d = os.path.join(tmp_root(), "radio-tmp") if use_tmp() else final_dir()
+    d = os.path.join(tmp_base(), PENDING_NAME) if use_tmp() else final_dir()   # 未移動は一時保存先の「未移動」フォルダ
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -951,7 +970,7 @@ def dest_status():
     tr = tmp_root()
     sd = storage.is_sd(tr)
     st = {"remote": _remote(), "tmp_local": settings().get("tmp_local", True) is not False,
-          "tmp_root": tr, "tmp_root_set": settings().get("tmp_root") or "", "tmp_sd": sd, "tmp_keep": keep_sent(),
+          "tmp_root": tmp_base(), "tmp_pending_dir": os.path.join(tmp_base(), PENDING_NAME), "tmp_root_set": settings().get("tmp_root") or "", "tmp_sd": sd, "tmp_keep": keep_sent(),
           "tmp_free": storage.usage(tr).get("free"), "final": final_dir(),
           "pending": len(_pending_files()) if sending() else 0,
           "legacy": f"{name}/{folder}" if e else ""}
@@ -985,10 +1004,16 @@ def set_dest(dest, folder):
     return dest_status()
 
 
+def _pending_dirs():
+    return [rec_dir()] + _legacy_pending()
+
+
 def _pending_files():
-    d = rec_dir()
-    return [os.path.join(d, n) for n in sorted(os.listdir(d))
-            if n.endswith(".m4a") and os.path.join(d, n) not in _RECORDING_NOW]
+    out = []
+    for d in _pending_dirs():
+        out += [os.path.join(d, n) for n in sorted(os.listdir(d))
+                if is_audio(n) and not n.startswith(".") and os.path.join(d, n) not in _RECORDING_NOW]
+    return out
 
 
 def _deliver(path):
@@ -1005,7 +1030,7 @@ def _deliver(path):
         raise OSError("コピーの大きさが合いません")
     os.replace(tmp, dst)
     if use_tmp() and keep_sent():   # 送り終えたものを残す設定なら、送り直さないよう別のフォルダへ
-        sd = sent_dir()   # 控え:キットは管理しない(一覧にも出さない。要らなければ手で消す)
+        sd = sent_dir()   # 転送が済んだものは一時保存先のルートへ(キットは管理しない。一覧にも出さない)
         os.makedirs(sd, exist_ok=True)
         try:
             os.replace(path, os.path.join(sd, os.path.basename(path)))
@@ -1054,7 +1079,7 @@ def audio_type(name):
 
 def _list_dirs():
     """一覧に出すフォルダ:保存先(一時保存を使うときは保存先)と、まだ送っていない一時保存。"""
-    return [d for d in ((dest_dir() if sending() else None), rec_dir()) if d]
+    return [d for d in ((dest_dir() if sending() else None), *_pending_dirs()) if d]
 
 
 def delete_rec(name):
@@ -1076,7 +1101,7 @@ def find_rec(name):
     name = os.path.basename(name or "")
     if not is_audio(name):
         return None
-    for d in (rec_dir(), dest_dir() if sending() else None):
+    for d in (*_pending_dirs(), dest_dir() if sending() else None):
         if d:
             p = os.path.join(d, name)
             if os.path.isfile(p):
@@ -1099,15 +1124,15 @@ def recordings():
                                 "where": "dest", "dest": label}
                 except OSError:
                     pass
-    d = rec_dir()
-    for n in os.listdir(d):
-        if is_audio(n) and not n.startswith("."):
-            p = os.path.join(d, n)
-            try:
-                files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p), "where": "pi",
-                            "pending": snd and p not in _RECORDING_NOW}
-            except OSError:
-                pass
+    for d in _pending_dirs():
+        for n in os.listdir(d):
+            if is_audio(n) and not n.startswith("."):
+                p = os.path.join(d, n)
+                try:
+                    files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p), "where": "pi",
+                                "pending": snd and p not in _RECORDING_NOW}
+                except OSError:
+                    pass
     return sorted(files.values(), key=lambda x: x["mtime"], reverse=True)
 
 
