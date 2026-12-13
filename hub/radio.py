@@ -652,13 +652,13 @@ def _record(r):
 # 保存先(機能ごとの保存先)がクラウド・キット外の NAS で、一時保存が ON のときは、
 # まずローカルの一時保存に録音し、終わったら保存先へ移す。移し終えるまで一時保存の録音は消さない。
 # 移せなかったもの(保存先が外れている・通信が切れたなど)は、見張りが後で送り直す。
-# (v0.9.62 までの「ラジオの中の録音の保存先(rec_dest)」は、残っていれば今までどおり送る)
+# (v0.9.64 までの「ラジオの中の録音の保存先(rec_dest)」は、残っていれば今までどおり送る)
 _RECORDING_NOW = set()
 _DELIVER_LOCK = threading.Lock()
 
 
 def dest_info():
-    """(表示名, クラウドの登録 or None, フォルダ名)。v0.9.62 までの設定(rec_dest)用。"""
+    """(表示名, クラウドの登録 or None, フォルダ名)。v0.9.64 までの設定(rec_dest)用。"""
     import cloud
     s = settings()
     name = s.get("rec_dest") or ""
@@ -696,7 +696,7 @@ def dest_dir():
 
 
 def sending():
-    """送る仕組みが働いているか(一時保存 ON、または v0.9.62 までの送り先が残っている)。"""
+    """送る仕組みが働いているか(一時保存 ON、または v0.9.64 までの送り先が残っている)。"""
     return use_tmp() or bool(dest_info()[1])
 
 
@@ -729,7 +729,7 @@ def set_tmp(on, root):
 
 
 def set_dest(dest, folder):
-    """v0.9.62 までの送り先をやめる(空で呼ぶ)。新しく設定はしない。"""
+    """v0.9.64 までの送り先をやめる(空で呼ぶ)。新しく設定はしない。"""
     cfg = load_config()
     st = module_cfg(cfg, "radio")["settings"]
     if not (dest or "").strip():
