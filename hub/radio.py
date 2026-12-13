@@ -1071,11 +1071,15 @@ def recordings():
     dd = dest_dir() if snd else None
     sd = sent_dir() if use_tmp() else None
     if sd and os.path.isdir(sd):   # 送り終えて Pi にも残してあるもの(保存先に同じものがあれば、そちらを出す)
+        dest_ok = bool(dd and os.path.isdir(dd))
         for n in os.listdir(sd):
             if n.endswith(".m4a"):
                 p = os.path.join(sd, n)
                 try:
-                    files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p), "where": "pi"}
+                    # 保存先につながっているのに保存先に無い = NAS・クラウドの側で直接消された。
+                    # 控えは送り直さず(radio-sent は送る対象外)、「保存先では消されている」と分かるように出す
+                    files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p), "where": "pi",
+                                "kept": True, "dest_gone": dest_ok}
                 except OSError:
                     pass
     if dd and os.path.isdir(dd):
