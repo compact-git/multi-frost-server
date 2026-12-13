@@ -5,6 +5,7 @@
 - プラグイン: .jar の追加、Modrinth からの検索・追加(サーバーの版に合うものだけ)
 - 操作は RCON(コンテナの 25575 番を Pi の中だけに公開)
 """
+import calendar
 import glob
 import json
 import os
@@ -642,18 +643,72 @@ def addresses(cfg=None):
     return res
 
 
+_PLAYIT = {"t": 0, "v": None}
+
+
+def playit_state():
+    """playit.gg につながっているか:"ok" / "offline"(中継サーバーに届かない) / "stopped" / None(わからない)。
+    2026-12 の障害:playit.gg が割り当てた中継サーバーに家の回線から届かず、ずっと offline のことがあった
+    (エージェントを作り直すと直った)。ログにこの失敗が続いていたら知らせる。"""
+    if time.time() - _PLAYIT["t"] < 60:
+        return _PLAYIT["v"]
+    v = None
+    try:
+        r = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", "mfs-playit"],
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode != 0 or r.stdout.strip() != "true":
+            v = "stopped"
+        else:
+            lg = subprocess.run(["docker", "logs", "--since", "4m", "mfs-playit"], capture_output=True, text=True,
+                                timeout=10)
+            text = lg.stdout + lg.stderr
+            fails = len(re.findall(r"failed to start playit agent|timeout waiting for pong", text))
+            # 起動して 4 分たっていなければ判断しない
+            up = subprocess.run(["docker", "inspect", "-f", "{{.State.StartedAt}}", "mfs-playit"],
+                                capture_output=True, text=True, timeout=10).stdout.strip()[:19]
+            started = calendar.timegm(time.strptime(up, "%Y-%m-%dT%H:%M:%S")) if up else 0
+            if fails >= 3 and time.time() - started > 240:
+                v = "offline"
+            elif time.time() - started > 120:
+                v = "ok"
+    except Exception:  # noqa: BLE001
+        v = None
+    _PLAYIT.update(t=time.time(), v=v)
+    return v
+
+
+def playit_update():
+    """playit のプログラムを、1 日 1 回、最新にする(新しければ playit のコンテナだけ作り直す)。"""
+    from core import VERSIONS
+    import modules
+    img = VERSIONS.get("PLAYIT_IMAGE", "ghcr.io/playit-cloud/playit-agent:latest")
+    before = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", img], capture_output=True, text=True,
+                            timeout=30).stdout.strip()
+    if subprocess.run(["docker", "pull", "-q", img], capture_output=True, timeout=600).returncode != 0:
+        return False
+    after = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", img], capture_output=True, text=True,
+                           timeout=30).stdout.strip()
+    if after and after != before:
+        modules.compose(None, "minecraft", "up", "-d", "playit")
+        return True
+    return False
+
+
 def status(cfg):
     st = {"addresses": addresses(cfg), "recruit": recruit_status(), "version": server_version(cfg),
           "memory_default": default_memory()}
     if module_cfg(cfg, "minecraft")["enabled"]:
         st["online"] = online()
         st["whitelist"] = whitelist()
+        if settings(cfg).get("publish") == "playit":
+            st["playit"] = playit_state()
     return st
 
 
 def start():
     def loop():
         last_backup_day = None
+        last_playit_day = None
         while True:
             try:
                 cfg = load_config()
@@ -676,6 +731,12 @@ def start():
                                     _rsave(cur)
                     s = settings(cfg)
                     now = time.localtime()
+                    if s.get("publish") == "playit" and now.tm_hour == 4 and last_playit_day != now.tm_yday:
+                        last_playit_day = now.tm_yday
+                        try:
+                            playit_update()
+                        except Exception:  # noqa: BLE001
+                            pass
                     if s.get("backup_daily") and now.tm_hour == 5 and last_backup_day != now.tm_yday:
                         last_backup_day = now.tm_yday
                         backup()

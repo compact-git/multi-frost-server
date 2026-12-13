@@ -557,8 +557,36 @@ def apply_keywords():
 
 
 # ---------------------------------------------------------------- 録音
+def final_dir():
+    """「機能ごとの保存先(ラジオ)」の中の録音のフォルダ(最終的な置き場所)。"""
+    return os.path.join(data_root(mid="radio"), "radio")
+
+
+def _remote():
+    """保存先がクラウド・キット外の NAS か。"""
+    import storage
+    return storage.place_kind(data_root(mid="radio")) == "net"
+
+
+def tmp_root():
+    """一時保存の場所(ローカルだけ)。指定がなければ「共通の保存先」(それもネット越しなら Pi の中)。"""
+    import storage
+    r = (settings().get("tmp_root") or "").strip()
+    if r and os.path.isdir(r) and storage.place_kind(r) == "local":
+        return r
+    common = data_root()
+    if storage.place_kind(common) == "local":
+        return common
+    return os.path.join(STATE_DIR, "radio")
+
+
+def use_tmp():
+    return _remote() and settings().get("tmp_local", True) is not False
+
+
 def rec_dir():
-    d = os.path.join(data_root(mid="radio"), "radio")
+    """録音中に書く場所。保存先がクラウドなどで一時保存が ON なら、ローカルの一時保存。"""
+    d = os.path.join(tmp_root(), "radio-tmp") if use_tmp() else final_dir()
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -610,7 +638,7 @@ def _record(r):
     _update(r["id"], state="done")
     log(f"録音完了: {os.path.basename(out)}")
     _RECORDING_NOW.discard(out)
-    if dest_info()[1]:
+    if sending():
         try:
             if _deliver(out):
                 log(f"保存先へ移しました: {os.path.basename(out)}")
@@ -620,14 +648,17 @@ def _record(r):
             log(f"保存先へ移せませんでした(Pi に残し、あとでもう一度試します): {e}")
 
 
-# ---------------------------------------------------------------- 録音の保存先(クラウドストレージ・NAS など)
-# 録音はまず Pi に書き、終わったら選んだ保存先へ移す。移し終えるまで Pi の録音は消さない。
+# ---------------------------------------------------------------- 録音の送り先
+# 保存先(機能ごとの保存先)がクラウド・キット外の NAS で、一時保存が ON のときは、
+# まずローカルの一時保存に録音し、終わったら保存先へ移す。移し終えるまで一時保存の録音は消さない。
 # 移せなかったもの(保存先が外れている・通信が切れたなど)は、見張りが後で送り直す。
+# (v0.9.62 までの「ラジオの中の録音の保存先(rec_dest)」は、残っていれば今までどおり送る)
 _RECORDING_NOW = set()
 _DELIVER_LOCK = threading.Lock()
 
 
 def dest_info():
+    """(表示名, クラウドの登録 or None, フォルダ名)。v0.9.62 までの設定(rec_dest)用。"""
     import cloud
     s = settings()
     name = s.get("rec_dest") or ""
@@ -636,37 +667,75 @@ def dest_info():
     return name, e, folder
 
 
+def _reachable(path, secs=10):
+    """保存先が応答するか(詰まったクラウドで固まらないよう、時間を区切る)。"""
+    res = {}
+
+    def chk():
+        try:
+            os.makedirs(path, exist_ok=True)
+            res["ok"] = os.path.isdir(path)
+        except OSError:
+            res["ok"] = False
+    t = threading.Thread(target=chk, daemon=True)
+    t.start()
+    t.join(secs)
+    return res.get("ok", False)
+
+
 def dest_dir():
-    """保存先のフォルダ(つながっていなければ None)。"""
+    """送り先のフォルダ(送らなくてよい・つながっていなければ None)。"""
     import cloud
+    if use_tmp():
+        fd = final_dir()
+        return fd if _reachable(fd) else None
     name, e, folder = dest_info()
     if not e or e.get("readonly") or not cloud.mounted(e):
         return None
     return os.path.join(cloud.mount_path(e), folder)
 
 
+def sending():
+    """送る仕組みが働いているか(一時保存 ON、または v0.9.62 までの送り先が残っている)。"""
+    return use_tmp() or bool(dest_info()[1])
+
+
 def dest_status():
     import cloud
+    import storage
     name, e, folder = dest_info()
-    choices = [{"name": x["name"], "label": cloud.PROVIDERS.get(x["provider"], {}).get("label", x["provider"]),
-                "mounted": cloud.mounted(x)} for x in cloud.entries() if not x.get("readonly")]
-    return {"dest": name if e else "", "folder": folder, "choices": choices,
-            "pending": len(_pending_files()) if e else 0}
+    tr = tmp_root()
+    sd = storage.is_sd(tr)
+    st = {"remote": _remote(), "tmp_local": settings().get("tmp_local", True) is not False,
+          "tmp_root": tr, "tmp_root_set": settings().get("tmp_root") or "", "tmp_sd": sd,
+          "tmp_free": storage.usage(tr).get("free"), "final": final_dir(),
+          "pending": len(_pending_files()) if sending() else 0,
+          "legacy": f"{name}/{folder}" if e else ""}
+    return st
+
+
+def set_tmp(on, root):
+    """一時保存の ON / OFF と場所(ローカルだけ)。"""
+    import storage
+    root = (root or "").strip()
+    if root and (not os.path.isdir(root) or storage.place_kind(root) != "local"):
+        raise RuntimeError("一時保存には、Pi に直接つないだディスクのフォルダを選んでください")
+    cfg = load_config()
+    st = module_cfg(cfg, "radio")["settings"]
+    st["tmp_local"], st["tmp_root"] = bool(on), root
+    save_config(cfg)
+    threading.Thread(target=deliver_pending, daemon=True).start()
+    return dest_status()
 
 
 def set_dest(dest, folder):
-    import cloud
-    dest = (dest or "").strip()
-    if dest and not any(x["name"] == dest and not x.get("readonly") for x in cloud.entries()):
-        raise RuntimeError("その保存先は見つからないか、読み取り専用です")
-    folder = _safe(folder or "Radi Frost")
+    """v0.9.62 までの送り先をやめる(空で呼ぶ)。新しく設定はしない。"""
     cfg = load_config()
     st = module_cfg(cfg, "radio")["settings"]
-    st["rec_dest"], st["rec_folder"] = dest, folder
-    for k in ("drive_upload", "drive_delete_local"):   # 以前の Google ドライブ保存は使わない
-        st.pop(k, None)
-    save_config(cfg)
-    threading.Thread(target=deliver_pending, daemon=True).start()
+    if not (dest or "").strip():
+        for k in ("rec_dest", "rec_folder", "drive_upload", "drive_delete_local"):
+            st.pop(k, None)
+        save_config(cfg)
     return dest_status()
 
 
@@ -695,16 +764,16 @@ def _deliver(path):
 
 def deliver_pending():
     """Pi に残っている録音を保存先へ移す(見張りから定期的に呼ぶ)。"""
-    name, e, folder = dest_info()
-    if not e or not _DELIVER_LOCK.acquire(blocking=False):
+    if not sending() or not _DELIVER_LOCK.acquire(blocking=False):
         return
+    name = "保存先"
     try:
         for p in _pending_files():
             try:
                 if time.time() - os.path.getmtime(p) < 30:
                     continue   # 書き終わったばかり
                 if _deliver(p):
-                    log(f"保存先({name}/{folder})へ移しました: {os.path.basename(p)}")
+                    log(f"{name}へ移しました: {os.path.basename(p)}")
                 else:
                     break      # 保存先がつながっていない
             except Exception as ex:  # noqa: BLE001
@@ -728,16 +797,18 @@ def find_rec(name):
 
 
 def recordings():
-    name, e, folder = dest_info()
+    """録音の一覧(送り先・保存先と、一時保存・Pi に残っているものをまとめる)。"""
     files = {}
-    dd = dest_dir()
+    snd = sending()
+    dd = dest_dir() if snd else None
     if dd and os.path.isdir(dd):
+        label = "" if use_tmp() else "/".join(dest_info()[0::2])
         for n in os.listdir(dd):
             if n.endswith(".m4a"):
                 p = os.path.join(dd, n)
                 try:
                     files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p),
-                                "where": "dest", "dest": f"{name}/{folder}"}
+                                "where": "dest", "dest": label}
                 except OSError:
                     pass
     d = rec_dir()
@@ -745,7 +816,7 @@ def recordings():
         if n.endswith(".m4a"):
             p = os.path.join(d, n)
             files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p), "where": "pi",
-                        "pending": bool(e) and p not in _RECORDING_NOW}
+                        "pending": snd and p not in _RECORDING_NOW}
     return [files[k] for k in sorted(files, reverse=True)]
 
 

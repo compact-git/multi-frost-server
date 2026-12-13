@@ -4,6 +4,7 @@
 機能を止めてからコピーし(古い場所のデータは残す)、新しい場所で起動し直す。
 """
 import os
+import subprocess
 import shutil
 
 import modules
@@ -35,6 +36,20 @@ ROOTS = ("/srv", "/mnt", "/media")
 NET_FSTYPES = ("cifs", "smb3", "smbfs", "nfs", "nfs4", "fuse.rclone", "rclone", "fuse.sshfs", "davfs", "fuse.davfs")
 # ネットワーク越し(クラウド・キット外の NAS)の保存先では、途中で切れると壊れやすい機能
 FRAGILE = {"cloud", "minecraft", "tv"}
+
+
+def usage(path):
+    return _usage(path)
+
+
+def is_sd(path):
+    """microSD(mmcblk)の上か。"""
+    try:
+        src = subprocess.run(["findmnt", "-no", "SOURCE", "--target", path], capture_output=True, text=True,
+                             timeout=5).stdout.strip()
+    except Exception:  # noqa: BLE001
+        return False
+    return "mmcblk" in src
 
 
 def _mounts():

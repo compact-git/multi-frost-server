@@ -529,7 +529,9 @@ function bindCard(m) {
   const doSave = async () => {
     const body = {};
     card.querySelectorAll("[data-k]").forEach(i => body[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value);
-    try { await post(`/api/module/${m.id}/settings`, body); toast(t("saved")); setDirty(false); } catch (e) { toast(e.message); }
+    try { await post(`/api/module/${m.id}/settings`, body); toast(t("saved")); setDirty(false); }
+    catch (e) { toast(e.message); return; }
+    refresh().catch(() => {});   // 参加アドレスなど、保存した値から作る表示を描き直す
   };
   const setDirty = d => {
     saveBtns.forEach(b => b.classList.toggle("dirty", d));
@@ -814,8 +816,10 @@ function mcBody(m) {
   // 統合版はアドレスとポートを別の欄に入れるので、コピーはアドレスだけにしてポートは横に添える
   const addr = (label, val, port) => val ? `<tr><td>${label}</td><td><code>${esc(val)}</code>${port ? `<br><span class="muted">${t("mc_port")} <code>${esc(port)}</code></span>` : ""}</td><td><button data-copy="${esc(val)}">${t("mc_copy")}</button></td></tr>` : "";
   const pubJ = a.public_java || (S.publish === "lan" ? "" : t("mc_addr_unset"));
-  let h = `<table>
+  const pwarn = mc.playit === "offline" ? `<div class="lockbar">⚠ ${t("mc_playit_offline_d")}</div>` : "";
+  let h = pwarn + `<table>
       <tr><td>${t("mc_state")}</td><td colspan="2">${o ? `<span class="chip ok">${t("mc_running")}</span> ${o.count}/${o.max} ${t("mc_people")}` : `<span class="chip warn">${t("mc_stopped")}</span>`}${mc.version ? ` · ${esc(mc.version)}` : ""}</td></tr>
+      ${mc.playit ? `<tr><td>playit.gg</td><td colspan="2"><span class="chip ${mc.playit === "ok" ? "ok" : "warn"}">${t("mc_playit_" + mc.playit)}</span></td></tr>` : ""}
       ${S.publish !== "lan" && !a.public_java ? `<tr><td>${t("mc_pub_java")}</td><td colspan="2"><span class="muted">${esc(pubJ)}</span></td></tr>` : ""}
       ${addr(t("mc_pub_java"), a.public_java)}${addr(t("mc_pub_bedrock"), a.public_bedrock, a.public_bedrock_port)}
       ${addr(t("mc_lan_java"), a.lan_java)}${(S.bedrock === undefined || S.bedrock) ? addr(t("mc_lan_bedrock"), a.lan_bedrock, a.lan_bedrock_port) : ""}</table>`;
@@ -1116,16 +1120,14 @@ async function loadRecs() {
 
 async function loadRecDest() {
   const d = await api("/api/radio/dest");
-  const opts = [["", t("rd_dest_pi")], ...d.choices.map(c => [c.name, `${c.name} (${c.label})${c.mounted ? "" : " — " + t("cl_unmounted")}`])];
   $("#rec-dest-box").innerHTML = `<h3 style="margin-top:12px">${t("rd_dest")}</h3>
-    <label>${t("rd_dest_where")}<select id="rd-dest">${opts.map(([v, l]) => `<option value="${esc(v)}" ${d.dest === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-    <label>${t("rd_dest_folder")}<input id="rd-folder" value="${esc(d.folder)}"></label>
-    <p class="muted">${t(d.choices.length ? "rd_dest_d" : "rd_dest_none")}</p>
+    <p class="muted">${t("rd_dest_moved")}</p>
+    ${d.remote ? `<p class="muted">${t(d.tmp_local ? "rd_dest_tmp" : "rd_dest_direct_net")}</p>` : ""}
     ${d.pending ? `<p class="muted">⚠ ${t("rd_pending_n").replace("%n", d.pending)}</p>` : ""}
-    <div class="row"><button id="rd-dest-save">${t("save")}</button></div>`;
-  $("#rd-dest-save").onclick = async () => {
-    try { await post("/api/radio/dest", {dest: $("#rd-dest").value, folder: $("#rd-folder").value}); toast(t("saved")); loadRecDest(); loadRecs(); }
-    catch (e) { toast(e.message); }
+    ${d.legacy ? `<p class="pwarn">${t("rd_legacy").replace("%s", esc(d.legacy))}</p><div class="row"><button id="rd-legacy-off">${t("rd_legacy_off")}</button></div>` : ""}`;
+  if ($("#rd-legacy-off")) $("#rd-legacy-off").onclick = async () => {
+    if (!confirm(t("rd_legacy_q"))) return;
+    try { await post("/api/radio/dest", {dest: ""}); toast(t("saved")); loadRecDest(); loadRecs(); } catch (e) { toast(e.message); }
   };
 }
 
@@ -1249,8 +1251,11 @@ async function loadStorageFeatures() {
         <span><code>${esc(r.folder)}</code> · ${free(r)}</span></div>
       <select data-sf="${r.id}" style="width:auto;flex:1;min-width:220px">${opts.join("")}</select>
       <label class="row" style="flex:none;margin:0"><input type="checkbox" data-sfmove="${r.id}" checked style="width:auto;flex:none;min-width:0"> ${t("sf_move")}</label>
-      <button data-sfgo="${r.id}">${t("sf_change")}</button>${warn}</div>`;
+      <button data-sfgo="${r.id}">${t("sf_change")}</button>${warn}
+      ${r.id === "radio" ? `<div id="sf-radio-tmp" style="flex-basis:100%"></div>` : ""}</div>`;
   }).join("");
+  const rrow = d.rows.find(r => r.id === "radio");
+  if (rrow) radioTmpUi(d, rrow);
   $("#sf-list").querySelectorAll("[data-sfgo]").forEach(b => b.onclick = async () => {
     const id = b.dataset.sfgo, move = $(`[data-sfmove="${id}"]`).checked, sel = $(`[data-sf="${id}"]`);
     const kind = sel.selectedOptions[0] && sel.selectedOptions[0].dataset.kind;
@@ -1271,6 +1276,32 @@ async function loadStorageFeatures() {
   });
 }
 $("#pl-add").onclick = () => plBrowse("");
+
+// ラジオ:保存先がクラウド・キット外の NAS のときの「ローカルの一時保存」
+async function radioTmpUi(d, row) {
+  const box = $("#sf-radio-tmp");
+  if (!box) return;
+  let r;
+  try { r = await api("/api/radio/dest"); } catch (e) { return; }
+  if (!r.remote) { box.innerHTML = `<p class="muted" style="margin:4px 0 0">${t("rt_direct")}</p>`; return; }
+  const free = r.tmp_free != null ? fmtBytes(r.tmp_free) : "-";
+  const low = r.tmp_free != null && r.tmp_free < 2e9;
+  const local = d.candidates.filter(c => c.kind === "local");
+  const opts = [`<option value="" ${r.tmp_root_set ? "" : "selected"}>${t("rt_auto")} (${esc(r.tmp_root_set ? "" : r.tmp_root)})</option>`]
+    .concat(local.map(c => `<option value="${esc(c.path)}" ${r.tmp_root_set === c.path ? "selected" : ""}>${esc(c.label)} — ${esc(c.path)}</option>`));
+  box.innerHTML = `<div class="row" style="margin-top:6px"><label class="switch"><input type="checkbox" id="rt-on" ${r.tmp_local ? "checked" : ""}><span></span></label> ${t("rt_on")}</div>
+    ${r.tmp_local ? `<label>${t("rt_where")}<select id="rt-root">${opts.join("")}</select></label>
+      <p class="muted">${t("rt_note")}</p>
+      ${r.tmp_sd ? `<p class="pwarn">⚠ ${t("rt_sd")}</p>` : ""}
+      <p class="${low ? "pwarn" : "muted"}">${t("rt_free").replace("%s", free)}${r.pending ? " · " + t("rd_pending_n").replace("%n", r.pending) : ""}${low ? " — " + t("rt_low") : ""}</p>`
+    : `<p class="err">⚠ ${t("rt_off_warn")}</p>`}
+    <div class="row"><button id="rt-save">${t("save")}</button></div>`;
+  $("#rt-on").onchange = () => { if (!$("#rt-on").checked && !confirm(t("rt_off_warn"))) $("#rt-on").checked = true; };
+  $("#rt-save").onclick = async () => {
+    try { await post("/api/radio/tmp", {on: $("#rt-on").checked, root: $("#rt-root") ? $("#rt-root").value : r.tmp_root_set});
+      toast(t("saved")); radioTmpUi(d, row); } catch (e) { toast(e.message); }
+  };
+}
 
 // フォルダを選ぶ画面(/srv・/mnt・/media の中だけ。新しいフォルダも作れる)
 async function plBrowse(path) {

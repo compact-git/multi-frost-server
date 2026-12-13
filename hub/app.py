@@ -832,6 +832,9 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/radio/dest":
             d = self.body_json()
             return self.send_json(radio.set_dest(d.get("dest", ""), d.get("folder", "")))
+        if p == "/api/radio/tmp":
+            d = self.body_json()
+            return self.send_json(radio.set_tmp(d.get("on", True), d.get("root", "")))
         if p == "/api/radio/local":
             d = self.body_json()
             if d.get("action") == "stop":

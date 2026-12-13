@@ -377,6 +377,25 @@ def _nameservers(text):
     return re.findall(r"^\s*nameserver\s+(\S+)", text or "", re.M)
 
 
+def _dns_answers(server, timeout=1.5):
+    """DNS サーバーに問い合わせて、答えが返るか(IPv4 だけ確かめる。IPv6 は入れたまま)。"""
+    import random
+    import socket
+    import struct
+    if ":" in server:
+        return True
+    qid = random.randint(0, 0xFFFF)
+    q = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0) + b"\x05radio\x02jp\x00" + struct.pack(">HH", 1, 1)
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as so:
+            so.settimeout(timeout)
+            so.sendto(q, (server, 53))
+            r = so.recv(1500)
+        return len(r) >= 12 and struct.unpack(">H", r[:2])[0] == qid and (r[3] & 0x0F) in (0, 3)
+    except OSError:
+        return False
+
+
 def write_container_resolv():
     """ホストのネットワークで動くコンテナ(cloudflared・Pi-hole・Jellyfin など)用の DNS の一覧を作る。
     systemd-resolved が「予備の DNS」だけで動いていると、コンテナに渡る一覧が空になり、
@@ -392,13 +411,19 @@ def write_container_resolv():
     gw = re.search(r"default via (\S+)", sh("ip -4 route show default"))
     if gw:
         servers.append(gw.group(1))
-    servers += ["1.1.1.1", "8.8.8.8"]
-    good = []
-    for x in servers:
+    backup = ["1.1.1.1", "8.8.8.8"]
+    cand = []
+    for x in servers + backup:
         x = x.strip()
-        if not x or x in good or x.startswith("127.") or x in ("::1", "0.0.0.0") or not re.fullmatch(r"[0-9a-fA-F.:]+", x):
+        if not x or x in cand or x.startswith("127.") or x in ("::1", "0.0.0.0") or not re.fullmatch(r"[0-9a-fA-F.:]+", x):
             continue
-        good.append(x)
+        cand.append(x)
+    # 家の DNS(ルーター・Pi-hole など)を先に、予備を後ろに。実際に答えるものだけを入れる
+    # (答えない DNS が先にあると、コンテナの名前解決が毎回待たされる。例: DNS を中継しない設定のルーター)
+    home = [x for x in cand if x not in backup]
+    good = [x for x in home if _dns_answers(x)] + [x for x in backup if _dns_answers(x)]
+    if not good:
+        good = home + backup      # どれも答えないとき(ネットワークが切れている)は、全部入れておく
     body = "# Multi Frost Server が作るコンテナ用の DNS(自動で書き直します)\n" + "".join(f"nameserver {x}\n" for x in good[:3]) \
         + "options timeout:2 attempts:2\n"
     os.makedirs(STATE_DIR, exist_ok=True)
