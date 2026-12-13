@@ -122,7 +122,58 @@ def connected_hdmi():
     return ""
 
 
+# ---------------------------------------------------------------- USB スピーカーの音量
+# USB のスピーカーは、Linux では再生の音量が 0% や消音で始まることがある(Windows は自分で整えるので鳴る)。
+# エラーにならずに無音になるので、鳴らす前に 0% / 消音なら上げておく(利用者が下げた音量は触らない)
+_WOKE = {}
+
+
+def _card_of(dev):
+    if dev in ("mfs_out", "default", "", None):
+        try:
+            dev = _pick_device(settings()["device"]) if enabled() else ""
+        except Exception:  # noqa: BLE001
+            return ""
+    if not dev or dev.startswith(("hdmi:", "bluealsa")):
+        return ""
+    m = re.search(r"CARD=([^,]+)", dev)
+    return m.group(1) if m else ""
+
+
+def wake_volume(dev, level="80%"):
+    """dev(plughw:CARD=… / mfs_out など)のカードの再生の音量が 0% か消音なら上げる。何をしたかを返す。"""
+    card = _card_of(dev)
+    if not card or not shutil.which("amixer") or time.time() - _WOKE.get(card, 0) < 60:
+        return []
+    _WOKE[card] = time.time()
+    try:
+        r = subprocess.run(["amixer", "-c", card, "scontents"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    done = []
+    for block in re.split(r"(?m)^Simple mixer control ", r.stdout)[1:]:
+        m = re.match(r"'([^']+)',(\d+)", block)
+        if not m or "pvolume" not in block and "pswitch" not in block:
+            continue
+        ctl = f"{m.group(1)},{m.group(2)}"
+        lines = [ln for ln in block.splitlines() if "Playback" in ln and "[" in ln]
+        pcts = [int(x) for ln in lines for x in re.findall(r"\[(\d+)%\]", ln)]
+        off = any("[off]" in ln for ln in lines)
+        args = []
+        if "pvolume" in block and pcts and max(pcts) == 0:
+            args.append(level)
+        if off:
+            args.append("unmute")
+        if args:
+            subprocess.run(["amixer", "-q", "-c", card, "sset", ctl, *args], capture_output=True, timeout=5)
+            done.append(f"{card} {m.group(1)} {' '.join(args)}")
+    if done:
+        subprocess.run(["alsactl", "store", card], capture_output=True, timeout=10)   # 再起動後もそのまま
+    return done
+
+
 def test_speaker():
+    wake_volume(out_device())
     r = subprocess.run(["speaker-test", "-D", out_device(), "-t", "sine", "-f", "660", "-l", "1", "-p", "1"],
                        capture_output=True, text=True, timeout=15)
     if r.returncode != 0:
@@ -239,6 +290,9 @@ def apply(job=None):
     dev = write_alsa(cfg)
     if job:
         job.write(f"標準の音声出力先: {dev}")
+    for x in wake_volume(dev):
+        if job:
+            job.write(f"音量が 0% / 消音だったので上げました: {x}")
     write_shairport(cfg)
     if shutil.which("bluealsa"):
         import assistant

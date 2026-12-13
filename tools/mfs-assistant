@@ -61,7 +61,18 @@ def check_cmd():
         save_state()
 
 
+def wake(dev):
+    """USB スピーカーの音量が 0% / 消音のままだと、エラーにならずに無音になるので上げておく。"""
+    try:
+        import audio
+        for x in audio.wake_volume(dev):
+            print(f"音量が 0% / 消音だったので上げました: {x}", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"音量の確認に失敗: {e}", flush=True)
+
+
 def beep(dev, up=True):
+    wake(dev)
     t = np.arange(int(RATE * 0.12)) / RATE
     f0, f1 = (880, 1320) if up else (1320, 880)
     tone = np.concatenate([np.sin(2 * math.pi * f0 * t), np.sin(2 * math.pi * f1 * t)]) * 0.25
@@ -76,6 +87,7 @@ def beep(dev, up=True):
 
 
 def play(files, dev):
+    wake(dev)
     for f in files:
         subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", f, "-ac", "2", "-ar", "48000",
                         "-f", "alsa", dev or "default"], timeout=180)

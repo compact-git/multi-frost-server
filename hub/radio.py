@@ -617,6 +617,11 @@ def _local_play(kind, target, device, volume, title=None):
         raise RuntimeError("Pi に音声の出力先がありません(HDMI でテレビ・モニターにつなぐか、USB スピーカーを挿してください)")
     device = device if device in [d["id"] for d in devs] else devs[0]["id"]
     volume = max(0, min(150, int(volume)))
+    try:
+        import audio
+        audio.wake_volume(device)   # USB スピーカーの音量が 0% / 消音のままだと無音になる
+    except Exception as e:  # noqa: BLE001
+        log(f"音量の確認に失敗: {e}")
     url = None
     out = ["-vn", "-af", f"volume={volume / 100:.2f}", "-ac", "2", "-ar", "48000", "-f", "alsa", device]
     if kind == "live":

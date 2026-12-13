@@ -170,6 +170,8 @@ def devices():
 
 def test_speaker(dev):
     """スピーカーのテスト:短い音を鳴らす。"""
+    import audio
+    audio.wake_volume(dev)
     r = subprocess.run(["speaker-test", "-D", dev or "default", "-t", "sine", "-f", "660", "-l", "1", "-p", "1"],
                        capture_output=True, text=True, timeout=15)
     if r.returncode != 0:
