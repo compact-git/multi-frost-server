@@ -15,6 +15,13 @@ Pi の再起動は、次のときは待つ(待っているあいだは /run/mfs-
   ラジオ・音楽・AirPlay・Bluetooth・AI アシスタントは待たない。
   録画中かどうかなどを調べる問い合わせが返らないときは「使っていない」とみなす(詰まっているときに見張りまで固まらないように)。
 安全装置:起動から 10 分は何もしない。見張りによる再起動は 1 日 3 回まで。理由は /var/lib/multi-frost-server/health.json に残す。
+
+ほかに:
+  - キットの常駐(mfs-assistant など)がメモリを異常に使っていたら、その常駐だけ起動し直す(詰まる前に)
+  - 毎分、直前の状態(メモリ・温度・電圧の警告・メモリを多く使っているもの)を SD カードに残す
+    (/var/lib/multi-frost-server/health-last.json)。/var/log がメモリ上にある環境(openmediavault など)では、
+    固まって watchdog がリセットするとその起動中のログが全部消えるため。起動したとき、前回が正常に終わって
+    いなければ、そのときの状態を health.json の unclean に残して画面に出す。
 """
 import glob
 import json
@@ -45,6 +52,10 @@ NET_DOWN = 15 * 60        # 15 分ネットワークが切れていたら再起�
 HOLD_MAX = 60 * 60        # 使用中で待つのは 60 分まで(録画は上限なし)
 GAME_IDLE = 10 * 60       # 10 分操作がなければ、ゲームは遊んでいないとみなす
 DAILY_MAX = 3
+LAST = "/var/lib/multi-frost-server/health-last.json"
+LAST_KEEP = 10            # 直前の状態は 10 分ぶん残す
+# キットの常駐が、待機中でもこれを超えてメモリを使っていたら起動し直す(MB)
+KIT_RSS_LIMIT = {"mfs-assistant.service": 1024}
 
 
 def log(msg):
@@ -193,6 +204,147 @@ def biggest_container():
     return best, size
 
 
+def _proc_units():
+    """プロセスの RSS を、コンテナ(docker-<id>.scope)と systemd のサービスごとに足し合わせる(MB)。
+    memory cgroup が無効な Pi(docker stats が 0B)でも使えるように、/proc から数える。"""
+    units = {}
+    for d in glob.glob("/proc/[0-9]*"):
+        try:
+            with open(d + "/status", encoding="utf-8") as f:
+                m = re.search(r"VmRSS:\s+(\d+)", f.read())
+            if not m:
+                continue
+            with open(d + "/cgroup", encoding="utf-8") as f:
+                cg = f.read()
+        except OSError:
+            continue
+        u = re.search(r"docker-([0-9a-f]{12,})\.scope", cg) or re.search(r"/([A-Za-z0-9@_.-]+\.service)", cg)
+        if not u:
+            continue
+        key = ("docker", u.group(1)) if "docker-" in u.group(0) else ("service", u.group(1))
+        units[key] = units.get(key, 0) + int(m.group(1)) // 1024
+    return units
+
+
+def _docker_name(cid):
+    r = run(["docker", "inspect", "-f", "{{.Name}}", cid], 10)
+    return (r.stdout.strip().lstrip("/") if r and r.returncode == 0 else "") or cid[:12]
+
+
+def biggest_by_rss():
+    """cgroup の memory.current が無いとき用:いちばんメモリを使っているコンテナ(id, MB)。"""
+    best, size = None, 0
+    for (kind, name), mb in _proc_units().items():
+        if kind == "docker" and mb > size:
+            best, size = name, mb
+    return best, size
+
+
+def kit_rss_check():
+    """キットの常駐がメモリを使いすぎていたら、その常駐だけ起動し直す。"""
+    units = _proc_units()
+    for unit, limit in KIT_RSS_LIMIT.items():
+        mb = units.get(("service", unit), 0)
+        if mb > limit:
+            log(f"{unit} uses {mb} MB (> {limit} MB): restarting it")
+            run(["systemctl", "restart", unit], 60)
+
+
+def _boot_id():
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def _meminfo():
+    out = {}
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            for line in f:
+                k, v = line.split(":", 1)
+                out[k] = int(v.split()[0]) // 1024
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def snapshot():
+    """いまの状態(SD カードに残す分)。"""
+    mi = _meminfo()
+    temp = None
+    try:
+        with open("/sys/class/thermal/thermal_zone0/temp", encoding="utf-8") as f:
+            temp = round(int(f.read().strip()) / 1000, 1)
+    except (OSError, ValueError):
+        pass
+    thr = None
+    r = run(["vcgencmd", "get_throttled"], 5)
+    if r and r.returncode == 0 and "=" in r.stdout:
+        thr = r.stdout.strip().split("=", 1)[1]
+    oom = None
+    try:
+        with open("/proc/vmstat", encoding="utf-8") as f:
+            m = re.search(r"^oom_kill (\d+)", f.read(), re.M)
+            oom = int(m.group(1)) if m else None
+    except OSError:
+        pass
+    top = sorted(_proc_units().items(), key=lambda x: -x[1])[:5]
+    return {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "avail_mb": mi.get("MemAvailable"),
+            "swap_used_mb": (mi.get("SwapTotal", 0) - mi.get("SwapFree", 0)) if mi else None,
+            "psi_full": mem_full(), "temp": temp, "throttled": thr, "oom_kill": oom,
+            "top": [[n if k == "service" else "docker:" + n[:12], mb] for (k, n), mb in top]}
+
+
+def _read_last():
+    try:
+        with open(LAST, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_last(d):
+    os.makedirs(os.path.dirname(LAST), exist_ok=True)
+    tmp = LAST + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.replace(tmp, LAST)
+
+
+def check_previous_boot():
+    """起動したとき:前回の起動が正常に終わっていなければ(見張りの終了の印が無ければ)、直前の状態を残す。"""
+    prev = _read_last()
+    bid = _boot_id()
+    if prev and prev.get("boot_id") and prev.get("boot_id") != bid and not prev.get("clean") and prev.get("snaps"):
+        s = state()
+        s["unclean"] = {"time": prev["snaps"][-1].get("time"), "snap": prev["snaps"][-1]}
+        save_state(s)
+        log(f"previous boot ended without a clean shutdown (last seen {s['unclean']['time']})")
+    _write_last({"boot_id": bid, "clean": False, "snaps": []})
+
+
+def record_snapshot():
+    d = _read_last()
+    if d.get("boot_id") != _boot_id():
+        d = {"boot_id": _boot_id(), "clean": False, "snaps": []}
+    d["clean"] = False
+    d["snaps"] = (d.get("snaps") or [])[-(LAST_KEEP - 1):] + [snapshot()]
+    _write_last(d)
+
+
+def mark_clean(*_):
+    """止めるとき(Pi の正常な終了・キットの更新)は、正常に終わった印を付ける。"""
+    try:
+        d = _read_last()
+        d["clean"] = True
+        _write_last(d)
+    except Exception:  # noqa: BLE001
+        pass
+    os._exit(0)
+
+
 def hub_ok():
     for u in HUBS:
         try:
@@ -297,6 +449,12 @@ class Want:
 
 
 def main():
+    import signal
+    signal.signal(signal.SIGTERM, mark_clean)
+    try:
+        check_previous_boot()
+    except Exception as e:  # noqa: BLE001
+        log(f"error: {e}")
     threading.Thread(target=input_watch, daemon=True).start()
     want = Want()
     mem_n = 0
@@ -308,18 +466,27 @@ def main():
     while True:
         notify("WATCHDOG=1")
         try:
+            record_snapshot()
+        except Exception as e:  # noqa: BLE001
+            log(f"error: {e}")
+        try:
             if not conf().get("enabled", True) or uptime() < BOOT_GRACE:
                 want.clear()
                 time.sleep(INTERVAL)
                 continue
+            # 0. キットの常駐のメモリの使いすぎ(詰まる前に、その常駐だけ起動し直す)
+            kit_rss_check()
             # 1. メモリ
             full = mem_full()
             if full > MEM_FULL:
                 mem_n += 1
                 if mem_n >= MEM_STEPS and not mem_restarted:
                     cid, size = biggest_container()
+                    if not cid:   # memory cgroup が無効な Pi:/proc の RSS で選ぶ
+                        cid, mb = biggest_by_rss()
+                        size = mb * 1048576
                     if cid:
-                        log(f"memory pressure {full}%: restarting container {cid[:12]} ({size // 1048576} MB)")
+                        log(f"memory pressure {full}%: restarting container {_docker_name(cid)} ({size // 1048576} MB)")
                         run(["docker", "restart", "-t", "20", cid], 90)
                     mem_restarted = time.time()
                 elif mem_restarted and time.time() - mem_restarted > MEM_REBOOT * 60:

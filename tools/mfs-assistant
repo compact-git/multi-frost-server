@@ -5,6 +5,7 @@
 話した内容を Groq で文字にし、対話 AI に聞いて、Edge-TTS で読み上げる。
 会話の中身は /run/mfs-assistant/state.json(メモリ上)にだけ置き、再起動で消える。
 """
+import gc
 import io
 import json
 import math
@@ -166,6 +167,11 @@ class Mic:
             self.p.wait(timeout=3)
         except Exception:  # noqa: BLE001
             pass
+        for f in (self.p.stdout, self.p.stderr):   # 開き直すたびにパイプが残らないように閉じる
+            try:
+                f.close()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def listen_utterance(mic, vad, max_sec=12, wait_sec=5):
@@ -200,6 +206,7 @@ def answer(pcm, s):
     del HIST[:-24]
     speech, screen, mail = ac.deliver(text, speech, screen, s)   # メールを設定していれば、詳しい説明はメールで
     TURNS.append({"t": time.time(), "heard": text, "reply": speech, "screen": screen, "mail": mail})
+    del TURNS[:-10]
     set_state("speaking")
     with tempfile.TemporaryDirectory(prefix="mfs-say-") as d:
         files = ac.tts_files(speech, d, s)
@@ -220,26 +227,64 @@ def _cfg_mtime():
         return 0
 
 
+RSS_LIMIT_MB = 700       # 待機中にこれを超えたら、自分で終わって systemd に起動し直してもらう(安全弁)
+RETRY_STEPS = (10, 30, 60, 120, 300)   # マイクが見つからない間は、やり直しの間隔を少しずつ延ばす
+
+
+def rss_mb():
+    try:
+        with open("/proc/self/status", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1]) // 1024
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
+def check_rss(mic=None):
+    """メモリを使いすぎていたら、マイクを閉じて終わる(Restart=always で起動し直す)。"""
+    mb = rss_mb()
+    if mb > RSS_LIMIT_MB:
+        print(f"メモリを {mb} MB 使っているので起動し直します", flush=True)
+        if mic:
+            mic.close()
+        sys.exit(3)
+
+
 def main():
     os.makedirs(RUN, exist_ok=True)
     vad = webrtcvad.Vad(2)
+    det, det_key, fails = None, None, 0
     while True:
         s = ac.settings()
-        try:
-            det = wakeword.Detector(s.get("wakeword"), float(s.get("threshold") or 0.6))
-        except Exception as e:  # noqa: BLE001
-            set_state("error", f"呼びかけ言葉を読み込めません: {e}")
-            time.sleep(20)
-            continue
+        key = (s.get("wakeword"), float(s.get("threshold") or 0.6))
+        # 呼びかけ言葉の検出部品(onnxruntime)は作り直しても古い分のメモリが戻らないので、
+        # 呼びかけ言葉か感度が変わったときだけ作り直す(マイクのエラーや他の設定の保存では作り直さない)
+        if det is None or key != det_key:
+            det = None
+            gc.collect()
+            try:
+                det = wakeword.Detector(*key)
+            except Exception as e:  # noqa: BLE001
+                set_state("error", f"呼びかけ言葉を読み込めません: {e}")
+                check_rss()
+                time.sleep(20)
+                continue
+            det_key = key
         ST["wakeword"] = det.label
         mic = None
         try:
             mic = Mic(s.get("mic"))
-            set_state("idle")
+            det.reset()
             stamp = _cfg_mtime()
             n = 0
+            first = True
             while True:
                 b = mic.read()
+                if first:
+                    first, fails = False, 0
+                    set_state("idle")
                 check_cmd()
                 if det.hit(np.frombuffer(b, dtype=np.int16)):
                     beep(s.get("speaker"))
@@ -250,18 +295,25 @@ def main():
                             answer(pcm, s)
                         except Exception as e:  # noqa: BLE001
                             TURNS.append({"t": time.time(), "heard": "", "reply": "", "screen": "", "error": str(e)})
+                            del TURNS[:-10]
                             beep(s.get("speaker"), up=False)
                     det.reset()
                     mic.close()              # 話している間にたまった音(読み上げの声)を捨てる
                     mic = Mic(s.get("mic"))
                     set_state("idle")
                 n += 1
-                if n % 125 == 0:   # 10 秒ごとに設定の変更を確かめる
+                if n % 125 == 0:   # 10 秒ごとに設定の変更とメモリを確かめる
+                    check_rss(mic)
                     if _cfg_mtime() != stamp:
                         break
         except Exception as e:  # noqa: BLE001
             set_state("error", str(e))
-            time.sleep(10)
+            if mic:
+                mic.close()
+                mic = None
+            check_rss()
+            time.sleep(RETRY_STEPS[min(fails, len(RETRY_STEPS) - 1)])
+            fails += 1
         finally:
             if mic:
                 mic.close()

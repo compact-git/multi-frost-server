@@ -645,6 +645,10 @@ class Handler(BaseHTTPRequestHandler):
                     if vpn.mydns_active():   # MyDNS は VPN Frost SE の受け持ち(前の値を残す)
                         for k in ("mydns_id", "mydns_password", "mydns_ipv6"):
                             data.pop(k, None)
+                if mid == "minecraft":
+                    if "memory" in data:   # GB の整数だけ(範囲外は直す)
+                        data["memory"] = minecraft.clean_memory(data["memory"])
+                    mc_before = (minecraft.nxs_token(cfg), (s.get("playit_key") or "").strip())
                 for k, v in data.items():
                     if k in SETTING_KEYS.get(mid, set()) and v != "********":
                         if k == "hosts_json":     # Cloudflare Tunnel の公開ホスト名の一覧
@@ -656,6 +660,12 @@ class Handler(BaseHTTPRequestHandler):
                     threading.Thread(target=lambda: nccloud.sync_domains(force=True), daemon=True).start()
                 if mid == "cloud":
                     nccloud.sync_external_soon()
+                if mid == "minecraft" and module_cfg(cfg, "minecraft")["enabled"]:
+                    after = (minecraft.nxs_token(cfg), (module_cfg(cfg, "minecraft")["settings"].get("playit_key") or "").strip())
+                    if mc_before[0] and after != mc_before and all(after):
+                        # playit.gg の Geyser 設定や SECRET_KEY を貼り替えた = エージェントやトンネルを作り直したとき。
+                        # Geyser の古い登録が残ると統合版が古いトンネルに結びついたままになるので、登録をやり直す
+                        threading.Thread(target=minecraft.nxs_reset, daemon=True).start()
                 if mid == "audio" and module_cfg(cfg, "audio")["enabled"]:   # 出し先・名前・AirPlay・Bluetooth を反映
                     def _apply():
                         audio.apply()
@@ -917,6 +927,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"job": start_job("minecraft:restore", minecraft.restore, name).id})
         if p == "/api/mc/restart":
             return self.send_json({"job": start_job("minecraft:restart", minecraft.restart).id})
+        if p == "/api/mc/nxs-reset":   # 統合版の playit.gg への登録をやり直す
+            return self.send_json({"job": start_job("minecraft:nxs-reset", minecraft.nxs_reset).id})
         if p == "/api/game/bt":
             d = self.body_json()
             act = d.get("action")

@@ -58,13 +58,40 @@ def backup_dir(cfg=None):
     return os.path.join(data_root(cfg, "minecraft"), "minecraft-backups")
 
 
-def default_memory():
+def mem_total_gb():
+    """Pi のメモリ(GB、四捨五入。8GB の Pi は 7.9 → 8)。"""
     try:
         with open("/proc/meminfo", encoding="utf-8") as f:
             kb = int(re.search(r"MemTotal:\s+(\d+)", f.read()).group(1))
     except (OSError, AttributeError):
-        return "2G"
-    return "4G" if kb > 6 * 1024 * 1024 else ("2G" if kb > 3 * 1024 * 1024 else "1G")
+        return 4
+    return max(1, round(kb / 1024 / 1024))
+
+
+def memory_range():
+    """マイクラに渡せるメモリ(GB)の範囲とおすすめ。ほかの機能のために最低 2GB は残す。"""
+    total = mem_total_gb()
+    lo = 1 if total <= 3 else 2
+    hi = max(lo, total - 2)
+    rec = 6 if total >= 16 else 4 if total >= 8 else 2 if total >= 4 else 1
+    return {"min": lo, "max": hi, "recommended": min(max(rec, lo), hi), "total": total}
+
+
+def clean_memory(v):
+    """メモリ欄の値を「4G」の形にそろえる(「4」「4G」「4GB」「4096M」なども読む)。空ならおすすめ値を使う。"""
+    r = memory_range()
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([gGmM]?)[bB]?\s*", str(v or ""))
+    if not m:
+        return ""
+    n = float(m.group(1))
+    if m.group(2).lower() == "m" or (not m.group(2) and n >= 256):
+        n = n / 1024
+    n = int(round(n))
+    return f"{min(max(n, r['min']), r['max'])}G"
+
+
+def default_memory():
+    return f"{memory_range()['recommended']}G"
 
 
 def _q(v):
@@ -82,7 +109,7 @@ def env_values(cfg):
     return {
         "MC_IMAGE": VERSIONS.get("MINECRAFT_IMAGE", "itzg/minecraft-server:latest"),
         "PLAYIT_IMAGE": VERSIONS.get("PLAYIT_IMAGE", "ghcr.io/playit-cloud/playit-agent:latest"),
-        "MC_VERSION": _q(s["version"]), "MC_MEMORY": _q(s.get("memory") or default_memory()),
+        "MC_VERSION": _q(s["version"]), "MC_MEMORY": _q(clean_memory(s.get("memory")) or default_memory()),
         "MC_MOTD": _q(s["motd"]), "MC_DIFFICULTY": _q(s["difficulty"]), "MC_MODE": _q(s["gamemode"]),
         "MC_VIEW": int(s["view_distance"]), "MC_SIM": int(s["sim_distance"]), "MC_MAX": int(s["max_players"]),
         "MC_PLUGINS": _q(",".join(plugins)), "MC_RCON_PASSWORD": _q(m["rcon_password"]),
@@ -154,6 +181,66 @@ def apply_playit_geyser(cfg=None, reload=True):
         except RuntimeError:
             pass   # 止まっていれば、次の起動で読み込まれる
     return True
+
+
+NXS_STATE = ("plugins", "Geyser-Spigot", "nethernet", "provider-state", "provider-state.json")
+_JOIN = {"t": 0, "v": None}
+
+
+def nxs_token(cfg=None):
+    """貼られた playit.gg の Geyser 設定のトークン(変わったかどうかを見るためだけに使う)。"""
+    v = playit_geyser_values(cfg)
+    for k, x in v.items():
+        if k[-1] == "token":
+            return x.strip().strip("'\"")
+    return ""
+
+
+def geyser_join():
+    """Geyser が playit.gg に登録した参加アドレス(ログの「Players can join at https://名前:ポート」)。
+    playit.gg 側の登録が古いトンネルに結びついたままだと、ここがカードの統合版アドレスと食い違う。"""
+    if time.time() - _JOIN["t"] < 60:
+        return _JOIN["v"]
+    v = None
+    try:
+        r = subprocess.run(["docker", "logs", "--tail", "5000", CONTAINER], capture_output=True, text=True,
+                           timeout=15)
+        found = re.findall(r"Players can join at https?://([A-Za-z0-9.-]+):(\d+)", r.stdout + r.stderr)
+        if found:
+            v = {"host": found[-1][0], "port": int(found[-1][1])}
+    except Exception:  # noqa: BLE001
+        v = None
+    _JOIN.update(t=time.time(), v=v)
+    return v
+
+
+def nxs_reset(job=None):
+    """統合版(NetherNet)の playit.gg への登録をやり直す。
+    Geyser は登録番号を provider-state.json に保存して使い回すので、playit.gg のエージェントやトンネルを
+    作り直しても古いトンネルに結びついたままになる。サーバーを止めてこのファイルを退避し、起動し直す
+    (止めずに消すと、止めるときに Geyser が書き戻す)。"""
+    def say(m):
+        if job:
+            job.write(m)
+    cfg = load_config()
+    p = os.path.join(data_dir(cfg), *NXS_STATE)
+    running = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", CONTAINER], capture_output=True,
+                             text=True).stdout.strip() == "true"
+    if running:
+        say("サーバーを止めています…")
+        subprocess.run(["docker", "stop", "-t", "60", CONTAINER], capture_output=True, timeout=120)
+    if os.path.exists(p):
+        os.replace(p, p + time.strftime(".%Y%m%d-%H%M%S.old"))
+        say("統合版の登録情報を退避しました")
+    try:
+        apply_playit_geyser(cfg, reload=False)
+    except Exception:  # noqa: BLE001
+        pass
+    if running:
+        subprocess.run(["docker", "start", CONTAINER], capture_output=True, timeout=120)
+        say("サーバーを起動しています(1〜2分後に、新しい登録で統合版から入れます)")
+    _JOIN.update(t=0, v=None)
+    return {"ok": True}
 
 
 def geyser_nethernet(d=None):
@@ -677,6 +764,92 @@ def playit_state():
     return v
 
 
+_NET = {"t": 0, "v": None}
+_REST = {"since": 0, "until": 0, "last": 0}
+REST_AFTER = 15 * 60      # つながらない状態がこれだけ続いたら、playit をしばらく休ませる
+REST_FOR = 10 * 60        # 休ませる長さ
+REST_EVERY = 60 * 60      # 休ませるのは 1 時間に 1 回まで
+
+
+def _tcp_ok(host, port, timeout=6):
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def playit_net(cfg=None):
+    """playit.gg につながらないとき、どこで止まっているかを Pi から確かめる(5 分に 1 回まで)。
+    - api: playit.gg の本体(api.playit.gg)に届くか
+    - tunnel: 中継サーバー(参加アドレスの〜.tun.ply.gg)に届くか
+    本体に届くのに中継サーバーに届かないときは、家のネットワーク機器(Wi-Fi のアクセスポイントやルーター)で
+    返事が止まっていることがある(2026-12 に実例。家の他の機器からは届き、アクセスポイントの再起動で直った)。"""
+    if time.time() - _NET["t"] < 300 or _NET.get("busy"):
+        return _NET["v"]
+    _NET["busy"] = True
+    threading.Thread(target=_playit_net_check, args=(cfg,), daemon=True).start()
+    return _NET["v"]
+
+
+def _playit_net_check(cfg=None):
+    try:
+        _NET.update(v=_playit_net_measure(cfg), t=time.time())
+    finally:
+        _NET["busy"] = False
+
+
+def _playit_net_measure(cfg=None):
+    cfg = cfg or load_config()
+    a = addresses(cfg)
+    targets = []
+    if a.get("public_bedrock"):
+        targets.append((a["public_bedrock"], int(a.get("public_bedrock_port") or 19132)))
+    if a.get("public_java"):
+        targets.append((a["public_java"].split(":")[0], 443))
+    api = _tcp_ok("api.playit.gg", 443)
+    tunnel = any(_tcp_ok(h, p) for h, p in targets) if targets else None
+    wifi = False
+    try:
+        dev = re.search(r"\bdev\s+(\S+)", sh("ip route get 1.1.1.1"))
+        wifi = bool(dev and os.path.isdir(f"/sys/class/net/{dev.group(1)}/wireless"))
+    except Exception:  # noqa: BLE001
+        pass
+    if not api:
+        kind = "internet"      # Pi からインターネットに出られていない
+    elif tunnel is False:
+        kind = "home"          # 本体には届くが中継サーバーに届かない(家のネットワーク機器)
+    else:
+        kind = "playit"        # どちらにも届く(エージェントの不調・playit.gg 側)
+    return {"kind": kind, "api": api, "tunnel": tunnel, "wifi": wifi}
+
+
+def playit_rest_tick(cfg):
+    """つながらない状態が続くときは、playit を少し休ませてからやり直させる
+    (つながらないまま呼びかけを続けると、家のネットワーク機器の負担になることがあるため)。"""
+    now = time.time()
+    if _REST["until"]:
+        if now >= _REST["until"]:
+            _REST.update(until=0, since=0)
+            subprocess.run(["docker", "start", "mfs-playit"], capture_output=True, timeout=60)
+            _PLAYIT.update(t=0)
+        return
+    st = playit_state()
+    if st != "offline":
+        _REST["since"] = 0
+        return
+    if not _REST["since"]:
+        _REST["since"] = now
+    elif now - _REST["since"] > REST_AFTER and now - _REST["last"] > REST_EVERY:
+        subprocess.run(["docker", "stop", "-t", "10", "mfs-playit"], capture_output=True, timeout=60)
+        _REST.update(until=now + REST_FOR, last=now)
+        _NET.update(t=0)
+
+
+def playit_rest_left():
+    return max(0, int(_REST["until"] - time.time())) if _REST["until"] else 0
+
+
 def playit_update():
     """playit のプログラムを、1 日 1 回、最新にする(新しければ playit のコンテナだけ作り直す)。"""
     from core import VERSIONS
@@ -696,12 +869,24 @@ def playit_update():
 
 def status(cfg):
     st = {"addresses": addresses(cfg), "recruit": recruit_status(), "version": server_version(cfg),
-          "memory_default": default_memory()}
+          "memory_default": default_memory(), "memory_range": memory_range()}
     if module_cfg(cfg, "minecraft")["enabled"]:
         st["online"] = online()
         st["whitelist"] = whitelist()
-        if settings(cfg).get("publish") == "playit":
+        s = settings(cfg)
+        if s.get("publish") == "playit":
             st["playit"] = playit_state()
+            rest = playit_rest_left()
+            if rest:
+                st["playit"], st["playit_rest"] = "resting", rest
+            if st["playit"] in ("offline", "resting"):
+                st["playit_net"] = playit_net()
+            if s.get("bedrock") and s.get("playit_geyser"):
+                j = geyser_join()
+                if j:
+                    st["geyser_join"] = j
+                    pub = st["addresses"].get("public_bedrock") or ""
+                    st["geyser_mismatch"] = bool(pub) and pub.lower() != j["host"].lower()
     return st
 
 
@@ -730,6 +915,11 @@ def start():
                                     cur["joined"] = d.get("joined", [])
                                     _rsave(cur)
                     s = settings(cfg)
+                    if s.get("publish") == "playit":
+                        try:
+                            playit_rest_tick(cfg)
+                        except Exception:  # noqa: BLE001
+                            pass
                     now = time.localtime()
                     if s.get("publish") == "playit" and now.tm_hour == 4 and last_playit_day != now.tm_yday:
                         last_playit_day = now.tm_yday

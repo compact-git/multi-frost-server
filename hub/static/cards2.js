@@ -271,7 +271,17 @@ function healthNote(h) {
       ${p.waiting_for ? t("hw_waiting").replace("%s", t(HWAIT[p.waiting_for] || p.waiting_for)) + (p.until ? t("hw_until").replace("%s", hhmm(p.until)) : "") : ""}</div>`;
   }
   if (h.last) out += `<div style="grid-column:1/-1" class="muted">↻ ${t("hw_last").replace("%t", esc(h.last.time)).replace("%s", esc(h.last.text))}</div>`;
+  if (h.unclean) out += `<div style="grid-column:1/-1" class="muted">⚠ ${hwUnclean(h.unclean)}</div>`;
+  if ((h.reboot_needed || []).length) out += `<div style="grid-column:1/-1" class="lockbar">↻ ${t("hw_reboot_cg")}</div>`;
   return out;
+}
+// 前回、正常に終わらずに再起動したとき(固まって watchdog がリセット・電源が落ちたなど)の直前の状態
+function hwUnclean(u) {
+  const s = u.snap || {}, top = (s.top || []).slice(0, 3).map(([n, mb]) => `${esc(n)} ${mb}MB`).join("、");
+  return t("hw_unclean").replace("%t", esc(u.time || "—"))
+    + ` ${t("hw_unclean_d").replace("%a", s.avail_mb ?? "—").replace("%w", s.swap_used_mb ?? "—").replace("%c", s.temp ?? "—")}`
+    + (s.throttled && s.throttled !== "0x0" ? ` ${t("hw_unclean_thr").replace("%s", esc(s.throttled))}` : "")
+    + (top ? ` ${t("hw_unclean_top")}: ${top}` : "");
 }
 async function loadHealth() {
   const box = document.getElementById("health");
@@ -285,7 +295,10 @@ async function loadHealth() {
       <tr><td>${t("hw_hw")}</td><td>${h.hw_watchdog ? `<span class="chip ok">${esc(h.hw_watchdog_value)}</span>` : `<span class="chip">${t("hw_off")}</span>`}</td></tr>
       <tr><td>${t("hw_today")}</td><td>${esc(h.today)} / 3</td></tr>
       <tr><td>${t("hw_last_t")}</td><td>${h.last ? `${esc(h.last.time)}(${esc(h.last.text)})` : "—"}</td></tr>
+      ${h.unclean ? `<tr><td>${t("hw_unclean_t")}</td><td>${hwUnclean(h.unclean)}</td></tr>` : ""}
+      <tr><td>${t("hw_cg")}</td><td>${h.memory_cgroup ? `<span class="chip ok">${t("hw_on")}</span>` : `<span class="chip warn">${t("hw_off")}</span>`}</td></tr>
     </table>
+    ${(h.reboot_needed || []).length ? `<p class="lockbar">↻ ${t("hw_reboot_cg")}</p>` : ""}
     ${h.pending ? `<p class="lockbar">⏳ ${t("hw_pending").replace("%s", esc(h.pending.text))}</p>` : ""}`;
   document.getElementById("hw-on").onchange = async e => {
     try { await post("/api/health", {enabled: e.target.checked}); } catch (err) { toast(err.message); }

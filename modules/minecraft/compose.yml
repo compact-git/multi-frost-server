@@ -15,7 +15,9 @@ services:
       TYPE: PAPER
       VERSION: ${MC_VERSION}
       MEMORY: ${MC_MEMORY}
+      INIT_MEMORY: "1G"          # 最初は 1GB から始めて、必要になったら MEMORY まで増やす
       USE_AIKAR_FLAGS: "true"
+      JVM_OPTS: "-XX:-AlwaysPreTouch"   # Aikar のフラグの「起動時にメモリをまるごと確保」をやめる(後に書いたほうが効く)
       MOTD: ${MC_MOTD}
       DIFFICULTY: ${MC_DIFFICULTY}
       MODE: ${MC_MODE}

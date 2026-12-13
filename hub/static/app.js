@@ -783,8 +783,9 @@ function mcSettings(m) {
     <div data-pub="playit"><label>${t("mc_playit_key")}<input data-k="playit_key" type="password" value="${esc(S.playit_key || "")}" placeholder="SECRET_KEY"></label>
       <label>${t("mc_playit_geyser")}<textarea data-k="playit_geyser" rows="4" spellcheck="false" placeholder="bedrock:&#10;  transport: nethernet&#10;  …">${esc(S.playit_geyser || "")}</textarea></label>
       <p class="muted">${t("mc_playit_geyser_note")}</p>
-      <label>${t("mc_addr_java")}<input data-k="addr_java" value="${esc(S.addr_java || "")}" placeholder="example.joinmc.link"></label>
-      <label>${t("mc_addr_bedrock")}<input data-k="addr_bedrock" value="${esc(S.addr_bedrock || "")}" placeholder="123.ip.gl.ply.gg:12345"></label></div>
+      <label>${t("mc_addr_java")}<input data-k="addr_java" value="${esc(S.addr_java || "")}" placeholder="xxx.tun.ply.gg"></label>
+      <label>${t("mc_addr_bedrock")}<input data-k="addr_bedrock" value="${esc(S.addr_bedrock || "")}" placeholder="xxx.tun.ply.gg:19132"></label>
+      <p class="muted">${t("mc_addr_note")}</p></div>
     <div data-pub="port"><label>${t("mc_public_name")}<input data-k="public_name" value="${esc(S.public_name || "")}" placeholder="myhome.mydns.jp"></label>
       <p class="muted">${t("mc_port_note")}</p></div>
     <label class="chk"><input type="checkbox" data-k="bedrock" ${chk("bedrock", true)}><span>${t("mc_bedrock")}</span></label>
@@ -796,7 +797,11 @@ function mcSettings(m) {
       <p class="muted">${t("mc_ver_now")}: <b>${esc(mc.version || "—")}</b>。${t(auto ? "mc_auto_note" : "mc_pin_note")}</p>`; })()}
     <label>${t("mc_motd")}<input data-k="motd" value="${esc(v("motd", "Multi Frost Server"))}"></label>
     <div class="mcgrid">
-      <label>${t("mc_memory")}<input data-k="memory" value="${esc(S.memory || "")}" placeholder="${esc(mc.memory_default || "4G")}"></label>
+      ${(() => { const r = mc.memory_range || {min: 2, max: 6, recommended: 4};
+        const cur = parseInt(String(S.memory || "").replace(/[^0-9.]/g, ""), 10);
+        const val = cur >= r.min && cur <= r.max ? cur : r.recommended;
+        return `<label>${t("mc_memory")} (GB)<div class="row" style="margin:0"><input data-k="memory" type="number" min="${r.min}" max="${r.max}" step="1" value="${val}" style="flex:1"><span class="muted" style="flex:none">GB</span></div>
+          <span class="muted">${t("mc_mem_range").replace("{min}", r.min).replace("{max}", r.max).replace("{rec}", r.recommended)}</span></label>`; })()}
       <label>${t("mc_max")}<input data-k="max_players" type="number" min="1" max="50" value="${esc(v("max_players", 10))}"></label>
       <label>${t("mc_mode")}<select data-k="gamemode">${opt("gamemode", [["survival", t("mc_survival")], ["creative", t("mc_creative")], ["adventure", t("mc_adventure")]], "survival")}</select></label>
       <label>${t("mc_diff")}<select data-k="difficulty">${opt("difficulty", [["peaceful", t("mc_peaceful")], ["easy", t("mc_easy")], ["normal", t("mc_normal")], ["hard", t("mc_hard")]], "normal")}</select></label>
@@ -816,10 +821,20 @@ function mcBody(m) {
   // 統合版はアドレスとポートを別の欄に入れるので、コピーはアドレスだけにしてポートは横に添える
   const addr = (label, val, port) => val ? `<tr><td>${label}</td><td><code>${esc(val)}</code>${port ? `<br><span class="muted">${t("mc_port")} <code>${esc(port)}</code></span>` : ""}</td><td><button data-copy="${esc(val)}">${t("mc_copy")}</button></td></tr>` : "";
   const pubJ = a.public_java || (S.publish === "lan" ? "" : t("mc_addr_unset"));
-  const pwarn = mc.playit === "offline" ? `<div class="lockbar">⚠ ${t("mc_playit_offline_d")}</div>` : "";
+  const net = mc.playit_net || {};
+  let pwarn = "";
+  if (mc.playit === "resting") pwarn = `<div class="lockbar">⚠ ${t("mc_playit_resting_d").replace("{min}", Math.ceil((mc.playit_rest || 0) / 60))}</div>`;
+  else if (mc.playit === "offline") {
+    const why = net.kind === "home" ? t("mc_net_home") + (net.wifi ? " " + t("mc_net_wifi") : "")
+      : net.kind === "internet" ? t("mc_net_internet") : t("mc_playit_offline_d");
+    pwarn = `<div class="lockbar">⚠ ${why}</div>`;
+  }
+  const gj = mc.geyser_join;
+  if (gj && mc.geyser_mismatch) pwarn += `<div class="lockbar">⚠ ${t("mc_geyser_mismatch").replace("{name}", esc(gj.host))} <button data-act="mc-nxs">${t("mc_nxs_reset")}</button></div>`;
   let h = pwarn + `<table>
       <tr><td>${t("mc_state")}</td><td colspan="2">${o ? `<span class="chip ok">${t("mc_running")}</span> ${o.count}/${o.max} ${t("mc_people")}` : `<span class="chip warn">${t("mc_stopped")}</span>`}${mc.version ? ` · ${esc(mc.version)}` : ""}</td></tr>
       ${mc.playit ? `<tr><td>playit.gg</td><td colspan="2"><span class="chip ${mc.playit === "ok" ? "ok" : "warn"}">${t("mc_playit_" + mc.playit)}</span></td></tr>` : ""}
+      ${gj && !mc.geyser_mismatch ? `<tr><td>${t("mc_geyser_reg")}</td><td colspan="2"><code>${esc(gj.host)}</code> <button data-act="mc-nxs">${t("mc_nxs_reset")}</button></td></tr>` : ""}
       ${S.publish !== "lan" && !a.public_java ? `<tr><td>${t("mc_pub_java")}</td><td colspan="2"><span class="muted">${esc(pubJ)}</span></td></tr>` : ""}
       ${addr(t("mc_pub_java"), a.public_java)}${addr(t("mc_pub_bedrock"), a.public_bedrock, a.public_bedrock_port)}
       ${addr(t("mc_lan_java"), a.lan_java)}${(S.bedrock === undefined || S.bedrock) ? addr(t("mc_lan_bedrock"), a.lan_bedrock, a.lan_bedrock_port) : ""}</table>`;
@@ -954,6 +969,9 @@ function bindMc(card, m) {
   act("mc-logs", async () => { out.classList.remove("hidden"); out.textContent = (await api("/api/mc/logs")).join("\n"); out.scrollTop = out.scrollHeight; });
   act("mc-backup", async () => { const r = await post("/api/mc/backup"); showJob(r.job, () => mcBackups(card)); });
   act("mc-restart", async () => { const r = await post("/api/mc/restart"); showJob(r.job); });
+  card.querySelectorAll('[data-act="mc-nxs"]').forEach(b => b.onclick = async () => {
+    if (!confirm(t("mc_nxs_q"))) return;
+    try { const r = await post("/api/mc/nxs-reset"); showJob(r.job); } catch (e) { toast(e.message); } });
 }
 
 // ------------------------------------------------------------ Cloudflare Tunnel の公開ホスト名
