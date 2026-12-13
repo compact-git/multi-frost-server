@@ -1178,7 +1178,7 @@ async function loadRes() {
 async function loadRecs() {
   const recs = await api("/api/radio/recordings");
   $("#recordings").innerHTML = recs.map((r, i) =>
-    `<div class="item"><div class="t"><b>${esc(r.name)}</b><span>${fmtBytes(r.size)} · ${r.where === "dest" ? "📁 " + esc(r.dest || "") : t("rd_on_pi")}${r.pending ? ` <span class="chip warn">${t("rd_pending")}</span>` : ""}${r.kept ? ` <span class="chip">${t(r.dest_gone ? "rd_dest_gone" : "rd_kept")}</span>` : ""}</span></div>
+    `<div class="item"><div class="t"><b>${esc(r.name)}</b><span>${fmtBytes(r.size)} · ${r.where === "dest" ? "📁 " + esc(r.dest || "") : t("rd_on_pi")}${r.pending ? ` <span class="chip warn">${t("rd_pending")}</span>` : ""}</span></div>
      <button data-a="play" data-i="${i}">${t("play")}</button>
      <a href="/api/radio/file/${encodeURIComponent(r.name)}?dl=1"><button>${t("dl")}</button></a>
      <button data-a="del" data-i="${i}" class="danger">${t("del")}</button></div>`).join("");

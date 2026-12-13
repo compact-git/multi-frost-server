@@ -213,9 +213,9 @@ async function radioUi(info) {
     const list = (Array.isArray(recs) ? recs : recs.recordings || []);
     const sv = (saves || []).filter(x => x.state !== "done").slice(0, 10);
     body.innerHTML = (sv.length ? `<p class="muted">${t("saves")}</p><div class="flist">${sv.map(x => `<div class="fnow" style="border-color:var(--line);background:transparent">${esc(x.title)} <span class="sub muted">${t("st_" + x.state) || esc(x.state)}${x.error ? " — " + esc(x.error) : ""}</span></div>`).join("")}</div>` : "")
-      + (list.length ? `<div class="flist">${list.slice(0, 50).map(r => `<button data-rec="${esc(r.name)}">${esc(r.name.replace(/\.m4a$/, ""))}</button>`).join("")}</div>`
+      + (list.length ? `<div class="flist">${list.slice(0, 50).map(r => `<button data-rec="${esc(r.name)}">${esc(r.name.replace(/\.[^.]+$/, ""))}</button>`).join("")}</div>`
       : `<p class="muted">${t("no_recs")}</p>`);
-    body.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => playHere("/api/family/radio/file/" + encodeURIComponent(b.dataset.rec), b.dataset.rec.replace(/\.m4a$/, "")));
+    body.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => playHere("/api/family/radio/file/" + encodeURIComponent(b.dataset.rec), b.dataset.rec.replace(/\.[^.]+$/, "")));
     return;
   }
   body.innerHTML = `<div class="flist">${st.stations.map(s => `<button data-st="${esc(s.id)}" class="${R.station === s.id ? "on" : ""}">${esc(s.name)}</button>`).join("")}</div>
@@ -310,7 +310,7 @@ async function piNow() {
   const row = $("#fam-pi");
   if (loc.playing) {
     const w = loc.what || {};
-    $("#fam-pi-t").textContent = `${t("pi_now")}: ${w.kind === "live" ? (P.names[w.target] || w.target || "") : w.kind === "timefree" ? `${t("tf")} ${w.title || ""}` : (w.target || "").replace(/\.m4a$/, "")}`;
+    $("#fam-pi-t").textContent = `${t("pi_now")}: ${w.kind === "live" ? (P.names[w.target] || w.target || "") : w.kind === "timefree" ? `${t("tf")} ${w.title || ""}` : (w.target || "").replace(/\.[^.]+$/, "")}`;
     row.classList.remove("hidden");
   } else row.classList.add("hidden");
   P.timer = setTimeout(piNow, loc.playing ? 10000 : 30000);

@@ -242,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
                 m = re.fullmatch(r"file/(.+)", sub)
                 if m:
                     f = radio.find_rec(os.path.basename(unquote(m.group(1))))
-                    return self.send_file(f, "audio/mp4") if f else self.err("not found", 404)
+                    return self.send_file(f, radio.audio_type(f)) if f else self.err("not found", 404)
             if p.startswith("/api/family/pitv") and need("tv"):
                 if p == "/api/family/pitv":
                     return self.send_json(pitv.status())
@@ -406,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
             f = radio.find_rec(name)
             if not f:
                 return self.err("not found", 404)
-            return self.send_file(f, "audio/mp4", name if q.get("dl") else None)
+            return self.send_file(f, radio.audio_type(f), name if q.get("dl") else None)
         if p == "/api/radio/dest":
             return self.send_json(radio.dest_status())
         if p == "/api/ddns":

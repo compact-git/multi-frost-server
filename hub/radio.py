@@ -1005,7 +1005,7 @@ def _deliver(path):
         raise OSError("コピーの大きさが合いません")
     os.replace(tmp, dst)
     if use_tmp() and keep_sent():   # 送り終えたものを残す設定なら、送り直さないよう別のフォルダへ
-        sd = sent_dir()
+        sd = sent_dir()   # 控え:キットは管理しない(一覧にも出さない。要らなければ手で消す)
         os.makedirs(sd, exist_ok=True)
         try:
             os.replace(path, os.path.join(sd, os.path.basename(path)))
@@ -1037,26 +1037,46 @@ def deliver_pending():
         _DELIVER_LOCK.release()
 
 
+# 録音の一覧は、保存先のフォルダにある音声ファイルをそのまま出す(キットは録音の情報を別に持たない)。
+# NAS・クラウドの側で消したもの・入れたものも、そのまま一覧に反映される
+AUDIO_EXT = {".m4a": "audio/mp4", ".mp4": "audio/mp4", ".aac": "audio/aac", ".mp3": "audio/mpeg",
+             ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac",
+             ".wav": "audio/wav", ".wma": "audio/x-ms-wma"}
+
+
+def is_audio(name):
+    return os.path.splitext(name or "")[1].lower() in AUDIO_EXT
+
+
+def audio_type(name):
+    return AUDIO_EXT.get(os.path.splitext(name or "")[1].lower(), "application/octet-stream")
+
+
+def _list_dirs():
+    """一覧に出すフォルダ:保存先(一時保存を使うときは保存先)と、まだ送っていない一時保存。"""
+    return [d for d in ((dest_dir() if sending() else None), rec_dir()) if d]
+
+
 def delete_rec(name):
-    """録音を消す(保存先と、Pi に残した控えの両方)。"""
+    """録音を消す(保存先と、まだ送っていない一時保存から)。"""
     name = os.path.basename(name or "")
-    if not name.endswith(".m4a"):
+    if not is_audio(name):
         return False
     done = False
-    for d in (rec_dir(), dest_dir(), sent_dir() if use_tmp() else None):
-        p = os.path.join(d, name) if d else None
-        if p and os.path.isfile(p) and p not in _RECORDING_NOW:
+    for d in _list_dirs():
+        p = os.path.join(d, name)
+        if os.path.isfile(p) and p not in _RECORDING_NOW:
             os.remove(p)
             done = True
     return done
 
 
 def find_rec(name):
-    """録音ファイルの場所(Pi か保存先)。"""
+    """録音ファイルの場所(まだ送っていない一時保存 → 保存先)。"""
     name = os.path.basename(name or "")
-    if not name.endswith(".m4a"):
+    if not is_audio(name):
         return None
-    for d in (rec_dir(), dest_dir(), sent_dir() if use_tmp() else None):
+    for d in (rec_dir(), dest_dir() if sending() else None):
         if d:
             p = os.path.join(d, name)
             if os.path.isfile(p):
@@ -1065,27 +1085,14 @@ def find_rec(name):
 
 
 def recordings():
-    """録音の一覧(送り先・保存先と、一時保存・Pi に残っているものをまとめる)。"""
+    """録音の一覧:保存先のフォルダにある音声ファイル(+まだ保存先へ送っていない一時保存のもの)。"""
     files = {}
     snd = sending()
     dd = dest_dir() if snd else None
-    sd = sent_dir() if use_tmp() else None
-    if sd and os.path.isdir(sd):   # 送り終えて Pi にも残してあるもの(保存先に同じものがあれば、そちらを出す)
-        dest_ok = bool(dd and os.path.isdir(dd))
-        for n in os.listdir(sd):
-            if n.endswith(".m4a"):
-                p = os.path.join(sd, n)
-                try:
-                    # 保存先につながっているのに保存先に無い = NAS・クラウドの側で直接消された。
-                    # 控えは送り直さず(radio-sent は送る対象外)、「保存先では消されている」と分かるように出す
-                    files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p), "where": "pi",
-                                "kept": True, "dest_gone": dest_ok}
-                except OSError:
-                    pass
     if dd and os.path.isdir(dd):
         label = "" if use_tmp() else "/".join(dest_info()[0::2])
         for n in os.listdir(dd):
-            if n.endswith(".m4a"):
+            if is_audio(n) and not n.startswith("."):
                 p = os.path.join(dd, n)
                 try:
                     files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p),
@@ -1094,11 +1101,14 @@ def recordings():
                     pass
     d = rec_dir()
     for n in os.listdir(d):
-        if n.endswith(".m4a"):
+        if is_audio(n) and not n.startswith("."):
             p = os.path.join(d, n)
-            files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p), "where": "pi",
-                        "pending": snd and p not in _RECORDING_NOW}
-    return [files[k] for k in sorted(files, reverse=True)]
+            try:
+                files[n] = {"name": n, "size": os.path.getsize(p), "mtime": os.path.getmtime(p), "where": "pi",
+                            "pending": snd and p not in _RECORDING_NOW}
+            except OSError:
+                pass
+    return sorted(files.values(), key=lambda x: x["mtime"], reverse=True)
 
 
 def scheduler():
