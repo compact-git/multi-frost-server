@@ -845,17 +845,98 @@ def _record(r):
         diagnose_station(r["station"])
         log(f"ライブ録音が不完全のため、タイムフリーで取り直します: {r['title']}")
         time.sleep(max(0, (to - dt.datetime.now()).total_seconds()) + 120)
-        feed = Feed(tf_puller(r["station"], r["ft"], r["to"]),
-                    ["-vn", "-c:a", "copy", "-bsf:a", "aac_adtstoasc", "-metadata", f"title={r['title']}",
-                     "-y", out], f"タイムフリー {r['station']}", stdout=subprocess.DEVNULL)
-        while feed.poll() is None and not feed.puller.ended:
-            time.sleep(1)
-        rc = feed.finish(timeout=120)
+        try:
+            rc = tf_fetch(r["station"], r["ft"], r["to"], out, title=r["title"], pfm=r.get("pfm", ""))
+        except Exception as e:  # noqa: BLE001
+            log(f"タイムフリーでの取り直し失敗: {r['title']}: {e}")
+            rc = 1
         ok = rc == 0 and os.path.exists(out) and os.path.getsize(out) > 0
     _finish(r, out, ok)
 
 
 _TF_SEM = threading.Semaphore(2)   # タイムフリーの保存は同時に 2 つまで
+# radiko のタイムフリーは、1 つの再生リストからは放送と同じ速さでしか取れない。
+# 番組を TF_CHUNK 秒ずつに分け、それぞれ再生位置(seek)を変えて TF_PAR 本同時に取り、最後につなぐ
+TF_CHUNK = 600
+TF_PAR = 3
+
+
+def tf_fetch(sid, ft, to, out, title="", pfm="", progress=None):
+    """タイムフリーの番組を分けて同時に取り、out(m4a)にする。ffmpeg の終了コードを返す。"""
+    import hashlib
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor
+    total = _tf_sec(ft, to)
+    chunks = [(o, min(TF_CHUNK, total - o)) for o in range(0, total, TF_CHUNK)]
+    work = tempfile.mkdtemp(prefix=".tf-", dir=os.path.dirname(out))
+    done = [0.0] * len(chunks)
+    info = [None] * len(chunks)
+    lock = threading.Lock()
+    last = [-1]
+
+    def report():
+        if not progress:
+            return
+        pct = int(min(99, sum(done) * 100 / max(1, total)))
+        with lock:
+            if pct == last[0]:
+                return
+            last[0] = pct
+        try:
+            progress(pct)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def one(i):
+        off, ln = chunks[i]
+        pl = hlspull.Puller(sid, lambda force: auth(force), create=lambda pos: timefree_urls(sid, ft, to, off + pos),
+                            ua=UA, log=lambda m: log(f"{sid} {off // 60} 分〜: {m}"), limit=ln)
+        segs = []
+        path = os.path.join(work, f"{i:04d}.aac")
+        deadline = time.time() + ln * 1.5 + 600
+        with open(path, "wb") as f:
+            for fr in pl:
+                f.write(fr)
+                segs.append((hashlib.md5(fr).hexdigest(), len(fr)))
+                done[i] = min(ln, pl.pos)
+                report()
+                if time.time() > deadline:
+                    pl.stop()
+                    break
+        if pl.pos < ln - 20 and not pl.ended:
+            raise RuntimeError(f"{off // 60} 分からの部分を取れませんでした")
+        done[i] = ln
+        report()
+        info[i] = (path, segs)
+
+    try:
+        with ThreadPoolExecutor(TF_PAR) as ex:
+            for f in [ex.submit(one, i) for i in range(len(chunks))]:
+                f.result()
+        # つなぐ:次の部分の頭が前の部分の終わりと同じ区切り(同じ音)なら、重ならないよう飛ばす
+        joined = os.path.join(work, "all.aac")
+        with open(joined, "wb") as w:
+            prev = set()
+            for path, segs in info:
+                skip = 0
+                for h, n in segs[:12]:
+                    if h not in prev:
+                        break
+                    skip += n
+                with open(path, "rb") as f:
+                    f.seek(skip)
+                    shutil.copyfileobj(f, w)
+                prev = {h for h, _ in segs[-12:]}
+        r = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "aac", "-i", joined, "-vn", "-c:a", "copy",
+                            "-bsf:a", "aac_adtstoasc", "-metadata", f"title={title}", "-metadata", f"artist={pfm}",
+                            "-y", out], capture_output=True, text=True, timeout=600)
+        if r.returncode != 0:
+            log(f"タイムフリーの保存(まとめる段階)失敗: {r.stderr[-200:]}")
+        return r.returncode
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 
 
 def _record_tf(r):
@@ -873,14 +954,12 @@ def _record_tf(r):
             _update(r["id"], state="failed", error=str(e))
             log(f"タイムフリーの保存失敗: {r['title']}: {e}")
             return
-        feed = Feed(tf_puller(r["station"], r["ft"], r["to"]),
-                    ["-vn", "-c:a", "copy", "-bsf:a", "aac_adtstoasc", "-metadata", f"title={r['title']}",
-                     "-metadata", f"artist={r.get('pfm', '')}", "-y", out], f"タイムフリー保存 {r['station']}",
-                    stdout=subprocess.DEVNULL)
-        limit = time.time() + (to - ft).total_seconds() * 2 + 600
-        while feed.poll() is None and not feed.puller.ended and time.time() < limit:
-            time.sleep(1)
-        rc = feed.finish(timeout=120)
+        try:
+            rc = tf_fetch(r["station"], r["ft"], r["to"], out, title=r["title"], pfm=r.get("pfm", ""),
+                          progress=lambda pct: _update(r["id"], progress=pct))
+        except Exception as e:  # noqa: BLE001
+            log(f"タイムフリーの保存失敗: {r['title']}: {e}")
+            rc = 1
         expected = (to - ft).total_seconds()
         ok = rc == 0 and os.path.exists(out) and os.path.getsize(out) > expected * 4000
         if not ok and os.path.exists(out):

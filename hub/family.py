@@ -188,6 +188,6 @@ def radio_saves():
     """タイムフリーの保存の状態(新しい順に 20 件。家族向けに出すのは名前と状態だけ)。"""
     import radio
     out = [{"title": r.get("title", ""), "station": r["station"], "ft": r["ft"], "state": r["state"],
-            "error": r.get("error", "")} for r in radio.reservations() if r.get("kind") == "timefree"]
+            "error": r.get("error", ""), "progress": r.get("progress")} for r in radio.reservations() if r.get("kind") == "timefree"]
     out.sort(key=lambda x: x["ft"], reverse=True)
     return out[:20]

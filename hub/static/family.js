@@ -212,7 +212,7 @@ async function radioUi(info) {
     const saves = await get("/api/family/radio/saves").catch(() => []);
     const list = (Array.isArray(recs) ? recs : recs.recordings || []);
     const sv = (saves || []).filter(x => x.state !== "done").slice(0, 10);
-    body.innerHTML = (sv.length ? `<p class="muted">${t("saves")}</p><div class="flist">${sv.map(x => `<div class="fnow" style="border-color:var(--line);background:transparent">${esc(x.title)} <span class="sub muted">${t("st_" + x.state) || esc(x.state)}${x.error ? " — " + esc(x.error) : ""}</span></div>`).join("")}</div>` : "")
+    body.innerHTML = (sv.length ? `<p class="muted">${t("saves")}</p><div class="flist">${sv.map(x => `<div class="fnow" style="border-color:var(--line);background:transparent">${esc(x.title)} <span class="sub muted">${t("st_" + x.state) || esc(x.state)}${x.state === "recording" && x.progress != null ? ` ${x.progress}%` : ""}${x.error ? " — " + esc(x.error) : ""}</span></div>`).join("")}</div>` : "")
       + (list.length ? `<div class="flist">${list.slice(0, 50).map(r => `<button data-rec="${esc(r.name)}">${esc(r.name.replace(/\.[^.]+$/, ""))}</button>`).join("")}</div>`
       : `<p class="muted">${t("no_recs")}</p>`);
     body.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => playHere("/api/family/radio/file/" + encodeURIComponent(b.dataset.rec), b.dataset.rec.replace(/\.[^.]+$/, "")));

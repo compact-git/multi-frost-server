@@ -1168,7 +1168,7 @@ async function loadRes() {
   const res = await api("/api/radio/reservations");
   $("#reservations").innerHTML = res.map(r =>
     `<div class="item"><div class="t"><b>${esc(r.title)}</b><span>${fmtT(r.ft)} ${esc(r.station)} ${r.source === "keyword" ? "🔑" : ""}${r.source === "family" ? "🏠" : ""}${r.kind === "timefree" ? ` <span class="chip">${t("tf")}</span>` : ""}${r.error ? `<br><span class="err">${esc(r.error)}</span>` : ""}</span></div>
-     <span class="chip ${r.state === "done" ? "ok" : r.state === "failed" || r.state === "missed" ? "ng" : r.state === "recording" ? "warn" : ""}">${t(r.kind === "timefree" && r.state === "recording" ? "st_saving" : "st_" + r.state)}</span>
+     <span class="chip ${r.state === "done" ? "ok" : r.state === "failed" || r.state === "missed" ? "ng" : r.state === "recording" ? "warn" : ""}">${t(r.kind === "timefree" && r.state === "recording" ? "st_saving" : "st_" + r.state)}${r.kind === "timefree" && r.state === "recording" && r.progress != null ? ` ${r.progress}%` : ""}</span>
      ${r.state === "waiting" ? `<button data-id="${esc(r.id)}">${t("del")}</button>` : ""}</div>`).join("");
   $("#reservations").querySelectorAll("button").forEach(b => b.onclick = async () => {
     await api("/api/radio/reservations", {method: "DELETE", body: {id: b.dataset.id}}); loadRes();
