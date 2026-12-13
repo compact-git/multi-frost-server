@@ -169,7 +169,21 @@ def stt(audio, filename="voice.wav", s=None):
     r = _post("https://api.groq.com/openai/v1/audio/transcriptions", body,
               {"Authorization": f"Bearer {key}", "Content-Type": ct})
     count("stt")
-    return (r.get("text") or "").strip(), (r.get("language") or "")
+    text = (r.get("text") or "").strip()
+    segs = r.get("segments") or []
+    # 声ではない音(テレビ・物音・無音)を文字にしたもの:Whisper は「ご視聴ありがとうございました」などをでっち上げる
+    if segs and all(float(x.get("no_speech_prob") or 0) > 0.6 for x in segs):
+        text = ""
+    if HALLU.fullmatch(text):
+        text = ""
+    return text, (r.get("language") or "")
+
+
+# 無音や物音から Whisper がよくでっち上げる言葉(これだけなら聞かなかったことにする)
+HALLU = re.compile(r"[\s。、.,!！?？…・]*((ご視聴|ご清聴|最後までご視聴|ご覧いただき)(いただき)?(、)?(本当に|誠に)?ありがとうございました|"
+                   r"チャンネル登録(よろしくお願いします|お願いします)?|高評価(と|、)?チャンネル登録.*|"
+                   r"(字幕|翻訳)(は|:|：).*|"
+                   r"thank(s| you) for watching|please subscribe.*|subtitles by.*)[\s。、.,!！?？…・]*", re.I)
 
 
 # ---------------------------------------------------------------- 対話 AI

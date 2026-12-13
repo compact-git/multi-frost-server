@@ -186,13 +186,15 @@ class Mic:
                 pass
 
 
-def listen_utterance(mic, vad, max_sec=12, wait_sec=5):
-    """話し始めを待ち、話し終わり(約 0.9 秒の無音)までを返す。"""
-    out, speaking, silent, waited = bytearray(), False, 0, 0
+def listen_utterance(mic, vad, max_sec=12, wait_sec=5, min_voice=0.0):
+    """話し始めを待ち、話し終わり(約 0.9 秒の無音)までを返す。
+    min_voice: 声らしい部分が合わせてこの秒数に満たなければ、聞かなかったことにする(物音・テレビ対策)"""
+    out, speaking, silent, waited, vsum = bytearray(), False, 0, 0, 0
     start = time.time()
     while time.time() - start < max_sec:
         b = mic.read()
         voiced = sum(vad.is_speech(b[i:i + 640], RATE) for i in range(0, len(b), 640))
+        vsum += voiced
         if voiced >= 2:
             speaking, silent = True, 0
             out += b
@@ -205,6 +207,8 @@ def listen_utterance(mic, vad, max_sec=12, wait_sec=5):
             waited += 1
             if waited * FRAME / RATE > wait_sec:
                 break
+    if speaking and vsum * 0.02 < min_voice:
+        return b""
     return bytes(out) if speaking else b""
 
 
@@ -319,6 +323,7 @@ def main():
                             beep(s.get("speaker"), up=False)
                             go, err = False, True
                         mic.close()              # 話している間にたまった音(読み上げの声)を捨てる
+                        time.sleep(0.6)          # スピーカーの鳴り終わり(余韻)を拾わないように少し待つ
                         mic = Mic(s.get("mic"))
                         turns += 1
                         # 続けて話せる時間:呼びかけ言葉なしで、そのまま次の声を聞く(しりとりなど)。
@@ -328,7 +333,7 @@ def main():
                                 beep(s.get("speaker"), up=False)   # 下がる音:呼びかけ待ちに戻った
                             break
                         set_state("listening", follow=True)
-                        pcm = listen_utterance(mic, vad, wait_sec=follow)
+                        pcm = listen_utterance(mic, vad, wait_sec=follow, min_voice=0.4)
                         if not pcm:
                             beep(s.get("speaker"), up=False)   # 下がる音:呼びかけ待ちに戻った
                     det.reset()
