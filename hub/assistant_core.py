@@ -43,7 +43,12 @@ DEFAULTS = {
     "web_reply": "browser",
     "mail_preset": "gmail", "smtp_host": "", "smtp_port": "", "mail_user": "", "mail_pass": "", "mail_to": "",             # ブラウザで話したときの答えの再生先: browser / pi / both
     "duck_radio": True,
+    "follow_sec": 8,                    # 答えたあと、呼びかけ言葉なしで続けて話せる時間(秒、0 は使わない)
 }
+
+# 続けて話している間に、これを言ったら会話を終える(AI には送らない)
+END_WORDS = re.compile(r"^\s*(おわり|終わり|おしまい|終了|もういい(よ|です)?|ありがとう?(ございました|ございます)?(、?(おわり|終わり))?|"
+                       r"バイバイ|ばいばい|さようなら|またね|stop|bye|goodbye|that'?s all|thank you)[\s。.!！]*$", re.I)
 
 SYSTEM_PROMPT = (
     "あなたは優秀なリサーチアシスタント兼語学教師です。ユーザーの質問に対して、必要であれば検索を使って最新の正確な情報を調べて答えてください。"
@@ -62,12 +67,25 @@ LANG_RULE = {
 OLD_MODELS = {"groq/compound", "groq/compound-mini"}   # 2026年9月に終了したもの
 
 
+FOLLOW_RULE = ("ユーザーは呼びかけ言葉なしで続けて話せます。しりとり・クイズ・会話の練習などのやりとりは、"
+               "毎回ユーザーの番で終わるように答えてください(例:しりとりなら自分の言葉を言ってから「次は○○から」)。")
+
+
 def system_prompt(s):
     p = SYSTEM_PROMPT.replace("{lang}", LANG_RULE.get(s.get("lang"), LANG_RULE["ja"]))
+    if follow_sec(s):
+        p += FOLLOW_RULE
     if mail_ok(s):   # メールを設定しているときは、詳しい説明は画面ではなくメールで送る
         p = p.replace("ユーザーが画面に表示するよう求めたとき", "ユーザーが画面に表示するよう求めたときやメールで送るよう求めたとき")
         p = p.replace("詳しくは画面に出しました。", "詳しくはメールで送りました。").replace("画面用の詳しい説明", "メールで送る詳しい説明")
     return p
+
+
+def follow_sec(s):
+    try:
+        return max(0, min(30, int(float(s.get("follow_sec", 8)))))
+    except (TypeError, ValueError):
+        return 8
 
 
 def settings(cfg=None):

@@ -18,7 +18,8 @@ function aiStateChip(st) {
   if (!st.active) return `<span class="chip ng">${t("ai_st_stopped")}</span>`;
   const map = {idle: ["ok", "ai_st_idle"], listening: ["warn", "ai_st_listen"], thinking: ["warn", "ai_st_think"],
     speaking: ["warn", "ai_st_speak"], error: ["ng", "ai_st_error"]};
-  const [c, k] = map[st.state] || ["", "ai_st_start"];
+  const [c, k0] = map[st.state] || ["", "ai_st_start"];
+  const k = st.state === "listening" && st.follow ? "ai_st_follow" : k0;
   return `<span class="chip ${c}">${t(k)}</span>`;
 }
 
@@ -107,6 +108,8 @@ function aiBody(m) {
     <label>${t("ai_web_reply")}<select data-k="web_reply">${opt("web_reply", [["browser", t("ai_wr_browser")], ["pi", t("ai_wr_pi")], ["both", t("ai_wr_both")]], "browser")}</select></label>
     <label>${t("ai_voice_ja")}<select data-k="voice_ja">${opt("voice_ja", AI_VOICES_JA, "ja-JP-NanamiNeural")}</select></label>
     <label>${t("ai_voice_en")}<select data-k="voice_en">${opt("voice_en", AI_VOICES_EN, "en-US-JennyNeural")}</select></label>
+    <label>${t("ai_follow")}<select data-k="follow_sec">${[0, 5, 8, 15, 30].map(n => `<option value="${n}" ${+v("follow_sec", 8) === n ? "selected" : ""}>${n ? t("ai_follow_n").replace("{n}", n) : t("ai_follow_off")}</option>`).join("")}</select></label>
+    <p class="muted">${t("ai_follow_d")}</p>
     <details><summary>${t("ai_adv")}</summary>
       <label>${t("ai_groq_model")}${aiModelSel("groq_model", "groq_chat", v("groq_model", AI_DEF.groq_model))}</label>
       <label>${t("ai_gemini_model")}${aiModelSel("gemini_model", "gemini", v("gemini_model", AI_DEF.gemini_model))}</label>
@@ -147,6 +150,8 @@ function aiBody(m) {
     <label>${t("ai_mic")}${devSel("mic", [])}</label>
     <div class="row"><button data-act="ai-test-mic">${t("ai_test_mic")}</button><span data-aimic class="muted"></span></div>
     <label>${t("ai_speaker")}${devSel("speaker", [])}</label>
+    <label>${t("vol_dev")} <span data-volpct></span><input type="range" min="5" max="100" step="5" data-vol disabled></label>
+    <p class="muted" data-volnote></p>
     <div class="row"><button data-act="ai-test-spk">${t("ai_test_spk")}</button><button data-act="ai-dev-reload">${t("ai_dev_reload")}</button></div>
     <p class="muted">${t("ai_devices_usb")}</p>
     <button data-act="save">${t("save")}</button>`);
@@ -289,8 +294,23 @@ async function aiLoad(card, m) {
       + list.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
     sel.value = val;
   });
+  volBind(card, () => card.querySelector('[data-aidev="speaker"]').value || "default");
   return st;
 }
+
+// 出力先の機器の音量(USB スピーカー・3.5mm。HDMI はテレビ側で)
+async function volBind(card, devOf) {
+  const r = card.querySelector("[data-vol]"), pct = card.querySelector("[data-volpct]"), note = card.querySelector("[data-volnote]");
+  if (!r) return;
+  const show = v => { r.disabled = !v.ok; pct.textContent = v.ok ? `${v.pct}%` : ""; if (v.ok) r.value = v.pct;
+    note.textContent = v.ok ? "" : t(v.reason === "hdmi" ? "vol_hdmi" : "vol_none"); };
+  try { show(await post("/api/audio/volume", {dev: devOf()})); } catch (e) { show({ok: false}); }
+  r.oninput = () => { pct.textContent = `${r.value}%`; };
+  r.onchange = async () => { try { show(await post("/api/audio/volume", {dev: devOf(), pct: +r.value})); } catch (e) { toast(e.message); } };
+  const sel = card.querySelector('[data-aidev="speaker"], [data-k="device"]');
+  if (sel && !sel.dataset.volb) { sel.dataset.volb = "1"; sel.addEventListener("change", () => volBind(card, devOf)); }
+}
+window.volBind = volBind;
 
 function bindAi(card, m) {
   card.querySelectorAll("[data-aisec]").forEach(d => d.addEventListener("toggle", () => {

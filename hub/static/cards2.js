@@ -21,6 +21,8 @@ function audioBody(m) {
       <label>${t("au_tv")}<select data-k="tv_audio">
         <option value="hdmi" ${s.tv_audio !== "speaker" ? "selected" : ""}>${t("au_tv_hdmi")}</option>
         <option value="speaker" ${s.tv_audio === "speaker" ? "selected" : ""}>${t("au_tv_spk")}</option></select></label>
+      <label>${t("vol_dev")} <span data-volpct></span><input type="range" min="5" max="100" step="5" data-vol disabled></label>
+      <p class="muted" data-volnote></p>
       <div class="row"><button data-act="au-test">${t("au_test")}</button><button data-act="save">${t("save")}</button></div>
     </details>
     <details><summary>AirPlay</summary>
@@ -44,6 +46,7 @@ function audioBody(m) {
 
 function bindAudio(card, m) {
   const act = (n, fn) => { const b = card.querySelector(`[data-act="${n}"]`); if (b) b.onclick = fn; };
+  if (window.volBind) volBind(card, () => (card.querySelector('[data-k="device"]') || {}).value || "mfs_out");
   act("au-test", async e => { e.target.disabled = true; try { await post("/api/audio/test"); } catch (x) { toast(x.message); } e.target.disabled = false; });
   act("au-pair", async e => {
     try { await post("/api/audio/pair"); toast(t("au_pair_started")); refresh(); } catch (x) { toast(x.message); }

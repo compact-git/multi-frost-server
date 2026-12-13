@@ -172,6 +172,43 @@ def wake_volume(dev, level="80%"):
     return done
 
 
+_PREFER = ("Master", "PCM", "Speaker", "Headphone", "Digital")
+
+
+def _volume_ctl(card):
+    """そのカードで、再生の音量を変えられる部品(名前, 今の %)を 1 つ選ぶ。"""
+    r = subprocess.run(["amixer", "-c", card, "scontents"], capture_output=True, text=True, timeout=5)
+    found = []
+    for block in re.split(r"(?m)^Simple mixer control ", r.stdout)[1:]:
+        m = re.match(r"'([^']+)',(\d+)", block)
+        if not m or "pvolume" not in block:
+            continue
+        pcts = [int(x) for ln in block.splitlines() if "Playback" in ln for x in re.findall(r"\[(\d+)%\]", ln)]
+        found.append((f"{m.group(1)},{m.group(2)}", m.group(1), max(pcts) if pcts else 0))
+    found.sort(key=lambda x: _PREFER.index(x[1]) if x[1] in _PREFER else len(_PREFER))
+    return found[0] if found else None
+
+
+def get_volume(dev):
+    card = _card_of(dev)
+    if not card or not shutil.which("amixer"):
+        return {"ok": False, "reason": "hdmi" if (dev or "").startswith("hdmi:") else "none"}
+    c = _volume_ctl(card)
+    return {"ok": True, "card": card, "control": c[1], "pct": c[2]} if c else {"ok": False, "reason": "none"}
+
+
+def set_volume(dev, pct):
+    card = _card_of(dev)
+    c = _volume_ctl(card) if card and shutil.which("amixer") else None
+    if not c:
+        raise RuntimeError("この出力先は、ここでは音量を変えられません(HDMI はテレビ側で調整してください)")
+    pct = max(5, min(100, int(float(pct))))   # 0% は「鳴らす前に上げる」と食い違うので 5% まで
+    subprocess.run(["amixer", "-q", "-c", card, "sset", c[0], f"{pct}%", "unmute"], capture_output=True, timeout=5)
+    subprocess.run(["alsactl", "store", card], capture_output=True, timeout=10)   # 再起動後もそのまま
+    _WOKE[card] = time.time()
+    return get_volume(dev)
+
+
 def test_speaker():
     wake_volume(out_device())
     r = subprocess.run(["speaker-test", "-D", out_device(), "-t", "sine", "-f", "660", "-l", "1", "-p", "1"],

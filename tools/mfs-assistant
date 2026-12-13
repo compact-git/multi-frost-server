@@ -43,8 +43,8 @@ def save_state():
     os.replace(STATE + ".tmp", STATE)
 
 
-def set_state(s, err=""):
-    ST["state"], ST["error"], ST["since"] = s, err, time.time()
+def set_state(s, err="", follow=False):
+    ST["state"], ST["error"], ST["since"], ST["follow"] = s, err, time.time(), follow
     save_state()
 
 
@@ -208,11 +208,16 @@ def listen_utterance(mic, vad, max_sec=12, wait_sec=5):
     return bytes(out) if speaking else b""
 
 
-def answer(pcm, s):
+def answer(pcm, s, follow=False):
+    """聞き取った声に答える。続けて話せる状態を続けるなら True。"""
     set_state("thinking")
     text, lang = ac.stt(to_wav(pcm), "voice.wav", s)
-    if not text:
-        return
+    if not text or not text.strip():
+        return False
+    if follow and ac.END_WORDS.match(text):   # 「おわり」「ありがとう」などで、続けて話すのを終える
+        TURNS.append({"t": time.time(), "heard": text, "reply": "", "screen": "", "mail": None})
+        del TURNS[:-10]
+        return False
     speech, screen = ac.chat(HIST, text, s)
     HIST.extend([{"role": "user", "content": text}, {"role": "assistant", "content": speech + (("\n" + screen) if screen else "")}])
     del HIST[:-24]
@@ -229,6 +234,7 @@ def answer(pcm, s):
         finally:
             if s.get("duck_radio", True):
                 radio_duck(False)
+    return True
 
 
 def _cfg_mtime():
@@ -302,16 +308,30 @@ def main():
                     beep(s.get("speaker"))
                     set_state("listening")
                     pcm = listen_utterance(mic, vad)
-                    if pcm:
+                    follow, turns = ac.follow_sec(s), 0
+                    while pcm:
+                        err = False
                         try:
-                            answer(pcm, s)
+                            go = answer(pcm, s, follow=turns > 0)
                         except Exception as e:  # noqa: BLE001
                             TURNS.append({"t": time.time(), "heard": "", "reply": "", "screen": "", "error": str(e)})
                             del TURNS[:-10]
                             beep(s.get("speaker"), up=False)
+                            go, err = False, True
+                        mic.close()              # 話している間にたまった音(読み上げの声)を捨てる
+                        mic = Mic(s.get("mic"))
+                        turns += 1
+                        # 続けて話せる時間:呼びかけ言葉なしで、そのまま次の声を聞く(しりとりなど)。
+                        # 黙っていたら・「おわり」などと言ったら・30 回続いたら、呼びかけ待ちに戻る
+                        if not (go and follow and turns < 30):
+                            if follow and not err:
+                                beep(s.get("speaker"), up=False)   # 下がる音:呼びかけ待ちに戻った
+                            break
+                        set_state("listening", follow=True)
+                        pcm = listen_utterance(mic, vad, wait_sec=follow)
+                        if not pcm:
+                            beep(s.get("speaker"), up=False)   # 下がる音:呼びかけ待ちに戻った
                     det.reset()
-                    mic.close()              # 話している間にたまった音(読み上げの声)を捨てる
-                    mic = Mic(s.get("mic"))
                     set_state("idle")
                 n += 1
                 if n % 125 == 0:   # 10 秒ごとに設定の変更とメモリを確かめる

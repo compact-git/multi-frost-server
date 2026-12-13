@@ -241,7 +241,7 @@ def status(cfg=None, full=True):
     turns = sorted(d.get("turns", []) + WEB_TURNS, key=lambda x: x.get("t", 0))[-10:]
     sd = data_root(cfg, "assistant")
     tr = cfg.get("assistant_training")
-    st = {"installed": installed(), "active": is_active(), "state": d.get("state", ""), "error": d.get("error", ""),
+    st = {"installed": installed(), "active": is_active(), "state": d.get("state", ""), "error": d.get("error", ""), "follow": bool(d.get("follow")),
           "wakeword_label": d.get("wakeword", ""), "turns": turns, "usage": ac.usage(),
           "training": ({**tr, **{k: v for k, v in ws.progress(tr["id"], cfg).items() if k in ("percent", "step", "eta", "error")},
                         "name": next((w["name"] for w in ws._list(cfg) if w["id"] == tr["id"]), tr["id"]),

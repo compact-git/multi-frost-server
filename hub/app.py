@@ -55,7 +55,7 @@ SETTING_KEYS = {
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
     "game": {"audio_device"},
     "assistant": {"llm", "groq_key", "gemini_key", "groq_model", "gemini_model", "lang_llm", "stt_model",
-                  "voice_ja", "voice_en", "mic", "speaker", "wakeword", "threshold", "duck_radio", "lang", "web_reply",
+                  "voice_ja", "voice_en", "mic", "speaker", "wakeword", "threshold", "duck_radio", "follow_sec", "lang", "web_reply",
                   "mail_preset", "smtp_host", "smtp_port", "mail_user", "mail_pass", "mail_to"},
     "minecraft": {"eula", "version", "memory", "motd", "difficulty", "gamemode", "view_distance", "sim_distance",
                   "max_players", "bedrock", "publish", "playit_key", "playit_geyser", "addr_java", "addr_bedrock", "public_name",
@@ -603,6 +603,11 @@ class Handler(BaseHTTPRequestHandler):
                                           "Multi Frost Server の AI アシスタントからのテスト送信です。\n"
                                           "このメールが届いていれば、詳しい説明やリンクをメールで受け取れます。\n")
             return self.send_json({"ok": True, "to": to})
+        if p == "/api/audio/volume":   # 出力先の機器の音量(pct が無ければ今の値を返すだけ)
+            import audio
+            if d.get("pct") is not None:
+                return self.send_json(audio.set_volume(d.get("dev", ""), d.get("pct")))
+            return self.send_json(audio.get_volume(d.get("dev", "")))
         if p == "/api/assistant/test":
             if d.get("kind") == "mic":
                 return self.send_json(assistant.test_mic(d.get("dev", "")))
