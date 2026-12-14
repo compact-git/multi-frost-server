@@ -65,7 +65,18 @@ def status():
             continue
         mps = _mounts(d)
         busy = [m for m in mps if not m.startswith("/media/")]      # 自動でつながれた /media だけなら外して使える
-        cands.append({"path": d["path"], "model": (d.get("model") or "").strip(), "size": int(d.get("size") or 0),
+        speed = ""
+        try:
+            sysp = os.path.realpath(f"/sys/block/{d['name']}/device")
+            while sysp and sysp != "/":
+                if os.path.exists(sysp + "/speed"):
+                    with open(sysp + "/speed") as f:
+                        speed = f.read().strip()
+                    break
+                sysp = os.path.dirname(sysp)
+        except OSError:
+            pass
+        cands.append({"usb_speed": speed, "path": d["path"], "model": (d.get("model") or "").strip(), "size": int(d.get("size") or 0),
                       "tran": d.get("tran") or ("nvme" if d["name"].startswith("nvme") else ""),
                       "mounts": mps, "busy": busy, "enough": int(d.get("size") or 0) > used * 1.1 + 600 * 1024 ** 2,
                       "parts": [{"path": c["path"], "fstype": c.get("fstype") or "", "label": c.get("label") or "",
@@ -92,9 +103,22 @@ def _part(dev, n):
     return f"{dev}p{n}" if re.search(r"\d$", dev) else f"{dev}{n}"
 
 
-def _rsync(job, src, dst, extra=()):
-    """rsync の進み具合を、作業の窓に 5% ごとに出す。"""
-    cmd = ["rsync", "-aAXHx", "--numeric-ids", "--delete", "--info=progress2", "--no-inc-recursive", *extra, src, dst]
+def _rsync(job, src, dst, extra=(), tries=4):
+    """rsync。途中で止まっても、続きから写し直す(写し終えたファイルは飛ばすので、だんだん早く終わる)。"""
+    for i in range(tries):
+        try:
+            return _rsync_once(job, src, dst, extra)
+        except RuntimeError as e:
+            if i == tries - 1:
+                raise
+            job.write(f"{e}。続きから写し直します({i + 2} 回目)")
+            time.sleep(10)
+
+
+def _rsync_once(job, src, dst, extra=()):
+    """rsync の進み具合を、作業の窓に 5% ごとに出す。
+    ファイルの一覧を少しずつ読む(--no-inc-recursive を付けない)ので、メモリを使いすぎない(% は目安)。"""
+    cmd = ["rsync", "-aAXHx", "--numeric-ids", "--delete", "--info=progress2", *extra, src, dst]
     job.write("$ " + " ".join(cmd))
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     buf, last = b"", -5
@@ -117,7 +141,10 @@ def _rsync(job, src, dst, extra=()):
                 job.write("  " + s[:200])
     rc = p.wait()
     if rc not in (0, 24):     # 24 = コピー中にファイルが消えた(動いているので普通にある)
-        raise RuntimeError(f"コピーに失敗しました(rsync {rc})")
+        tail = subprocess.run(["bash", "-c", "dmesg -T | tail -n 8"], capture_output=True, text=True).stdout.strip()
+        if tail:
+            job.write("  (直前のカーネルの記録)\n" + "\n".join("  " + x for x in tail.splitlines()))
+        raise RuntimeError(f"コピーが途中で止まりました(rsync {rc})")
 
 
 def _set_boot_order(job, pi5, nvme):
@@ -152,6 +179,9 @@ def run_migrate(job, target, boot_order=True):
         raise RuntimeError("移す先のドライブの大きさが足りません")
     src = st["boot_disk"]
     job.write(f"{src} → {target}({t['model']}、{t['size'] / 1e9:.0f} GB)に移します")
+    if t.get("usb_speed") and t["usb_speed"].isdigit() and int(t["usb_speed"]) < 5000:
+        job.write(f"⚠ この SSD は USB 2.0 の速さ({t['usb_speed']} Mbps)でつながっています。写すのに時間がかかり、SSD にしても速くなりません。"
+                  "Pi の青い USB 3.0 の口に、ハブを通さず直接つなぐのがおすすめです")
 
     for pkg, cmd in (("rsync", "rsync"), ("dosfstools", "mkfs.vfat"), ("parted", "parted")):
         if not shutil.which(cmd):

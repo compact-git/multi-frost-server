@@ -1505,6 +1505,7 @@ async function loadMigrate() {
   box.innerHTML = `<p class="muted">${t("mg_d").replace("%s", gb(st.used))}</p>
     ${st.targets.length ? `<label>${t("mg_target")}<select id="mg-dev">${opt}</select></label>
       <div id="mg-parts" class="muted"></div>
+      <div id="mg-speed"></div>
       <label class="chk"><input type="checkbox" id="mg-order" checked><span>${t("mg_order")}</span></label>
       <div class="pwarn">${t("mg_warn")}</div>
       <div class="row"><button class="warn" id="mg-go" ${ok.length ? "" : "disabled"}>${t("mg_btn")}</button></div>` : `<p>${t("mg_none")}</p>`}
@@ -1514,7 +1515,8 @@ async function loadMigrate() {
   if (!sel) return;
   const first = ok[0]; if (first) sel.value = first.path;
   const parts = () => { const x = st.targets.find(y => y.path === sel.value);
-    $("#mg-parts").innerHTML = x && x.parts.length ? t("mg_parts") + " " + x.parts.map(p => `<code>${esc(p.path)}</code> ${esc(p.label || p.fstype || "")} ${gb(p.size)}`).join("、") : ""; };
+    $("#mg-parts").innerHTML = x && x.parts.length ? t("mg_parts") + " " + x.parts.map(p => `<code>${esc(p.path)}</code> ${esc(p.label || p.fstype || "")} ${gb(p.size)}`).join("、") : "";
+    $("#mg-speed").innerHTML = x && x.usb_speed && +x.usb_speed < 5000 ? `<p class="pwarn">${t("mg_slow").replace("%s", esc(x.usb_speed))}</p>` : ""; };
   sel.onchange = parts; parts();
   $("#mg-go").onclick = async () => {
     const x = st.targets.find(y => y.path === sel.value);
