@@ -105,7 +105,8 @@ def _vfse_status():
         sas = j.get("ikev2_sessions")
         v = {"fqdn": j.get("fqdn") or "", "hub": j.get("hub") or "",
              "cert_mode": cert.get("mode") or "", "cert_days": cert.get("days_left"),
-             "sessions": len(sas) if isinstance(sas, list) else (sas if isinstance(sas, int) else None)}
+             "sessions": len(sas) if isinstance(sas, list) else (sas if isinstance(sas, int) else None),
+             "ddns": j.get("ddns") if isinstance(j.get("ddns"), dict) else None}   # v0.3.7〜(秘密の値は入っていない)
     except Exception:  # noqa: BLE001
         pass
     _INFO.update(t=time.time(), v=v)

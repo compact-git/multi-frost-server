@@ -105,21 +105,13 @@ def impacts(mid, cfg=None):
             add("ui_imp_vpn_mod", m)
         if "minecraft" in on:
             add("ui_imp_vpn_mc", "minecraft")
-    elif mid == "ddns":
-        s = module_cfg(cfg, "ddns")["settings"]
-        try:
-            import vpn
-            mydns_vpn = vpn.mydns_active()
-        except Exception:  # noqa: BLE001
-            mydns_vpn = False
-        if mydns_vpn:
-            add("ui_imp_ddns_vpn_self")
-        elif "vpn" in on:
-            add("ui_imp_ddns_vpn", "vpn", s.get("mydns_id", ""))
-        if "minecraft" in on and module_cfg(cfg, "minecraft")["settings"].get("publish") != "playit":
-            add("ui_imp_ddns_mc", "minecraft")
-        if not out:
-            add("ui_imp_none")
+        if module_cfg(cfg, "minecraft")["settings"].get("publish") == "port":
+            add("ui_imp_vpn_mc_ddns", "minecraft")
+    elif mid == "minecraft":
+        import ddns
+        d = ddns.settings(cfg)
+        if module_cfg(cfg, "minecraft")["settings"].get("publish") == "port" and d["service"] != "none" and not ddns.blocked():
+            add("ui_imp_mc_ddns", "", ddns.fqdn(cfg))
     elif mid == "adblock":
         add("ui_imp_adblock_router")
         if "vpn" in on:

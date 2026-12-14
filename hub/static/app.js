@@ -333,7 +333,7 @@ function cardHtml(m) {
     <div class="head"><div class="ico">${ICONS[m.id]}</div>
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
       ${REORDER ? ctl : `${ctl}${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label>`}</div>
-    <div class="body"><div class="bin">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${["tunnel", "ddns", "vpn", "minecraft"].includes(m.id) ? mcExplain() : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}<details class="uninst"><summary>🗑 ${t("un_title")}</summary><div data-uninst></div></details></div></div>
+    <div class="body"><div class="bin">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${["tunnel", "vpn", "minecraft"].includes(m.id) ? mcExplain() : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}<details class="uninst"><summary>🗑 ${t("un_title")}</summary><div data-uninst></div></details></div></div>
     <button class="more hidden" data-more></button>
     <div class="row">${open}${m.kind === "compose" && m.enabled ? `<span style="flex:1"></span><button data-act="clogs" class="${total && running < total ? "warn" : ""}">${t("c_logs")}</button>` : ""}</div>
     <pre data-clogs class="hidden clogs"></pre></div>`;
@@ -440,21 +440,6 @@ function cardBody(m) {
       <input type="hidden" data-k="hosts_json" value="${esc(JSON.stringify(S.hosts || []))}">
       <div class="row"><button data-act="tn-add">＋ ${t("tn_add")}</button><span style="flex:1"></span><button data-act="save">${t("save")}</button></div>
       <p class="muted">⚠ ${t("tunnel_warn")}</p></details>`;
-  case "ddns":
-  {
-    const lk = m.vfse_mydns ? "disabled" : "";
-    const vui = `https://${IS_LAN_HOST ? host : (lanIp() || host)}:9443/`;
-    return `${m.vfse_mydns ? `<div class="lockbar">🔒 <b>${t("ddns_vfse_t")}</b> ${t("ddns_vfse")}
-        <div class="row" style="margin-top:6px"><a class="btnlink" href="${esc(vui)}" target="_blank" rel="noopener">${t("ddns_vfse_open")} ↗</a></div></div>`
-      : `<p class="muted">${t("ddns_vfse_hint")}</p>`}<details><summary>${t("settings")}</summary>
-      <label>${t("ddns_id")}<input data-k="mydns_id" value="${esc(S.mydns_id)}" ${lk}></label>
-      <label>${t("ddns_pw")}<input data-k="mydns_password" type="password" value="${esc(S.mydns_password)}" ${lk}></label>
-      <label><input type="checkbox" data-k="mydns_ipv6" style="width:auto" ${S.mydns_ipv6 ? "checked" : ""} ${lk}> ${t("ddns_v6")}</label>
-      <label>${t("ddns_urls")}<textarea data-k="custom_urls" rows="2">${esc(S.custom_urls)}</textarea></label>
-      <label>${t("ddns_int")}<input data-k="interval_min" type="number" min="10" value="${esc(S.interval_min || 60)}"></label>
-      <div class="row"><button data-act="save">${t("save")}</button><button data-act="ddns-test">${t("ddns_test")}</button></div>
-      <pre data-ddns class="hidden"></pre></details>`;
-  }
   }
   return "";
 }
@@ -539,6 +524,9 @@ function bindCard(m) {
   card.querySelector(".switch input").onchange = async e => {
     const on = e.target.checked;
     if (!on && !confirm(t(m.id === "adblock" ? "ab_confirm_off" : m.id === "game" ? "gm_confirm_off" : m.id === "assistant" ? "ai_confirm_off" : "confirm_off"))) { e.target.checked = true; return; }
+    if (on && m.id === "vpn") {   // マイクラのダイナミック DNS を使っていたら、VPN Frost SE に移ることを知らせる
+      try { const dd = await api("/api/mc/ddns"); if (dd.configured && dd.service !== "none" && !dd.blocked && !confirm(t("dd_to_vfse"))) { e.target.checked = false; return; } } catch (x) { /* そのまま */ }
+    }
     try {
       // ON にするときは、カードの「設定」に入れたまま保存していない内容も先に保存する
       if (on) {
@@ -592,10 +580,6 @@ function bindCard(m) {
   act("radio-open", () => showPage("radio"));
   act("gm-cores", async () => {
     try { const r = await post("/api/game/cores"); showJob(r.job); } catch (e) { toast(e.message); }
-  });
-  act("ddns-test", async () => {
-    const r = await post("/api/ddns/test"); const pre = card.querySelector("[data-ddns]");
-    pre.classList.remove("hidden"); pre.textContent = (r.result || []).join("\n");
   });
   act("ab-pause", async () => { try { await post("/api/adblock/pause", {seconds: 300}); refresh(); } catch (e) { toast(e.message); } });
   act("ab-resume", async () => { try { await post("/api/adblock/pause", {seconds: 0}); refresh(); } catch (e) { toast(e.message); } });
@@ -825,7 +809,8 @@ function mcSettings(m) {
       <label>${t("mc_addr_bedrock")}<input data-k="addr_bedrock" value="${esc(S.addr_bedrock || "")}" placeholder="xxx.tun.ply.gg:19132"></label>
       <p class="muted">${t("mc_addr_note")}</p></div>
     <div data-pub="port"><label>${t("mc_public_name")}<input data-k="public_name" value="${esc(S.public_name || "")}" placeholder="myhome.mydns.jp"></label>
-      <p class="muted">${t("mc_port_note")}</p></div>
+      <p class="muted">${t("mc_port_note")}</p>
+      <div class="ddbox" data-mcddns><p class="muted">…</p></div></div>
     <label class="chk"><input type="checkbox" data-k="bedrock" ${chk("bedrock", true)}><span>${t("mc_bedrock")}</span></label>
     <label class="chk"><input type="checkbox" data-k="via" ${chk("via", true)}><span>${t("mc_via")}</span></label>
     <p class="muted">${t("mc_via_d")}</p>
@@ -905,6 +890,67 @@ function mcBody(m) {
     <button data-act="mc-restart">${t("mc_restart")}</button></div><div data-mcbkbody></div></details>`;
   return h + mcSettings(m);
 }
+// マイクラのダイナミック DNS(ポート開放で公開するとき専用。VPN Frost SE が入っているときは VPN Frost SE の受け持ち)
+async function mcDdns(card) {
+  const box = card.querySelector("[data-mcddns]");
+  if (!box) return;
+  let d;
+  try { d = await api("/api/mc/ddns"); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const ago = st => { if (!st || !st.time) return t("dd_never"); const m = Math.max(0, Math.round((Date.now() - Date.parse(st.time)) / 60000));
+    return t("dd_ago").replace("%s", m < 60 ? m + t("dd_min") : Math.round(m / 60) + t("dd_hour")); };
+  const stLine = st => st && st.time ? `<p class="muted">${t("dd_last")}: ${ago(st)} / IP: <code>${esc(st.ip || "—")}</code>${st.ip6 ? ` <code>${esc(st.ip6)}</code>` : ""}
+    <span class="chip ${st.ok ? "ok" : "ng"}">${st.ok ? "OK" : "NG"}</span>${!st.ok && st.results ? ` <span class="muted">${esc(Object.values(st.results).join(" / "))}</span>` : ""}</p>` : `<p class="muted">${t("dd_last")}: ${t("dd_never")}</p>`;
+  if (d.blocked === "vfse") {
+    const vui = `https://${IS_LAN_HOST ? host : (lanIp() || host)}:9443/`;
+    const vd = d.vfse_ddns || {};
+    box.innerHTML = `<div class="lockbar">🔒 <b>${t("dd_vfse_t")}</b> ${t("dd_vfse").replace("%s", esc(d.vfse_fqdn || t("dd_vfse_noname")))}
+      ${vd.status && vd.status.time ? `<br><span class="muted">${t("dd_vfse_st").replace("%s", esc(t("dd_s_" + (vd.service || "none")))).replace("%t", ago(vd.status))}</span>` : ""}
+      <div class="row" style="margin-top:6px"><a class="btnlink" href="${esc(vui)}" target="_blank" rel="noopener">${t("ddns_vfse_open")} ↗</a></div></div>`;
+    return;
+  }
+  const svc = d.service !== "none" ? d.service : (d.guess || "none");
+  const pw = has => has ? t("dd_pw_set") : "";
+  const sel = ["mydns", "duckdns", "dyndns2", "url", "none"].map(x => `<option value="${x}" ${x === svc ? "selected" : ""}>${t("dd_s_" + x)}</option>`).join("");
+  const preset = d.dyndns2_server === "api.dynu.com" ? "dynu" : d.dyndns2_server === "dynupdate.no-ip.com" || !d.dyndns2_server ? "noip" : "other";
+  box.innerHTML = `<h4 style="margin:12px 0 4px">${t("dd_title")}</h4>
+    <p class="muted">${t("dd_d")}</p>
+    ${d.migrated_urls ? `<p class="pwarn">${t("dd_migrated")}</p>` : ""}
+    <label>${t("dd_service")}<select data-dd="service">${sel}</select></label>
+    <p class="muted" data-dd-hint></p>
+    <div data-dds="mydns"><label>${t("dd_mydns_id")}<input data-dd="mydns_id" value="${esc(d.mydns_id)}"></label>
+      <label>${t("dd_mydns_pw")}<input data-dd="mydns_password" type="password" placeholder="${esc(pw(d.mydns_has_password))}"></label></div>
+    <div data-dds="duckdns"><label>${t("dd_duck_token")}<input data-dd="duckdns_token" type="password" placeholder="${esc(pw(d.duckdns_has_token))}"></label></div>
+    <div data-dds="dyndns2"><label>${t("dd_dyn_server")}<select data-dd-preset><option value="noip" ${preset === "noip" ? "selected" : ""}>No-IP(dynupdate.no-ip.com)</option>
+        <option value="dynu" ${preset === "dynu" ? "selected" : ""}>Dynu(api.dynu.com)</option><option value="other" ${preset === "other" ? "selected" : ""}>${t("dd_other")}</option></select></label>
+      <label data-dd-other class="${preset === "other" ? "" : "hidden"}">${t("dd_dyn_host")}<input data-dd="dyndns2_server" value="${esc(d.dyndns2_server)}"></label>
+      <label>${t("dd_dyn_user")}<input data-dd="dyndns2_user" value="${esc(d.dyndns2_user)}"></label>
+      <label>${t("dd_dyn_pw")}<input data-dd="dyndns2_password" type="password" placeholder="${esc(pw(d.dyndns2_has_password))}"></label></div>
+    <div data-dds="url"><label>${t("dd_url4")}<textarea data-dd="url4" rows="2" spellcheck="false" placeholder="https://example.com/update?token=…&ip={ip}">${esc(d.url4)}</textarea></label></div>
+    <label class="chk" data-dd-v6wrap><input type="checkbox" data-dd="ipv6" ${d.ipv6 ? "checked" : ""}><span>${t("dd_v6")}</span></label>
+    <div data-dd-url6><label>${t("dd_url6")}<input data-dd="url6" value="${esc(d.url6)}" spellcheck="false" placeholder="https://…{ipv6}"></label></div>
+    ${stLine(d.status)}
+    <div class="row"><button data-dd-save>${t("save")}</button><button data-dd-now>${t("dd_now")}</button></div>
+    <p class="muted">${t(d.active ? "dd_active" : "dd_inactive")}</p>`;
+  const q = k => box.querySelector(`[data-dd="${k}"]`);
+  const sync = () => {
+    const v = q("service").value;
+    box.querySelectorAll("[data-dds]").forEach(x => x.classList.toggle("hidden", x.dataset.dds !== v));
+    box.querySelector("[data-dd-v6wrap]").classList.toggle("hidden", !["mydns", "duckdns", "url"].includes(v));
+    box.querySelector("[data-dd-url6]").classList.toggle("hidden", !(v === "url" && q("ipv6").checked));
+    box.querySelector("[data-dd-hint]").textContent = t("dd_h_" + v);
+  };
+  q("service").onchange = sync; q("ipv6").onchange = sync; sync();
+  const ps = box.querySelector("[data-dd-preset]");
+  ps.onchange = () => { box.querySelector("[data-dd-other]").classList.toggle("hidden", ps.value !== "other");
+    if (ps.value !== "other") q("dyndns2_server").value = ps.value === "dynu" ? "api.dynu.com" : "dynupdate.no-ip.com"; };
+  box.querySelector("[data-dd-save]").onclick = async () => {
+    const o = {}; box.querySelectorAll("[data-dd]").forEach(i => o[i.dataset.dd] = i.type === "checkbox" ? i.checked : i.value);
+    try { await post("/api/mc/ddns", o); toast(t("saved")); mcDdns(card); } catch (e) { toast(e.message); }
+  };
+  box.querySelector("[data-dd-now]").onclick = async () => {
+    try { await post("/api/mc/ddns/notify"); mcDdns(card); } catch (e) { toast(e.message); }
+  };
+}
 function mcExplain() { return `<details class="howto"><summary>${t("net_explain")}</summary><div>${t("goal_table")}${t("net_table")}</div></details>`; }
 async function mcPlugins(card) {
   const box = card.querySelector("[data-mcplbody]");
@@ -979,7 +1025,8 @@ function bindMc(card, m) {
   });
   const pub = card.querySelector("[data-mcpub]");
   const showPub = () => card.querySelectorAll("[data-pub]").forEach(x => x.classList.toggle("hidden", x.dataset.pub !== pub.value));
-  pub.onchange = showPub; showPub();
+  pub.onchange = () => { showPub(); if (pub.value === "port") mcDdns(card); }; showPub();
+  if (pub.value === "port") mcDdns(card);
   const act = (n, fn) => { const b = card.querySelector(`[data-act="${n}"]`); if (b) b.onclick = async () => { try { await fn(); } catch (e) { toast(e.message); } }; };
   const body = () => { const o = {}; card.querySelectorAll("[data-k]").forEach(i => o[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value); return o; };
   act("mc-apply", async () => { await post("/api/module/minecraft/settings", body()); const r = await post("/api/module/minecraft/enable"); showJob(r.job); });

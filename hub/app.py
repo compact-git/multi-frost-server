@@ -51,7 +51,6 @@ SETTING_KEYS = {
     "tv": {"encode_mp4", "encode_delete_ts"},
     "audio": {"device", "name", "airplay", "bluetooth", "tv_audio"},
     "music": {"dirs"},
-    "ddns": {"mydns_id", "mydns_password", "mydns_ipv6", "custom_urls", "interval_min"},
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
     "game": {"audio_device"},
     "assistant": {"llm", "groq_key", "gemini_key", "groq_model", "gemini_model", "lang_llm", "stt_model",
@@ -413,8 +412,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(f, radio.audio_type(f), name if q.get("dl") else None)
         if p == "/api/radio/dest":
             return self.send_json(radio.dest_status())
-        if p == "/api/ddns":
-            return self.send_json(ddns.LAST)
+        if p == "/api/mc/ddns":   # マイクラのダイナミック DNS(パスワード・トークンは返さない)
+            return self.send_json(ddns.view())
         if p == "/api/health":
             return self.send_json(health.status())
         if p == "/api/wifi":
@@ -677,11 +676,6 @@ class Handler(BaseHTTPRequestHandler):
                         data["dirs"] = [x for x in json.loads(data["dirs"]) if isinstance(x, str) and x.startswith("/")]
                     except ValueError:
                         data.pop("dirs")
-                if mid == "ddns":
-                    import vpn
-                    if vpn.mydns_active():   # MyDNS は VPN Frost SE の受け持ち(前の値を残す)
-                        for k in ("mydns_id", "mydns_password", "mydns_ipv6"):
-                            data.pop(k, None)
                 if mid == "minecraft":
                     if "memory" in data:   # GB の整数だけ(範囲外は直す)
                         data["memory"] = minecraft.clean_memory(data["memory"])
@@ -913,8 +907,17 @@ class Handler(BaseHTTPRequestHandler):
                 save_config(cfg)
             return self.send_json({"job": start_job("vpn:uninstall", _rm).id})
         # ---- DDNS
-        if p == "/api/ddns/test":
-            return self.send_json(ddns.update_once())
+        if p == "/api/mc/ddns":
+            try:
+                return self.send_json(ddns.save(self.body_json()))
+            except PermissionError:
+                return self.err("ダイナミック DNS は VPN Frost SE が受け持っています。VPN Frost SE の管理画面の「設定」で変えてください", 409)
+            except ValueError as e:
+                return self.err(str(e), 400)
+        if p == "/api/mc/ddns/notify":
+            if ddns.blocked():
+                return self.err("ダイナミック DNS は VPN Frost SE が受け持っています", 409)
+            return self.send_json(ddns.notify(force=True))
         # ---- Wi-Fi
         if p == "/api/health":
             return self.send_json(health.set_enabled(bool(self.body_json().get("enabled"))))

@@ -30,7 +30,7 @@ MODULES = [
     {"id": "assistant", "kind": "internal", "port": None},
     {"id": "minecraft", "kind": "compose", "port": None},
     {"id": "tunnel", "kind": "compose",  "port": None},
-    {"id": "ddns",   "kind": "internal", "port": None},
+    # DDNS はカードをなくし、マイクラの設定の中へ(ポート開放で公開するとき専用。hub/ddns.py)
 ]
 MODULE_IDS = [m["id"] for m in MODULES]
 
@@ -1007,9 +1007,6 @@ def status(mid, cfg):
         st.update(vpn_status(cfg))
         if st.get("running"):
             st["enabled"] = True     # VPN Frost SE の Pi キットなどで、ここを通さずに入れて動いている
-    if mid == "ddns":
-        import vpn
-        st["vfse_mydns"] = vpn.mydns_active()
     from core import STORAGE_MODULES
     if mid in STORAGE_MODULES:
         st["data_root"] = data_root(cfg, mid)
