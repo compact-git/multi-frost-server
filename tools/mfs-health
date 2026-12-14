@@ -226,7 +226,32 @@ def _proc_units():
     return units
 
 
+_CINFO = {}
+
+
+def _cinfo(cid):
+    """コンテナの名前と、どの機能のものか(compose のプロジェクト mfs-<機能>)。
+    docker に問い合わせると詰まることがあるので、docker が置いているファイルを直接読む。"""
+    if cid in _CINFO:
+        return _CINFO[cid]
+    name, mod = "", ""
+    for p in glob.glob(f"/var/lib/docker/containers/{cid}*/config.v2.json")[:1]:
+        try:
+            with open(p, encoding="utf-8") as f:
+                c = json.load(f)
+            name = (c.get("Name") or "").lstrip("/")
+            proj = ((c.get("Config") or {}).get("Labels") or {}).get("com.docker.compose.project", "")
+            mod = proj[4:] if proj.startswith("mfs-") else ""
+        except (OSError, ValueError):
+            pass
+    _CINFO[cid] = (name or cid[:12], mod)
+    return _CINFO[cid]
+
+
 def _docker_name(cid):
+    n = _cinfo(cid)[0]
+    if n != cid[:12]:
+        return n
     r = run(["docker", "inspect", "-f", "{{.Name}}", cid], 10)
     return (r.stdout.strip().lstrip("/") if r and r.returncode == 0 else "") or cid[:12]
 
@@ -294,7 +319,7 @@ def snapshot():
     return {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "avail_mb": mi.get("MemAvailable"),
             "swap_used_mb": (mi.get("SwapTotal", 0) - mi.get("SwapFree", 0)) if mi else None,
             "psi_full": mem_full(), "temp": temp, "throttled": thr, "oom_kill": oom,
-            "top": [[n if k == "service" else "docker:" + n[:12], mb] for (k, n), mb in top]}
+            "top": [[n, mb] if k == "service" else ["docker:" + _cinfo(n)[0], mb, _cinfo(n)[1]] for (k, n), mb in top]}
 
 
 def _read_last():

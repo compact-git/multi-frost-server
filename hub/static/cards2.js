@@ -277,8 +277,30 @@ function healthNote(h) {
   return out;
 }
 // 前回、正常に終わらずに再起動したとき(固まって watchdog がリセット・電源が落ちたなど)の直前の状態
+// メモリを使っているものの名前を、どの機能のものか分かる書き方に(docker:mfs-nextcloud → クラウド(Nextcloud 本体))
+function procName(n, mod) {
+  const svc = {"mfs-assistant.service": "m_assistant", "mfs-hub.service": "pn_hub", "mfs-health.service": "pn_health",
+    "docker.service": "pn_docker", "containerd.service": "pn_docker", "mfs-wifi-guard.service": "pn_wifi",
+    "shairport-sync.service": "pn_airplay", "bluealsa.service": "pn_bt", "bluetooth.service": "pn_bt",
+    "openmediavault-engined.service": "m_nas", "smbd.service": "m_nas", "nginx.service": "pn_nginx",
+    "vpnserver.service": "m_vpn", "strongswan.service": "m_vpn", "strongswan-starter.service": "m_vpn"};
+  const ctr = {"mfs-nextcloud": "pn_nc_app", "mfs-nc-db": "pn_nc_db", "mfs-nc-redis": "pn_nc_redis", "mfs-nc-cron": "pn_nc_cron",
+    "mfs-pihole": "pn_pihole", "mfs-jellyfin": "pn_jellyfin", "mfs-minecraft": "pn_mc", "mfs-cloudflared": "pn_cloudflared",
+    "mfs-music-assistant": "pn_ma", "mfs-mirakurun": "pn_mirakurun"};
+  if (n.startsWith("docker:")) {
+    const c = n.slice(7);
+    const what = ctr[c] ? t(ctr[c]) : c;
+    if (mod) return `${t("m_" + mod)}(${what})`;
+    if (/^[0-9a-f]{12}$/.test(c)) return `${t("pn_ctr_unknown")}(${c})`;
+    return what;
+  }
+  let m = n.match(/^mfs-(cloud|cifs)@(.+)\.service$/);
+  if (m) return t("pn_mount").replace("%s", m[2]);
+  if (svc[n]) return t(svc[n]);
+  return n.replace(/\.service$/, "");
+}
 function hwUnclean(u) {
-  const s = u.snap || {}, top = (s.top || []).slice(0, 3).map(([n, mb]) => `${esc(n)} ${mb}MB`).join("、");
+  const s = u.snap || {}, top = (s.top || []).slice(0, 3).map(([n, mb, mod]) => `${esc(procName(n, mod))} ${mb}MB`).join("、");
   return t("hw_unclean").replace("%t", esc(u.time || "—"))
     + ` ${t("hw_unclean_d").replace("%a", s.avail_mb ?? "—").replace("%w", s.swap_used_mb ?? "—").replace("%c", s.temp ?? "—")}`
     + (s.throttled && s.throttled !== "0x0" ? ` ${t("hw_unclean_thr").replace("%s", esc(s.throttled))}` : "")

@@ -93,7 +93,28 @@ def unclean():
             return None
     except (KeyError, ValueError, TypeError):
         return None
+    snap = u.get("snap") or {}
+    if snap.get("top"):   # 前の版で記録した docker:<id> も、名前と機能に読み替える
+        snap["top"] = [resolve_top(x) for x in snap["top"]]
     return u
+
+
+def resolve_top(x):
+    """["docker:<id か 名前>", MB(, 機能)] → ["docker:<名前>", MB, 機能]。"""
+    import glob
+    n = x[0]
+    if not n.startswith("docker:") or len(x) > 2:
+        return x
+    cid = n[7:]
+    for p in glob.glob(f"/var/lib/docker/containers/{cid}*/config.v2.json")[:1] if all(c in "0123456789abcdef" for c in cid) else []:
+        try:
+            with open(p, encoding="utf-8") as f:
+                c = json.load(f)
+            proj = ((c.get("Config") or {}).get("Labels") or {}).get("com.docker.compose.project", "")
+            return ["docker:" + (c.get("Name") or "").lstrip("/"), x[1], proj[4:] if proj.startswith("mfs-") else ""]
+        except (OSError, ValueError):
+            pass
+    return x
 
 
 def apply():

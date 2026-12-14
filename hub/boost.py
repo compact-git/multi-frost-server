@@ -55,6 +55,58 @@ def _old_files(pattern, days):
     return out
 
 
+MOD_JA = {"vpn": "VPN", "adblock": "広告ブロック", "nas": "NAS", "tv": "地デジ", "media": "メディアサーバー", "music": "音楽",
+          "audio": "Pi の音声出力", "cloud": "オンラインストレージ", "radio": "ラジオ", "minecraft": "マイクラサーバー",
+          "game": "レトロゲーム", "assistant": "AI アシスタント", "tunnel": "Cloudflare Tunnel", "ddns": "DDNS"}
+SVC_JA = {"mfs-assistant.service": "AI アシスタント", "mfs-hub.service": "管理画面", "mfs-health.service": "見張り",
+          "docker.service": "Docker 本体", "containerd.service": "Docker 本体", "openmediavault-engined.service": "NAS",
+          "smbd.service": "NAS(共有)", "nginx.service": "Web サーバー", "vpnserver.service": "VPN",
+          "strongswan.service": "VPN", "strongswan-starter.service": "VPN", "shairport-sync.service": "AirPlay の受け手"}
+
+
+def _units():
+    """プロセスのメモリ(RSS)を、コンテナとサービスごとに足し合わせる(MB)。"""
+    import re
+    units = {}
+    for d in glob.glob("/proc/[0-9]*"):
+        try:
+            with open(d + "/status", encoding="utf-8") as f:
+                m = re.search(r"VmRSS:\s+(\d+)", f.read())
+            with open(d + "/cgroup", encoding="utf-8") as f:
+                cg = f.read()
+        except OSError:
+            continue
+        if not m:
+            continue
+        u = re.search(r"docker-([0-9a-f]{12,})\.scope", cg) or re.search(r"/([A-Za-z0-9@_.-]+\.service)", cg)
+        if u:
+            key = ("docker", u.group(1)) if "docker-" in u.group(0) else ("service", u.group(1))
+            units[key] = units.get(key, 0) + int(m.group(1)) // 1024
+    return units
+
+
+def _label(key):
+    import json
+    import re
+    kind, n = key
+    if kind == "docker":
+        for p in glob.glob(f"/var/lib/docker/containers/{n}*/config.v2.json")[:1]:
+            try:
+                with open(p, encoding="utf-8") as f:
+                    c = json.load(f)
+                name = (c.get("Name") or "").lstrip("/")
+                proj = ((c.get("Config") or {}).get("Labels") or {}).get("com.docker.compose.project", "")
+                mod = MOD_JA.get(proj[4:], "") if proj.startswith("mfs-") else ""
+                return f"{mod}({name})" if mod else name
+            except (OSError, ValueError):
+                pass
+        return f"コンテナ {n[:12]}"
+    m = re.match(r"mfs-(cloud|cifs)@(.+)\.service$", n)
+    if m:
+        return f"クラウドストレージのつなぎ「{m.group(2)}」"
+    return SVC_JA.get(n, n.replace(".service", ""))
+
+
 def run(job):
     m0, d0 = _mem(), _free_disk("/")
     job.write(f"始める前: 使えるメモリ {_gb(m0['MemAvailable'])} / スワップ使用 {_mb(m0['SwapTotal'] - m0['SwapFree'])}"
@@ -124,11 +176,10 @@ def run(job):
     job.write(f"終わったあと: 使えるメモリ {_gb(m1['MemAvailable'])}"
               f"({'+' if m1['MemAvailable'] >= m0['MemAvailable'] else ''}{_mb(m1['MemAvailable'] - m0['MemAvailable'])})"
               f" / microSD などの空き {_gb(d1)}({'+' if d1 >= d0 else ''}{_mb(d1 - d0)})")
-    # まだ重いときの手がかり:メモリを多く使っているもの
+    # まだ重いときの手がかり:メモリを多く使っているもの(機能ごとにまとめて、どの機能か分かる名前で)
     try:
-        r = subprocess.run(["ps", "-eo", "rss=,comm=", "--sort=-rss"], capture_output=True, text=True, timeout=5)
-        top = [ln.split(None, 1) for ln in r.stdout.strip().splitlines()[:5]]
-        job.write("いまメモリを多く使っているもの: " + "、".join(f"{c} {_mb(int(s) * 1024)}" for s, c in top if s.isdigit()))
-    except (OSError, subprocess.SubprocessError):
+        top = sorted(_units().items(), key=lambda x: -x[1])[:5]
+        job.write("いまメモリを多く使っているもの: " + "、".join(f"{_label(k)} {v} MB" for k, v in top))
+    except Exception:  # noqa: BLE001
         pass
     job.write("動いている機能は止めていません。それでも重いときは、上の一覧で多く使っているものを確かめてください")
