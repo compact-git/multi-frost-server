@@ -653,6 +653,9 @@ class Handler(BaseHTTPRequestHandler):
             "Set-Cookie": f"{COOKIE}={tok}; Path=/; Max-Age={SESSIONS.TTL}; HttpOnly; SameSite=Strict"})
 
     def route_write(self, method, p):
+        if p == "/api/boost":   # ブースター(メモリを空ける・いらないファイルを片づける)
+            import boost
+            return self.send_json({"job": start_job("ブースター", boost.run).id})
         m = re.fullmatch(r"/api/module/(\w+)/uninstall", p)
         if m and m.group(1) in modules.MODULE_IDS:
             import uninstall

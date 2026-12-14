@@ -80,7 +80,7 @@ async function boot() {
 // ------------------------------------------------------------ タブ
 // ラジオはタブではなく、ホームのラジオのカードの「開く」から開く(#radio で直接開ける)
 function showPage(name) {
-  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === name));
+  document.querySelectorAll("#tabs button[data-tab]").forEach(x => x.classList.toggle("on", x.dataset.tab === name));
   document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== name));
   if (name === "radio") { if (location.hash !== "#radio") history.replaceState(null, "", "#radio"); loadRadio(); window.scrollTo(0, 0); }
   else { clearInterval(piTimer); clearInterval(gameTimer); if (location.hash === "#radio") history.replaceState(null, "", location.pathname + location.search); }
@@ -97,7 +97,7 @@ async function freshTab(name) {
   if (name === "home") refresh().catch(() => {});
   return true;
 }
-document.querySelectorAll("#tabs button").forEach(b => b.onclick = async () => {
+document.querySelectorAll("#tabs button[data-tab]").forEach(b => b.onclick = async () => {
   showPage(b.dataset.tab);
   if (!(await freshTab(b.dataset.tab))) return;
   if (b.dataset.tab === "storage") { loadStorageFeatures(); loadStorage(); loadCloud(); }
@@ -1844,7 +1844,7 @@ async function famPop() {
   const url = famUrl();
   const pop = document.createElement("div");
   pop.className = "hdpop";
-  pop.innerHTML = `<div><h3 style="margin-top:0">🏠 ${t("hd_family")}</h3>
+  pop.innerHTML = `<div><h3 style="margin-top:0">👥 ${t("hd_family")}</h3>
     ${s.enabled ? `<div class="qr">${qrSvg(url)}</div>
       <div class="row"><code style="flex:1;word-break:break-all">${esc(url)}</code></div>
       <div class="row"><button data-hcopy>${t("mc_copy")}</button><a class="btnlink" href="${esc(url)}" target="_blank" rel="noopener">${t("open")} ↗</a></div>
@@ -1859,5 +1859,14 @@ async function famPop() {
   if (c) c.onclick = () => copyText(url).then(() => toast(t("term_copied"))).catch(() => toast(t("copy_ng")));
 }
 $("#hd-family").onclick = famPop;
+// ブースター:ワンボタンでメモリを空けて、いらないファイルを片づける(結果は作業の窓に出す)
+$("#hd-boost").title = t("boost_t");
+$("#hd-boost").onclick = async () => {
+  const b = $("#hd-boost");
+  if (b.disabled) return;
+  b.disabled = true; b.classList.add("run");
+  try { const r = await post("/api/boost"); showJob(r.job, () => { b.disabled = false; b.classList.remove("run"); refresh().catch(() => {}); }); }
+  catch (e) { toast(e.message); b.disabled = false; b.classList.remove("run"); }
+};
 $("#hd-family").title = t("hd_family");
 if (window.mfsTheme) mfsTheme.bindButton($("#hd-theme"), {std: t("th_std"), auto: t("th_auto"), dark: t("th_dark"), light: t("th_light")}, t("th_title"));

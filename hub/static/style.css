@@ -334,3 +334,10 @@ details.uninst{margin-top:10px;border-top:1px dashed var(--line);padding-top:6px
 details.uninst>summary{cursor:pointer;color:var(--muted);font-size:.9em}
 details.uninst ul{margin:4px 0 8px 1.2em;padding:0}
 details.uninst ul code{word-break:break-all}
+
+/* ヘッダーのタブのアイコンとブースター */
+.tabs .ti{margin-right:4px}
+.tabs .boost{font-size:1.05em;padding:6px 10px}
+.tabs .boost.run{animation:boostup .9s ease-in-out infinite}
+@keyframes boostup{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@media (max-width:520px){.tabs [data-i]{display:none}.tabs .ti{margin-right:0}}
