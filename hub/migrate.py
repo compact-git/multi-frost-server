@@ -1,0 +1,241 @@
+"""SSD への引っ越し:microSD で動いている今の環境を、USB や HAT(NVMe)でつないだ SSD に OS ごと移す。
+
+dd でディスクを丸ごと写すと、動いている最中のファイル(Docker のデータベースなど)が壊れた状態で写ることがあるので、
+次のやり方にしている(rpi-clone と同じ考え方):
+  1. SSD に、microSD と同じ形の区画を作る(起動用の FAT は同じ大きさ、OS の区画は SSD いっぱいまで=サイズ調整)
+  2. 起動用の区画をコピーし、OS の区画は rsync で写す(1 回目は動かしたまま、2 回目は Docker などを止めて差分だけ)
+  3. SSD 側の cmdline.txt と fstab を SSD の区画(PARTUUID)に書き換える
+  4. (選んだとき)起動の順番を「SSD → microSD」にする(EEPROM の BOOT_ORDER)
+終わったら、電源を切って microSD を抜く(抜かなくても SSD から起動する)。
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+
+from core import run
+
+MNT = "/mnt/mfs-migrate"
+EXCLUDES = ["/dev/*", "/proc/*", "/sys/*", "/run/*", "/tmp/*", "/mnt/*", "/media/*", "/lost+found",
+            "/var/swap", "/swapfile", "/var/cache/apt/archives/*.deb", "/var/lib/docker/tmp/*"]
+
+
+def _lsblk():
+    r = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,RM,MOUNTPOINTS,FSTYPE,LABEL,PKNAME"],
+                       capture_output=True, text=True, timeout=15)
+    return json.loads(r.stdout or "{}").get("blockdevices", [])
+
+
+def _src_of(path):
+    r = subprocess.run(["findmnt", "-n", "-o", "SOURCE", path], capture_output=True, text=True, timeout=5)
+    return r.stdout.strip()
+
+
+def _disk_of(part):
+    r = subprocess.run(["lsblk", "-n", "-o", "PKNAME", part], capture_output=True, text=True, timeout=5)
+    return "/dev/" + r.stdout.strip().splitlines()[0] if r.stdout.strip() else ""
+
+
+def _used_bytes():
+    u = shutil.disk_usage("/").used
+    try:
+        u += shutil.disk_usage("/boot/firmware").used
+    except OSError:
+        pass
+    return u
+
+
+def _mounts(dev):
+    out = []
+    for c in [dev] + dev.get("children", []):
+        out += [m for m in (c.get("mountpoints") or []) if m]
+    return out
+
+
+def status():
+    """画面向け:今どこから起動しているかと、移せる先の候補。"""
+    root = _src_of("/")
+    boot_disk = _disk_of(root) if root.startswith("/dev/") else ""
+    used = _used_bytes()
+    cands = []
+    for d in _lsblk():
+        if d.get("type") != "disk" or d["path"] == boot_disk or d["name"].startswith(("mmcblk", "zram", "loop", "ram")):
+            continue
+        mps = _mounts(d)
+        busy = [m for m in mps if not m.startswith("/media/")]      # 自動でつながれた /media だけなら外して使える
+        cands.append({"path": d["path"], "model": (d.get("model") or "").strip(), "size": int(d.get("size") or 0),
+                      "tran": d.get("tran") or ("nvme" if d["name"].startswith("nvme") else ""),
+                      "mounts": mps, "busy": busy, "enough": int(d.get("size") or 0) > used * 1.1 + 600 * 1024 ** 2,
+                      "parts": [{"path": c["path"], "fstype": c.get("fstype") or "", "label": c.get("label") or "",
+                                 "size": int(c.get("size") or 0)} for c in d.get("children", [])]})
+    model = ""
+    try:
+        with open("/proc/device-tree/model", encoding="utf-8", errors="replace") as f:
+            model = f.read().strip("\x00 \n")
+    except OSError:
+        pass
+    return {"root": root, "boot_disk": boot_disk, "from_sd": "mmcblk" in boot_disk, "used": used,
+            "pi5": "Pi 5" in model, "model": model, "targets": cands}
+
+
+# ---------------------------------------------------------------- 実行
+def _sh(job, cmd, check=True):
+    rc, out = run(cmd, job, check=False)
+    if check and rc != 0:
+        raise RuntimeError(f"失敗しました: {' '.join(cmd) if isinstance(cmd, list) else cmd}")
+    return rc, out
+
+
+def _part(dev, n):
+    return f"{dev}p{n}" if re.search(r"\d$", dev) else f"{dev}{n}"
+
+
+def _rsync(job, src, dst, extra=()):
+    """rsync の進み具合を、作業の窓に 5% ごとに出す。"""
+    cmd = ["rsync", "-aAXHx", "--numeric-ids", "--delete", "--info=progress2", "--no-inc-recursive", *extra, src, dst]
+    job.write("$ " + " ".join(cmd))
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    buf, last = b"", -5
+    while True:
+        ch = p.stdout.read(256)
+        if not ch:
+            break
+        buf += ch
+        parts = re.split(rb"[\r\n]", buf)
+        buf = parts.pop()
+        for ln in parts:
+            s = ln.decode("utf-8", "replace").strip()
+            m = re.search(r"(\d+)%", s)
+            if m and ("to-chk" in s or "xfr#" in s or "/s" in s):
+                pct = int(m.group(1))
+                if pct >= last + 5:
+                    last = pct
+                    job.write(f"  コピー {pct}%")
+            elif s and not m:
+                job.write("  " + s[:200])
+    rc = p.wait()
+    if rc not in (0, 24):     # 24 = コピー中にファイルが消えた(動いているので普通にある)
+        raise RuntimeError(f"コピーに失敗しました(rsync {rc})")
+
+
+def _set_boot_order(job, pi5, nvme):
+    """EEPROM の起動の順番を「SSD(NVMe / USB)→ microSD」に。"""
+    if not shutil.which("rpi-eeprom-config"):
+        job.write("rpi-eeprom-config が無いので、起動の順番は変えませんでした")
+        return
+    r = subprocess.run(["rpi-eeprom-config"], capture_output=True, text=True, timeout=30)
+    conf = r.stdout
+    order = "0xf461" if pi5 else "0xf41"      # Pi 5: NVMe → USB → SD、Pi 4: USB → SD(右から読む)
+    lines = [ln for ln in conf.splitlines() if not ln.startswith("BOOT_ORDER=") and not (nvme and ln.startswith("PCIE_PROBE="))]
+    lines.append(f"BOOT_ORDER={order}")
+    if pi5 and nvme:
+        lines.append("PCIE_PROBE=1")          # HAT+ に対応していない NVMe の基板でも見つけるように
+    tmp = "/tmp/mfs-eeprom.conf"
+    with open(tmp, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    rc, _ = _sh(job, ["rpi-eeprom-config", "--apply", tmp], check=False)
+    job.write("起動の順番を「SSD → microSD」にしました(次の再起動から)" if rc == 0 else "起動の順番は変えられませんでした(microSD を抜けば SSD から起動します)")
+
+
+def run_migrate(job, target, boot_order=True):
+    st = status()
+    if not st["from_sd"]:
+        raise RuntimeError("いまは microSD から起動していません(もう SSD などで動いています)")
+    t = next((x for x in st["targets"] if x["path"] == target), None)
+    if not t:
+        raise RuntimeError("移す先のドライブが見つかりません")
+    if t["busy"]:
+        raise RuntimeError("移す先のドライブは使用中です(" + ", ".join(t["busy"]) + ")。NAS や保存先に使っているドライブには移せません")
+    if not t["enough"]:
+        raise RuntimeError("移す先のドライブの大きさが足りません")
+    src = st["boot_disk"]
+    job.write(f"{src} → {target}({t['model']}、{t['size'] / 1e9:.0f} GB)に移します")
+
+    for pkg, cmd in (("rsync", "rsync"), ("dosfstools", "mkfs.vfat"), ("parted", "parted")):
+        if not shutil.which(cmd):
+            _sh(job, ["apt-get", "install", "-y", pkg])
+    for m in t["mounts"]:
+        _sh(job, ["umount", "-l", m], check=False)
+
+    # 1) 区画:起動用は microSD と同じ大きさ、OS の区画は残りぜんぶ
+    r = subprocess.run(["sfdisk", "-d", src], capture_output=True, text=True, timeout=30)
+    m = re.search(r"^\S+1 : start=\s*(\d+), size=\s*(\d+)", r.stdout, re.M)
+    boot_start, boot_size = (int(m.group(1)), int(m.group(2))) if m else (8192, 1048576)
+    label = "gpt" if t["size"] > 2 * 1024 ** 4 else "dos"
+    job.write("SSD の中身を消して、区画を作っています")
+    _sh(job, ["wipefs", "-a", target])
+    layout = (f"label: {label}\nunit: sectors\n"
+              f"start={boot_start}, size={boot_size}, type={'uefi' if label == 'gpt' else 'c'}\n"
+              f"start={boot_start + boot_size}, type={'linux' if label == 'gpt' else '83'}\n")
+    p = subprocess.run(["sfdisk", target], input=layout, capture_output=True, text=True, timeout=60)
+    job.write(p.stdout + p.stderr)
+    if p.returncode != 0:
+        raise RuntimeError("区画を作れませんでした")
+    _sh(job, ["partprobe", target], check=False)
+    _sh(job, ["udevadm", "settle"], check=False)
+    time.sleep(2)
+    p1, p2 = _part(target, 1), _part(target, 2)
+    _sh(job, ["mkfs.vfat", "-F", "32", "-n", "bootfs", p1])
+    _sh(job, ["mkfs.ext4", "-F", "-L", "rootfs", p2])
+
+    # 2) コピー
+    os.makedirs(MNT, exist_ok=True)
+    _sh(job, ["mount", p2, MNT])
+    try:
+        os.makedirs(MNT + "/boot/firmware", exist_ok=True)
+        _sh(job, ["mount", p1, MNT + "/boot/firmware"])
+        ex = [f"--exclude={x}" for x in EXCLUDES]
+        job.write("OS の区画を写しています(1 回目。動かしたままです。大きさによって数十分かかります)")
+        _rsync(job, "/", MNT + "/", ex)
+        job.write("Docker などを止めて、変わった分だけ写しています(2 回目。数分、機能が止まります)")
+        stopped = []
+        for u in ("docker.socket", "docker.service", "mfs-assistant.service"):
+            if subprocess.run(["systemctl", "is-active", "--quiet", u]).returncode == 0:
+                subprocess.run(["systemctl", "stop", u], timeout=180)
+                stopped.append(u)
+        try:
+            subprocess.run(["sync"])
+            _rsync(job, "/", MNT + "/", ex)
+        finally:
+            for u in reversed(stopped):
+                subprocess.run(["systemctl", "start", u], timeout=180)
+            job.write("止めたものを動かし直しました")
+        job.write("起動用の区画を写しています")
+        _rsync(job, "/boot/firmware/", MNT + "/boot/firmware/", ["--no-perms", "--no-owner", "--no-group"])
+
+        # 3) SSD の区画を指すように書き換え
+        def puuid(dev):
+            return subprocess.run(["blkid", "-s", "PARTUUID", "-o", "value", dev], capture_output=True, text=True).stdout.strip()
+        old1, old2 = puuid(_part(src, 1)), puuid(_part(src, 2))
+        new1, new2 = puuid(p1), puuid(p2)
+        job.write(f"起動の設定を SSD に向けています(PARTUUID {old2} → {new2})")
+        cl = MNT + "/boot/firmware/cmdline.txt"
+        with open(cl, encoding="utf-8") as f:
+            s = f.read()
+        s = re.sub(r"root=\S+", f"root=PARTUUID={new2}", s)
+        with open(cl, "w", encoding="utf-8") as f:
+            f.write(s)
+        fs = MNT + "/etc/fstab"
+        with open(fs, encoding="utf-8") as f:
+            s = f.read()
+        if old1:
+            s = s.replace(old1, new1)
+        if old2:
+            s = s.replace(old2, new2)
+        s = re.sub(r"^/dev/mmcblk0p1(\s)", f"PARTUUID={new1}\\1", s, flags=re.M)
+        s = re.sub(r"^/dev/mmcblk0p2(\s)", f"PARTUUID={new2}\\1", s, flags=re.M)
+        with open(fs, "w", encoding="utf-8") as f:
+            f.write(s)
+    finally:
+        subprocess.run(["sync"])
+        subprocess.run(["umount", MNT + "/boot/firmware"])
+        subprocess.run(["umount", MNT])
+
+    # 4) 起動の順番
+    if boot_order:
+        _set_boot_order(job, st["pi5"], t["tran"] == "nvme" or target.startswith("/dev/nvme"))
+    job.write("引っ越しが終わりました。電源を切って microSD を抜き、電源を入れ直すと SSD から起動します"
+              "(起動の順番を変えたときは、microSD を挿したままでも SSD が先に使われます)。"
+              "microSD は、うまく動かなかったときの控えとして、しばらく取っておいてください")

@@ -100,7 +100,7 @@ async function freshTab(name) {
 document.querySelectorAll("#tabs button[data-tab]").forEach(b => b.onclick = async () => {
   showPage(b.dataset.tab);
   if (!(await freshTab(b.dataset.tab))) return;
-  if (b.dataset.tab === "storage") { loadStorageFeatures(); loadStorage(); loadCloud(); }
+  if (b.dataset.tab === "storage") { loadMigrate(); loadStorageFeatures(); loadStorage(); loadCloud(); }
   if (b.dataset.tab === "settings") { loadLink(); loadIp(); loadDns(); loadWifi(); loadUpdate(); loadFamilySet(); loadHealth(); if (!window._conInit) { window._conInit = true; initTerm(); } }
 });
 
@@ -137,7 +137,7 @@ async function refresh() {
     <div><span>${t("sys_mem")}</span><b>${gb(s.mem_used)} / ${gb(s.mem_total)} GB</b> <small class="muted">(${memPct}%)</small><div class="bar-meter"><i style="width:${memPct}%"></i></div></div>
     <div><span>${t("sys_disk")} (${esc(STATUS.data_root)})</span><b>${fmtBytes(s.disk_total - s.disk_used)}</b><div class="bar-meter"><i style="width:${diskPct}%"></i></div></div>
     <div><span>${t("sys_ip")}</span><b style="font-size:14px">${esc((s.ips || []).slice(0, 2).join(" "))}</b></div>
-    ${s.boot_sd ? `<div style="grid-column:1/-1" class="muted">⚠ ${t("sd_warn")}</div>` : ""}
+    ${s.boot_sd ? `<div style="grid-column:1/-1" class="muted">⚠ ${t("sd_warn")} <a href="#" data-gomig>${t("mg_go")}</a></div>` : ""}
     ${healthNote(STATUS.health)}`;
   UI = Object.assign({packed: true, fold_off: false, order: []}, STATUS.ui || {});
   const mods = sortedModules();
@@ -1492,6 +1492,42 @@ async function plBrowse(path) {
 }
 
 // ------------------------------------------------------------ 保存先
+// SSD への引っ越し(microSD で動いている環境を、USB / NVMe の SSD に OS ごと移す)
+async function loadMigrate() {
+  const panel = $("#migrate-panel"), box = $("#migrate");
+  let st;
+  try { st = await api("/api/migrate"); } catch (e) { panel.classList.add("hidden"); return; }
+  panel.classList.remove("hidden");
+  const gb = n => (n / 1e9).toFixed(n < 1e11 ? 1 : 0) + " GB";
+  if (!st.from_sd) { box.innerHTML = `<p class="muted">${t("mg_done").replace("%s", esc(st.boot_disk || st.root))}</p>`; return; }
+  const ok = st.targets.filter(x => !x.busy.length && x.enough);
+  const opt = st.targets.map(x => `<option value="${esc(x.path)}" ${!x.busy.length && x.enough ? "" : "disabled"}>${esc(x.path)} — ${esc(x.model || "?")}(${gb(x.size)}${x.tran ? "、" + esc(x.tran.toUpperCase()) : ""})${x.busy.length ? " — " + t("mg_busy") : !x.enough ? " — " + t("mg_small") : ""}</option>`).join("");
+  box.innerHTML = `<p class="muted">${t("mg_d").replace("%s", gb(st.used))}</p>
+    ${st.targets.length ? `<label>${t("mg_target")}<select id="mg-dev">${opt}</select></label>
+      <div id="mg-parts" class="muted"></div>
+      <label class="chk"><input type="checkbox" id="mg-order" checked><span>${t("mg_order")}</span></label>
+      <div class="pwarn">${t("mg_warn")}</div>
+      <div class="row"><button class="warn" id="mg-go" ${ok.length ? "" : "disabled"}>${t("mg_btn")}</button></div>` : `<p>${t("mg_none")}</p>`}
+    <div class="row"><button id="mg-reload">${t("mg_reload")}</button></div>`;
+  $("#mg-reload").onclick = loadMigrate;
+  const sel = $("#mg-dev");
+  if (!sel) return;
+  const first = ok[0]; if (first) sel.value = first.path;
+  const parts = () => { const x = st.targets.find(y => y.path === sel.value);
+    $("#mg-parts").innerHTML = x && x.parts.length ? t("mg_parts") + " " + x.parts.map(p => `<code>${esc(p.path)}</code> ${esc(p.label || p.fstype || "")} ${gb(p.size)}`).join("、") : ""; };
+  sel.onchange = parts; parts();
+  $("#mg-go").onclick = async () => {
+    const x = st.targets.find(y => y.path === sel.value);
+    if (!x) return;
+    const word = prompt(t("mg_q").replace("%s", `${x.path} — ${x.model || "?"}(${gb(x.size)})`));
+    if (word === null) return;
+    if (word.trim() !== t("mg_word")) { toast(t("mg_word_ng")); return; }
+    try { const r = await post("/api/migrate", {target: x.path, boot_order: $("#mg-order").checked}); showJob(r.job, loadMigrate); } catch (e) { toast(e.message); }
+  };
+}
+document.addEventListener("click", e => { const a = e.target.closest("[data-gomig]"); if (!a) return; e.preventDefault();
+  const b = document.querySelector('#tabs button[data-tab="storage"]'); if (b) b.click(); });
+
 async function loadStorage() {
   const disks = (await api("/api/disks")).filter(d => !d.hidden);
   $("#disks").innerHTML = disks.map((d, i) =>

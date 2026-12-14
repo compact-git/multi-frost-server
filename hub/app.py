@@ -412,6 +412,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(f, radio.audio_type(f), name if q.get("dl") else None)
         if p == "/api/radio/dest":
             return self.send_json(radio.dest_status())
+        if p == "/api/migrate":   # SSD への引っ越し(起動しているディスクと、移せる先)
+            import migrate
+            return self.send_json(migrate.status())
         if p == "/api/mc/ddns":   # マイクラのダイナミック DNS(パスワード・トークンは返さない)
             return self.send_json(ddns.view())
         if p == "/api/health":
@@ -652,6 +655,13 @@ class Handler(BaseHTTPRequestHandler):
             "Set-Cookie": f"{COOKIE}={tok}; Path=/; Max-Age={SESSIONS.TTL}; HttpOnly; SameSite=Strict"})
 
     def route_write(self, method, p):
+        if p == "/api/migrate":   # SSD への引っ越しを始める(移す先の中身はすべて消える)
+            import migrate
+            d = self.body_json()
+            tgt, bo = str(d.get("target", "")), d.get("boot_order", True) is not False
+            if not tgt.startswith("/dev/"):
+                return self.err("移す先のドライブを選んでください", 400)
+            return self.send_json({"job": start_job("SSD への引っ越し", lambda job: migrate.run_migrate(job, tgt, bo)).id})
         if p == "/api/boost":   # ブースター(メモリを空ける・いらないファイルを片づける)
             import boost
             return self.send_json({"job": start_job("ブースター", boost.run).id})
