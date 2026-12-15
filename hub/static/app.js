@@ -1512,14 +1512,15 @@ async function loadMigrate() {
     return; }
   const ok = st.targets.filter(x => !x.busy.length && x.enough);
   const opt = st.targets.map(x => `<option value="${esc(x.path)}" ${!x.busy.length && x.enough ? "" : "disabled"}>${esc(x.path)} — ${esc(x.model || "?")}(${gb(x.size)}${x.tran ? "、" + esc(x.tran.toUpperCase()) : ""})${x.busy.length ? " — " + t("mg_busy") : !x.enough ? " — " + t("mg_small") : ""}</option>`).join("");
-  box.innerHTML = lastHtml + boHtml + `<p class="muted">${t("mg_d").replace("%s", gb(st.used))}</p>
+  const redo = !!boHtml;   // 引っ越しは済んでいる:やり直しは畳んでおく(ふだんは「起動の順番」だけ押せばよい)
+  box.innerHTML = lastHtml + boHtml + (redo ? `<details class="mgredo"><summary>${t("mg_redo")}</summary>` : "") + `<p class="muted">${t("mg_d").replace("%s", gb(st.used))}</p>
     ${st.targets.length ? `<label>${t("mg_target")}<select id="mg-dev">${opt}</select></label>
       <div id="mg-parts" class="muted"></div>
       <div id="mg-speed"></div>
       <label class="chk"><input type="checkbox" id="mg-order" checked><span>${t("mg_order")}</span></label>
       <div class="pwarn">${t("mg_warn")}</div>
       <div class="row"><button class="warn" id="mg-go" ${ok.length ? "" : "disabled"}>${t("mg_btn")}</button></div>` : `<p>${t("mg_none")}</p>`}
-    <div class="row"><button id="mg-reload">${t("mg_reload")}</button></div>`;
+    <div class="row"><button id="mg-reload">${t("mg_reload")}</button></div>` + (redo ? "</details>" : "");
   $("#mg-reload").onclick = loadMigrate;
   if ($("#mg-bo")) $("#mg-bo").onclick = async () => { try { const r = await post("/api/migrate/bootorder"); showJob(r.job, loadMigrate); } catch (e) { toast(e.message); } };
   const sel = $("#mg-dev");
