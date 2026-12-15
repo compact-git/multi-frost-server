@@ -1316,7 +1316,7 @@ async function loadCloud() {
   clFields();
   $("#cl-list").innerHTML = CL.entries.length ? CL.entries.map(e => `
     <div class="item"><div class="t"><b>${esc(e.name)} <span class="muted">${esc(e.label)}${e.summary ? " · " + esc(e.summary) : ""}</span>
-        <span class="chip ${e.mounted ? "ok" : "ng"}">${t(e.mounted ? "cl_mounted" : "cl_unmounted")}</span></b>
+        <span class="chip ${e.mounted ? "ok" : "ng"}">${t(e.mounted ? "cl_mounted" : "cl_unmounted")}</span>${e.leftover ? ` <span class="chip warn" title="${esc(t("cl_leftover_d"))}">${t("cl_leftover").replace("%s", e.leftover)}</span>` : ""}</b>
       <span>${t("cl_jf")} <code>${esc(e.jellyfin)}</code></span></div>
       <label class="row" style="flex:none;margin:0"><label class="switch"><input type="checkbox" data-rw="${esc(e.name)}" ${e.readonly ? "" : "checked"}><span></span></label>
         <span class="muted">${t(e.readonly ? "cl_ro_short" : "cl_rw")}</span></label>

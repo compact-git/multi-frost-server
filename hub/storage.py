@@ -65,6 +65,18 @@ def _mounts():
     return res
 
 
+def offline(path):
+    """クラウド・NAS のつなぎ先の中の場所で、いまつながっていないか。
+    つながっていないときに書くと、Pi のディスクの同じ名前のフォルダに入ってしまい、そのせいで次につなげなくなる。"""
+    import cloud
+    path = os.path.normpath(path or "/")
+    mps = {mp for mp, _t in _mounts()}
+    for r in cloud.MANAGED_ROOTS:
+        if path.startswith(r + "/"):
+            return os.path.join(r, path[len(r) + 1:].split("/")[0]) not in mps
+    return False
+
+
 def place_kind(path):
     """"net"(クラウド・ネットワーク越しの NAS)か "local"(Pi に直接つないだディスク・openmediavault)。"""
     import cloud

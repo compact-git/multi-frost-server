@@ -68,8 +68,7 @@ Wants=network-online.target
 [Service]
 Type=notify
 EnvironmentFile=/etc/multi-frost-server/cloud-%i.env
-ExecStartPre=-/bin/fusermount3 -uz ${MFS_MOUNT}
-ExecStartPre=/bin/mkdir -p ${MFS_MOUNT}
+ExecStartPre=/usr/local/lib/multi-frost-server/cloud-prestart %i ${MFS_MOUNT}
 ExecStart=/usr/bin/env rclone mount mfs-%i:${MFS_PATH} ${MFS_MOUNT} --config /etc/multi-frost-server/rclone.conf \\
   --allow-other --gid 33 --umask 0002 $MFS_RO --vfs-cache-mode full --vfs-cache-max-size ${MFS_CACHE}G --vfs-cache-max-age 168h \\
   --vfs-write-back 10s --dir-cache-time 1h --cache-dir /var/cache/mfs-cloud/%i --transfers 4 --checkers 8 \\
@@ -196,6 +195,7 @@ def mounted(e):
 
 
 def _watch_once():
+    threading.Thread(target=deliver_leftovers, daemon=True).start()
     for e in entries():
         unit = unit_name(e)
         if sh(["systemctl", "is-active", unit]) != "active":
@@ -240,7 +240,7 @@ def status():
                     "auth": p.get("auth"), "readonly": e.get("readonly", False), "cache_gb": e.get("cache_gb", 10),
                     "mounted": mounted(e), "path": mount_path(e), "jellyfin": jellyfin_path(e),
                     "state": sh(["systemctl", "is-active", unit_name(e)]), "smb1": bool(e.get("smb1")),
-                    "summary": e.get("summary", "")})
+                    "summary": e.get("summary", ""), "leftover": leftover_count(e["name"])})
     providers = [{"id": k, "label": v["label"], "auth": v["auth"], "fields": v.get("fields", [])}
                  for k, v in PROVIDERS.items()]
     return {"rclone": rclone_version() >= (1, 73), "rclone_version": ".".join(map(str, rclone_version())),
@@ -416,13 +416,85 @@ def filen_api_key(email, password, twofa=""):
     return r["data"]["apiKey"]
 
 
+# ------------------------------------------------------------------ つなぐ前の片付けと、取り残しの送り直し
+# つながっていない間に、つなぎ先のフォルダ(Pi のディスク)へ書かれたものがあると、rclone はつなぐのを断る。
+# → つなぐ前に脇(LEFTOVER)へよけてからつなぎ、つながったら見張りがクラウドへ送る(一度切れると戻れない、を防ぐ)
+PRESTART = "/usr/local/lib/multi-frost-server/cloud-prestart"
+LEFTOVER = "/var/lib/multi-frost-server/cloud-leftover"
+PRESTART_TEXT = """#!/bin/sh
+# Multi Frost Server: クラウド・NAS をつなぐ前の片付け(引数: 名前 つなぎ先)
+m="$2"
+umount -l "$m" 2>/dev/null          # 前に落ちて残った「つながっていないマウント」を外す
+mountpoint -q "$m" && exit 0
+mkdir -p "$m" || exit 1
+if [ -n "$(ls -A "$m" 2>/dev/null)" ]; then
+  d="/var/lib/multi-frost-server/cloud-leftover/$1/$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$d" && find "$m" -mindepth 1 -maxdepth 1 -exec mv -t "$d" {} +
+  echo "つなぐ前のフォルダに、つながっていない間に書かれたものがあったので $d によけました(つながったらクラウドへ送ります)"
+fi
+exit 0
+"""
+
+
+def _ensure_prestart():
+    try:
+        with open(PRESTART, encoding="utf-8") as f:
+            if f.read() == PRESTART_TEXT:
+                return False
+    except FileNotFoundError:
+        pass
+    os.makedirs(os.path.dirname(PRESTART), exist_ok=True)
+    with open(PRESTART, "w", encoding="utf-8") as f:
+        f.write(PRESTART_TEXT)
+    os.chmod(PRESTART, 0o755)
+    return True
+
+
+def leftover_count(name):
+    n = 0
+    for _r, _d, files in os.walk(os.path.join(LEFTOVER, name)):
+        n += len(files)
+    return n
+
+
+_LEFT_LOCK = threading.Lock()
+
+
+def deliver_leftovers():
+    """よけておいた取り残しを、つながったクラウドへ送る(同じ名前があれば上書きしない)。送れたら消す。"""
+    if not os.path.isdir(LEFTOVER) or not _LEFT_LOCK.acquire(blocking=False):
+        return
+    try:
+        for e in entries():
+            base = os.path.join(LEFTOVER, e["name"])
+            if not os.path.isdir(base) or e.get("readonly") or not mounted(e):
+                continue
+            for batch in sorted(os.listdir(base)):
+                src = os.path.join(base, batch)
+                r = subprocess.run(["cp", "-rn", "--", src + "/.", mount_path(e) + "/"], capture_output=True, text=True, timeout=6 * 3600)
+                msg = f"{e['name']}: つながっていない間の取り残し({batch})を" + ("クラウドへ送りました" if r.returncode == 0 else "送れませんでした: " + r.stderr.strip()[-200:])
+                subprocess.run(["logger", "-t", "mfs-cloud", msg], capture_output=True)
+                if r.returncode != 0:
+                    break
+                shutil.rmtree(src, ignore_errors=True)
+            try:
+                os.rmdir(base)
+            except OSError:
+                pass
+    except Exception:  # noqa: BLE001
+        pass
+    finally:
+        _LEFT_LOCK.release()
+
+
 # ------------------------------------------------------------------ 登録・変更・削除
 def _ensure_unit():
     path = "/etc/systemd/system/mfs-cloud@.service"
+    changed = _ensure_prestart()
     try:
         with open(path, encoding="utf-8") as f:
             if f.read() == UNIT_TEXT:
-                return
+                return changed
     except FileNotFoundError:
         pass
     with open(path, "w", encoding="utf-8") as f:
@@ -442,8 +514,7 @@ Wants=network-online.target
 Type=oneshot
 RemainAfterExit=yes
 EnvironmentFile=/etc/multi-frost-server/cifs-%i.env
-ExecStartPre=-/bin/umount -l ${MFS_MOUNT}
-ExecStartPre=/bin/mkdir -p ${MFS_MOUNT}
+ExecStartPre=/usr/local/lib/multi-frost-server/cloud-prestart %i ${MFS_MOUNT}
 ExecStart=/bin/mount -t cifs ${MFS_SRC} ${MFS_MOUNT} -o ${MFS_OPTS}
 ExecStop=/bin/umount -l ${MFS_MOUNT}
 Restart=on-failure
@@ -490,6 +561,7 @@ def _cifs_setup(job, e, user, password, domain):
         f.write(f"MFS_MOUNT={mount_path(e)}\n")
         f.write(f"MFS_OPTS={','.join(opts)}\n")
     path = "/etc/systemd/system/mfs-cifs@.service"
+    _ensure_prestart()
     try:
         with open(path, encoding="utf-8") as f:
             same = f.read() == CIFS_UNIT_TEXT

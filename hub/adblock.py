@@ -61,6 +61,11 @@ def port53_users():
 
 
 RESOLVED_CONF = "/etc/systemd/resolved.conf.d/multi-frost-server-pihole.conf"
+# Pi 自身の名前解決は、Pi-hole を先に・予備に 1.1.1.1(ルーターだけに頼らない)。
+# ルーターの DNS には、拡張付きの問い合わせ(EDNS)に FORMERR を返す機種があり(例: YAMAHA RTX1210)、
+# rclone など Go のプログラムがそこで止まって名前を引けなくなるため
+RESOLVED_TEXT = ("# Multi Frost Server: 広告ブロック(Pi-hole)が 53 番を使うため\n[Resolve]\nDNSStubListener=no\n"
+                 "# Pi 自身の名前解決は Pi-hole を先に、予備に 1.1.1.1\nDNS=127.0.0.1 1.1.1.1\n")
 RESOLV_LINK_SAVE = os.path.join(STATE_DIR, "adblock", "resolv-conf-target")
 
 
@@ -73,7 +78,7 @@ def free_port53(job=None):
         job.write("systemd-resolved の DNS の受け口(53 番)を止めて、Pi-hole に譲ります")
     os.makedirs(os.path.dirname(RESOLVED_CONF), exist_ok=True)
     with open(RESOLVED_CONF, "w", encoding="utf-8") as f:
-        f.write("# Multi Frost Server: 広告ブロック(Pi-hole)が 53 番を使うため\n[Resolve]\nDNSStubListener=no\n")
+        f.write(RESOLVED_TEXT)
     rc = "/etc/resolv.conf"
     if os.path.islink(rc) and "stub-resolv.conf" in os.readlink(rc):
         os.makedirs(os.path.dirname(RESOLV_LINK_SAVE), exist_ok=True)
@@ -86,6 +91,19 @@ def free_port53(job=None):
         if "systemd-resolve" not in " ".join(port53_users()):
             break
         time.sleep(1)
+
+
+def ensure_host_dns():
+    """以前の版で広告ブロックを入れた Pi も、Pi 自身の名前解決を Pi-hole → 1.1.1.1 に(起動のたびに確かめる)。"""
+    try:
+        with open(RESOLVED_CONF, encoding="utf-8") as f:
+            if f.read() == RESOLVED_TEXT:
+                return
+    except FileNotFoundError:
+        return      # 広告ブロックを使っていない
+    with open(RESOLVED_CONF, "w", encoding="utf-8") as f:
+        f.write(RESOLVED_TEXT)
+    subprocess.run(["systemctl", "restart", "systemd-resolved"], capture_output=True)
 
 
 def restore_port53():

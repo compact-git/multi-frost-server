@@ -176,13 +176,16 @@ def router_dns():
     return out
 
 
-def _query(server, host="radiko.jp", timeout=2.5):
-    """DNS サーバーに直接たずねて、答えが返るか(予備を使わずに、ふだんの DNS が生きているかを見る)。"""
+def _query(server, host="radiko.jp", timeout=2.5, edns=False):
+    """DNS サーバーに直接たずねて、答えが返るか(予備を使わずに、ふだんの DNS が生きているかを見る)。
+    edns=True は拡張付き(EDNS)でたずねる。rclone など Go のプログラムはこの形でたずね、FORMERR だと名前を引けない。"""
     import random
     import struct
     qid = random.randint(0, 0xFFFF)
-    q = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0)
+    q = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 1 if edns else 0)
     q += b"".join(bytes([len(p)]) + p.encode() for p in host.split(".")) + b"\0" + struct.pack(">HH", 1, 1)
+    if edns:
+        q += b"\0" + struct.pack(">HHIH", 41, 1232, 0, 0)
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as so:
             so.settimeout(timeout)
@@ -203,7 +206,7 @@ def fallback_check():
     if not _auto_on():
         return
     servers = router_dns()
-    ok = any(_query(sv) for sv in servers) if servers else False
+    ok = any(_query(sv) and _query(sv, edns=True) for sv in servers) if servers else False
     act = fallback_active()
     if not ok and not act:
         _set_fallback(True)

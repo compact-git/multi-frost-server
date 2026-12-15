@@ -806,9 +806,28 @@ def _legacy_pending():
     return [d] if use_tmp() and os.path.isdir(d) and d != rec_dir() else []
 
 
+def _pending_dir():
+    return os.path.join(tmp_base(), PENDING_NAME)
+
+
+def _final_offline():
+    import storage
+    return storage.offline(final_dir())
+
+
+def _fallback_pending():
+    """一時保存 OFF でも、保存先のクラウドがつながっていない間に録った分は「未移動」に入れてある。"""
+    d = _pending_dir()
+    try:
+        return not use_tmp() and os.path.isdir(d) and any(is_audio(n) for n in os.listdir(d))
+    except OSError:
+        return False
+
+
 def rec_dir():
-    """録音中に書く場所。保存先がクラウドなどで一時保存が ON なら、ローカルの一時保存。"""
-    d = os.path.join(tmp_base(), PENDING_NAME) if use_tmp() else final_dir()   # 未移動は一時保存先の「未移動」フォルダ
+    """録音中に書く場所。保存先がクラウドなどで一時保存が ON なら、ローカルの一時保存。
+    一時保存が OFF でも、保存先のクラウドがつながっていなければ「未移動」へ(つながっていないフォルダには書かない)。"""
+    d = _pending_dir() if use_tmp() or _final_offline() else final_dir()   # 未移動は一時保存先の「未移動」フォルダ
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -1010,7 +1029,11 @@ def dest_info():
 
 
 def _reachable(path, secs=10):
-    """保存先が応答するか(詰まったクラウドで固まらないよう、時間を区切る)。"""
+    """保存先が応答するか(詰まったクラウドで固まらないよう、時間を区切る)。
+    つながっていないクラウドのフォルダは作らない(作ると Pi のディスクに入り、次につなげなくなる)。"""
+    import storage
+    if storage.offline(path):
+        return False
     res = {}
 
     def chk():
@@ -1028,7 +1051,7 @@ def _reachable(path, secs=10):
 def dest_dir():
     """送り先のフォルダ(送らなくてよい・つながっていなければ None)。"""
     import cloud
-    if use_tmp():
+    if use_tmp() or _fallback_pending():
         fd = final_dir()
         return fd if _reachable(fd) else None
     name, e, folder = dest_info()
@@ -1039,7 +1062,7 @@ def dest_dir():
 
 def sending():
     """送る仕組みが働いているか(一時保存 ON、または v0.9.64 までの送り先が残っている)。"""
-    return use_tmp() or bool(dest_info()[1])
+    return use_tmp() or bool(dest_info()[1]) or _fallback_pending()
 
 
 def dest_status():
@@ -1084,7 +1107,8 @@ def set_dest(dest, folder):
 
 
 def _pending_dirs():
-    return [rec_dir()] + _legacy_pending()
+    d = _pending_dir()
+    return [d] + _legacy_pending() if use_tmp() or _fallback_pending() else [rec_dir()] + _legacy_pending()
 
 
 def _pending_files():

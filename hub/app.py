@@ -1084,6 +1084,10 @@ def main():
     radio.start()
     ddns.start()
     try:
+        adblock.ensure_host_dns()   # 広告ブロックを使っているとき、Pi 自身の名前解決を Pi-hole → 1.1.1.1 に
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         core.write_container_resolv()   # ホストのネットワークで動くコンテナ用の DNS(起動中のコンテナにも反映)
     except Exception:  # noqa: BLE001
         pass

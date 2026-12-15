@@ -783,6 +783,9 @@ def enable(job, mid):
     m = module_cfg(cfg, mid)
     s = m["settings"]
     root = data_root(cfg, mid)
+    import storage
+    if storage.offline(root):   # つながっていないクラウド・NAS のフォルダを作ると、Pi のディスクに書かれて次につなげなくなる
+        raise RuntimeError(f"保存先({root})のクラウド・NAS がつながっていません。「保存先」でつながっているか確かめてください")
     os.makedirs(root, exist_ok=True)
 
     if mid == "tv":
