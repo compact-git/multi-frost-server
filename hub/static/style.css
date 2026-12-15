@@ -341,3 +341,4 @@ details.uninst ul code{word-break:break-all}
 .tabs .boost.run{animation:boostup .9s ease-in-out infinite}
 @keyframes boostup{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
 @media (max-width:520px){.tabs [data-i]{display:none}.tabs .ti{margin-right:0}}
+#migrate pre.log{max-height:320px;overflow:auto;font-size:.8em;white-space:pre-wrap;word-break:break-all}

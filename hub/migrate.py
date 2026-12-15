@@ -87,7 +87,10 @@ def status():
             model = f.read().strip("\x00 \n")
     except OSError:
         pass
-    return {"root": root, "boot_disk": boot_disk, "from_sd": "mmcblk" in boot_disk, "used": used,
+    lr = last()
+    if lr and lr.get("state") == "running" and not _RUNNING:
+        lr["state"] = "interrupted"     # 管理画面の再起動などで途中で止まった
+    return {"last": lr, "running": _RUNNING, "root": root, "boot_disk": boot_disk, "from_sd": "mmcblk" in boot_disk, "used": used,
             "pi5": "Pi 5" in model, "model": model, "targets": cands}
 
 
@@ -108,6 +111,8 @@ def _rsync(job, src, dst, extra=(), tries=4):
     for i in range(tries):
         try:
             return _rsync_once(job, src, dst, extra)
+        except DiskFull:
+            raise                  # 写し直しても同じなので、すぐ止める
         except RuntimeError as e:
             if i == tries - 1:
                 raise
@@ -115,32 +120,59 @@ def _rsync(job, src, dst, extra=(), tries=4):
             time.sleep(10)
 
 
+class DiskFull(RuntimeError):
+    pass
+
+
+def _used(path):
+    st = os.statvfs(path)
+    return (st.f_blocks - st.f_bfree) * st.f_frsize
+
+
 def _rsync_once(job, src, dst, extra=()):
-    """rsync の進み具合を、作業の窓に 5% ごとに出す。
-    ファイルの一覧を少しずつ読む(--no-inc-recursive を付けない)ので、メモリを使いすぎない(% は目安)。"""
-    cmd = ["rsync", "-aAXHx", "--numeric-ids", "--delete", "--info=progress2", *extra, src, dst]
+    """rsync。進み具合は「SSD に写した量 ÷ microSD で使っている量」で、作業の窓に 5% ごとに出す
+    (rsync 自身の % は、ファイルの一覧を少しずつ読むと当てにならないため)。
+    -S:中身が空っぽの大きなファイル(sparse。/var/log/lastlog など)を、空っぽのまま写す。
+    付けないと、見かけの大きさのまま書いて SSD があふれる(実機で 31 GB → 164 GB いっぱいになった)。"""
+    cmd = ["rsync", "-aAXHxS", "--numeric-ids", "--delete", *extra, src, dst]
     job.write("$ " + " ".join(cmd))
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    buf, last = b"", -5
-    while True:
-        ch = p.stdout.read(256)
-        if not ch:
-            break
-        buf += ch
-        parts = re.split(rb"[\r\n]", buf)
-        buf = parts.pop()
-        for ln in parts:
-            s = ln.decode("utf-8", "replace").strip()
-            m = re.search(r"(\d+)%", s)
-            if m and ("to-chk" in s or "xfr#" in s or "/s" in s):
-                pct = int(m.group(1))
-                if pct >= last + 5:
-                    last = pct
-                    job.write(f"  コピー {pct}%")
-            elif s and not m:
-                job.write("  " + s[:200])
-    rc = p.wait()
+    total = max(1, _used(src.rstrip("/") or "/"))
+    base = _used(dst)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    errs = []
+
+    import threading
+
+    def reader():
+        for ln in p.stdout:
+            ln = ln.strip()
+            if ln:
+                errs.append(ln)
+                if len(errs) <= 30:
+                    job.write("  " + ln[:200])
+    th = threading.Thread(target=reader, daemon=True)
+    th.start()
+    last = -5
+    while p.poll() is None:
+        time.sleep(15)
+        try:
+            done = _used(dst)
+        except OSError:
+            continue
+        pct = int(min(100, done * 100 / total))
+        if pct >= last + 5:
+            last = pct
+            job.write(f"  コピー 約 {pct}%({done / 1e9:.1f} / {total / 1e9:.1f} GB)")
+        # 写した量が、元の量よりずっと多い:どこかで思わぬ大きなものを写している。SSD があふれる前に止める
+        if done - base > total * 1.3 + 2 * 1024 ** 3:
+            p.kill()
+            th.join(5)
+            raise DiskFull(f"写した量({done / 1e9:.0f} GB)が、microSD で使っている量({total / 1e9:.0f} GB)をずっと超えたので止めました")
+    th.join(5)
+    rc = p.returncode
     if rc not in (0, 24):     # 24 = コピー中にファイルが消えた(動いているので普通にある)
+        if any("No space left" in e for e in errs):
+            raise DiskFull("SSD がいっぱいになりました")
         tail = subprocess.run(["bash", "-c", "dmesg -T | tail -n 8"], capture_output=True, text=True).stdout.strip()
         if tail:
             job.write("  (直前のカーネルの記録)\n" + "\n".join("  " + x for x in tail.splitlines()))
@@ -166,7 +198,47 @@ def _set_boot_order(job, pi5, nvme):
     job.write("起動の順番を「SSD → microSD」にしました(次の再起動から)" if rc == 0 else "起動の順番は変えられませんでした(microSD を抜けば SSD から起動します)")
 
 
+LAST = "/var/lib/multi-frost-server/migrate-last.json"
+_RUNNING = False
+
+
+def last():
+    try:
+        with open(LAST, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
 def run_migrate(job, target, boot_order=True):
+    """引っ越し。結果と作業の記録を LAST に残す(画面から、終わったあとも見られるように)。"""
+    started = time.time()
+
+    def keep(state, err=""):
+        try:
+            os.makedirs(os.path.dirname(LAST), exist_ok=True)
+            with open(LAST, "w", encoding="utf-8") as f:
+                json.dump({"state": state, "error": err, "target": target, "started": started, "ended": time.time(),
+                           "log": job.log[-400:]}, f, ensure_ascii=False)
+        except OSError:
+            pass
+    global _RUNNING
+    if _RUNNING:
+        raise RuntimeError("引っ越しは、もう動いています")
+    _RUNNING = True
+    keep("running")
+    try:
+        _run_migrate(job, target, boot_order)
+    except Exception as e:  # noqa: BLE001
+        job.write(f"止まりました: {e}")
+        keep("error", str(e))
+        raise
+    finally:
+        _RUNNING = False
+    keep("done")
+
+
+def _run_migrate(job, target, boot_order=True):
     st = status()
     if not st["from_sd"]:
         raise RuntimeError("いまは microSD から起動していません(もう SSD などで動いています)")

@@ -1499,10 +1499,18 @@ async function loadMigrate() {
   try { st = await api("/api/migrate"); } catch (e) { panel.classList.add("hidden"); return; }
   panel.classList.remove("hidden");
   const gb = n => (n / 1e9).toFixed(n < 1e11 ? 1 : 0) + " GB";
-  if (!st.from_sd) { box.innerHTML = `<p class="muted">${t("mg_done").replace("%s", esc(st.boot_disk || st.root))}</p>`; return; }
+  const L = st.last;
+  const lastHtml = L ? `<div class="${L.state === "done" ? "" : "pwarn"}" style="margin-bottom:8px"><b>${t("mg_last")}</b>: ${t("mg_st_" + L.state)}
+      <span class="muted">(${new Date((L.ended || L.started) * 1000).toLocaleString()}${L.target ? "、" + esc(L.target) : ""})</span>
+      ${L.error ? `<br>${esc(L.error)}` : ""}${st.running ? ` <a href="#" id="mg-follow">${t("mg_follow")}</a>` : ""}
+      <details><summary>${t("mg_log")}</summary><pre class="log">${esc((L.log || []).join("\n"))}</pre></details></div>` : "";
+  if (!st.from_sd) { box.innerHTML = lastHtml + `<p class="muted">${t("mg_done").replace("%s", esc(st.boot_disk || st.root))}</p>`; return; }
+  if (st.running) { box.innerHTML = lastHtml; const f = $("#mg-follow");
+    if (f) f.onclick = async e => { e.preventDefault(); const a = await api("/api/activity"); const j = a.find(x => x.title === "SSD への引っ越し"); if (j) showJob(j.id, loadMigrate); };
+    return; }
   const ok = st.targets.filter(x => !x.busy.length && x.enough);
   const opt = st.targets.map(x => `<option value="${esc(x.path)}" ${!x.busy.length && x.enough ? "" : "disabled"}>${esc(x.path)} — ${esc(x.model || "?")}(${gb(x.size)}${x.tran ? "、" + esc(x.tran.toUpperCase()) : ""})${x.busy.length ? " — " + t("mg_busy") : !x.enough ? " — " + t("mg_small") : ""}</option>`).join("");
-  box.innerHTML = `<p class="muted">${t("mg_d").replace("%s", gb(st.used))}</p>
+  box.innerHTML = lastHtml + `<p class="muted">${t("mg_d").replace("%s", gb(st.used))}</p>
     ${st.targets.length ? `<label>${t("mg_target")}<select id="mg-dev">${opt}</select></label>
       <div id="mg-parts" class="muted"></div>
       <div id="mg-speed"></div>
