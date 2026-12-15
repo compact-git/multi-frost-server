@@ -111,6 +111,14 @@ class Handler(BaseHTTPRequestHandler):
         """index.html の /static/… に版番号を付けて返す(キットを更新したら必ず新しい画面のファイルを読む)。"""
         with open(os.path.join(STATIC, page), encoding="utf-8") as f:
             html = f.read()
+        # 画面の色は、別のファイルにせず <head> に埋め込む(Pi や VPN が遅くて theme.js だけ読めないと、
+        # 標準の色に戻り、色のボタンも効かなくなっていた)
+        try:
+            with open(os.path.join(STATIC, "theme.js"), encoding="utf-8") as f:
+                theme = f.read().replace("</script", "<\\/script")
+            html = html.replace('<script src="/static/theme.js"></script>', "<script>" + theme + "</script>")
+        except OSError:
+            pass
         v = re.sub(r"[^\w.-]", "", str(core.VERSIONS.get("KIT_VERSION") or "0"))
         html = re.sub(r'((?:src|href)="/static/[^"?]+\.(?:js|css))"', rf'\1?v={v}"', html)
         body = html.encode("utf-8")
@@ -665,7 +673,7 @@ class Handler(BaseHTTPRequestHandler):
             tgt, bo = str(d.get("target", "")), d.get("boot_order", True) is not False
             if not tgt.startswith("/dev/"):
                 return self.err("移す先のドライブを選んでください", 400)
-            return self.send_json({"job": start_job("SSD への引っ越し", lambda job: migrate.run_migrate(job, tgt, bo)).id})
+            return self.send_json({"job": start_job("外付けのディスクへの引っ越し", lambda job: migrate.run_migrate(job, tgt, bo)).id})
         if p == "/api/boost":   # ブースター(メモリを空ける・いらないファイルを片づける)
             import boost
             return self.send_json({"job": start_job("ブースター", boost.run).id})

@@ -1512,10 +1512,10 @@ async function loadMigrate() {
     try { const r = await post("/api/migrate/bootorder", {first: b.dataset.first}); showJob(r.job, loadMigrate); } catch (e) { toast(e.message); } }; };
   if (!st.from_sd) { box.innerHTML = lastHtml + `<p class="muted">${t("mg_done").replace("%s", esc(st.boot_disk || st.root))}</p>` + (st.boot_order ? `<div>${boLine}${boBtn}<p class="muted">${t("mg_bo_note")}</p></div>` : ""); bindBo(); return; }
   if (st.running) { box.innerHTML = lastHtml; const f = $("#mg-follow");
-    if (f) f.onclick = async e => { e.preventDefault(); const a = await api("/api/activity"); const j = a.find(x => x.title === "SSD への引っ越し"); if (j) showJob(j.id, loadMigrate); };
+    if (f) f.onclick = async e => { e.preventDefault(); const a = await api("/api/activity"); const j = a.find(x => x.title === "外付けのディスクへの引っ越し" || x.title === "SSD への引っ越し"); if (j) showJob(j.id, loadMigrate); };
     return; }
   const ok = st.targets.filter(x => !x.busy.length && x.enough);
-  const opt = st.targets.map(x => `<option value="${esc(x.path)}" ${!x.busy.length && x.enough ? "" : "disabled"}>${esc(x.path)} — ${esc(x.model || "?")}(${gb(x.size)}${x.tran ? "、" + esc(x.tran.toUpperCase()) : ""})${x.busy.length ? " — " + t("mg_busy") : !x.enough ? " — " + t("mg_small") : ""}</option>`).join("");
+  const opt = st.targets.map(x => `<option value="${esc(x.path)}" ${!x.busy.length && x.enough ? "" : "disabled"}>${esc(x.path)} — ${esc(x.model || "?")}(${x.kind ? t("mg_k_" + x.kind) + "、" : ""}${gb(x.size)}${x.tran ? "、" + esc(x.tran.toUpperCase()) : ""})${x.busy.length ? " — " + t("mg_busy") : !x.enough ? " — " + t("mg_small") : ""}</option>`).join("");
   const redo = !!boHtml;   // 引っ越しは済んでいる:やり直しは畳んでおく(ふだんは「起動の順番」だけ押せばよい)
   box.innerHTML = lastHtml + boHtml + (redo ? `<details class="mgredo"><summary>${t("mg_redo")}</summary>` : "") + `<p class="muted">${t("mg_d").replace("%s", gb(st.used))}</p>
     ${st.targets.length ? `<label>${t("mg_target")}<select id="mg-dev">${opt}</select></label>
@@ -1529,10 +1529,12 @@ async function loadMigrate() {
   bindBo();
   const sel = $("#mg-dev");
   if (!sel) return;
-  const first = ok[0]; if (first) sel.value = first.path;
+  const first = ok.find(x => x.kind !== "rm") || ok[0]; if (first) sel.value = first.path;   // 取り外しできるメディアは後回し
   const parts = () => { const x = st.targets.find(y => y.path === sel.value);
     $("#mg-parts").innerHTML = x && x.parts.length ? t("mg_parts") + " " + x.parts.map(p => `<code>${esc(p.path)}</code> ${esc(p.label || p.fstype || "")} ${gb(p.size)}`).join("、") : "";
-    $("#mg-speed").innerHTML = x && x.usb_speed && +x.usb_speed < 5000 ? `<p class="pwarn">${t("mg_slow").replace("%s", esc(x.usb_speed))}</p>` : ""; };
+    $("#mg-speed").innerHTML = (x && x.kind === "rm" ? `<p class="pwarn">${t("mg_w_rm")}</p>` : "")
+      + (x && x.kind === "hdd" ? `<p class="muted">${t("mg_w_hdd")}</p>` : "")
+      + (x && x.usb_speed && +x.usb_speed < 5000 ? `<p class="pwarn">${t("mg_slow").replace("%s", esc(x.usb_speed))}</p>` : ""); };
   sel.onchange = parts; parts();
   $("#mg-go").onclick = async () => {
     const x = st.targets.find(y => y.path === sel.value);

@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.90
+# Multi Frost Server v0.9.91
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -134,9 +134,9 @@ Docker は、Pi(arm64)向けに Docker 公式のリポジトリから入れま�
 
 ## 3. 機能ごとの説明
 
-### SSD への引っ越し
+### 外付けのディスク(SSD など)への引っ越し
 
-microSD で組み上げた環境を、USB や HAT(NVMe)でつないだ SSD に OS ごと移せます。「保存先」の画面のいちばん上(microSD で起動しているときだけ出ます。ホームの「microSD で起動しています」の注意からも行けます)で、移す先のドライブを選んで「移行」を押し、確認で「移行」と入力すると、あとは自動で進みます。
+microSD で組み上げた環境を、USB や HAT(NVMe)でつないだ外付けのディスクに OS ごと移せます。SSD に限らず、microSD 以外のディスク(USB の SSD・HDD・NVMe など)なら移す先に選べます。一覧にはディスクの種類(NVMe SSD・SSD・HDD・USB メモリ・カードなど)を出し、HDD は「動くが起動や表示が遅め」、取り外しできるメディア(USB メモリ、カードリーダーに挿した microSD など)は「書き換えに弱く遅いのでおすすめしない」と注意を出します(最初に選ばれるのは取り外しできないディスク)。「保存先」の画面のいちばん上(microSD で起動しているときだけ出ます。ホームの「microSD で起動しています」の注意からも行けます)で、移す先のドライブを選んで「移行」を押し、確認で「移行」と入力すると、あとは自動で進みます。
 
 - 移す先の中身は**すべて消えます**。NAS や保存先として使っている(/media 以外にマウントされている)ドライブ、大きさが足りないドライブは選べません。
 - SSD に microSD と同じ形の区画を作り(起動用の FAT は同じ大きさ、OS の区画は **SSD いっぱいまで広げる**)、起動用の区画をコピーし、OS の区画は rsync で写します。dd で丸ごと写さないのは、動いている最中のデータベースなどが壊れた状態で写るのを避けるためです(1 回目は動かしたまま写し、2 回目は Docker と AI アシスタントを数分止めて、変わった分だけ写します)。
@@ -146,6 +146,7 @@ microSD で組み上げた環境を、USB や HAT(NVMe)でつないだ SSD に O
 - SSD が USB 2.0 の速さでつながっているとき(ハブ経由・黒い口など)は、画面と作業の窓で知らせます。写すのに何時間もかかり、SSD にしても速くならないので、Pi の青い USB 3.0 の口に直接つないでください。
 - SSD 側の `cmdline.txt` と `fstab` を SSD の区画(PARTUUID)に書き換えます。
 - 「起動の順番を SSD → microSD にする」を選ぶと(初期値)、EEPROM の BOOT_ORDER を、Pi 5 は移す先が USB なら `0xf164`(USB → NVMe → SD)、NVMe なら `0xf146`(NVMe → USB → SD。PCIE_PROBE=1 も)、Pi 4 は `0xf14`(USB → SD)にします(BOOT_ORDER は右の桁から試します。Pi 5 の初期値 `0xf461` は SD が先です)。「保存先」の欄には、いまの起動の順番(例:USB → NVMe → microSD)を出し、ボタンで「SSD を先にする」⇔「microSD を先にする(元に戻す)」を切り替えられます。SSD が先なのに microSD から起動しているときは、SSD が起動できない状態かもしれないので、写し直しをすすめます。
+- VPN 経由で画面を開いて遅いと感じたときは、ディスクより VPN のパケットの大きさ(MSS)が原因のことがあります(下の「VPN と MSS」)。
 - 終わったら電源を切って microSD を抜き、電源を入れ直します。microSD は、うまく動かなかったときの控えとしてしばらく取っておいてください(抜かずにそのまま挿しておいても、起動の順番を変えていれば SSD から起動します)。
 
 ### ブースター(🚀)
@@ -500,6 +501,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 - スイッチの OFF は、VPN Frost SE のユニット(`vfse-*`)と strongSwan を止めます(VPN Frost SE が新しく入れた SoftEther VPN も止めます。もとからあった SoftEther は止めません)。設定・証明書・ユーザーは残ります。取り外しは、カードのいちばん下の「🗑 アンインストール」(`/opt/vpn-frost-se/uninstall.sh`、保存データのチェックを入れると `--purge`)。
 - **ダイナミック DNS**:VPN Frost SE が入っているあいだ(`/opt/vpn-frost-se/VERSION` がある。初期設定の前やスイッチ OFF でも)は、ダイナミック DNS は VPN Frost SE の受け持ちです。Multi Frost Server(マイクラ用)は何も通知せず、保存の API も 409 で断ります(設定は消さずに残し、VPN Frost SE を外したら元どおり通知します)。マイクラの設定には、VPN Frost SE のサーバーのアドレスと通知の状態(`vfse status` の `fqdn`・`ddns`。秘密の値は入っていません)を出します。VPN Frost SE は Let's Encrypt の DNS 認証にも同じアカウントを使うので、Let's Encrypt を使うなら MyDNS.jp か DuckDNS を選びます。
 - **Docker と VPN の中継**:Docker は FORWARD を DROP にするので、VPN の端末の範囲(`pool` と `tap_subnet`)を `DOCKER-USER` で許可します(`tools/mfs-docker-vpn`。Docker の起動後・管理画面の起動時・5 分ごと。コメント `mfs-vpn` 付きで、範囲が変わったら古い許可は外します。VPN を止めると全部外します)。
+- **VPN と MSS**:VPN のトンネルは 1 つのパケットに載る量が少ないため、Pi 自身(管理画面・Music Assistant・Pi-hole など)が VPN の端末へ大きいパケットのまま返すと、トンネルで分割・取りこぼしが起きて遅くなります。VPN Frost SE 側でも調整していますが、念のためキットでも VPN の端末の範囲との TCP の MSS を 1300 以下にそろえます(nftables の表 `inet mfs_vpn`。行き・帰りの両方。もともと小さければ触りません。VPN を止める・外すと表も消します)。
 - **Let's Encrypt** は MyDNS.jp か DuckDNS の DNS 認証を選びます(ほかのサービスでは 80 番での HTTP 認証になり、この管理画面とぶつかります)。
 - **受け持ち**:ネットワーク(eth0・wlan0 の使う/使わない・IP アドレス・Wi-Fi の接続先)と Wi-Fi の見張りは Multi Frost Server、ダイナミック DNS は VPN Frost SE。VPN Frost SE の「ネットワーク」の画面では eth0・wlan0 は見るだけになり。eth0・wlan0 以外の USB の LAN などは VPN Frost SE で扱います。
 - 広告ブロック:VPN Frost SE は、何も指定しなければ、ルーター(DHCP)が配っている DNS を VPN の端末にも配ります。ルーターの DNS を Pi にしていれば、VPN の端末でも広告が止まります。ただし、DNS は初期設定のときに覚えたものを使い続けるので、初期設定のあとでルーターの DNS を Pi に変えたときだけ、カードに「VPN Frost SE の画面で DNS を入れ直す(空にして保存)」の案内が出ます。
@@ -518,7 +520,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.90 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.91 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 

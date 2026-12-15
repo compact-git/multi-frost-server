@@ -1,4 +1,5 @@
-"""SSD への引っ越し:microSD で動いている今の環境を、USB や HAT(NVMe)でつないだ SSD に OS ごと移す。
+"""外付けのディスクへの引っ越し:microSD で動いている今の環境を、USB や HAT(NVMe)でつないだ外付けのディスク(SSD・HDD・NVMe など。
+microSD 以外なら何でも候補にする)に OS ごと移す。
 
 dd でディスクを丸ごと写すと、動いている最中のファイル(Docker のデータベースなど)が壊れた状態で写ることがあるので、
 次のやり方にしている(rpi-clone と同じ考え方):
@@ -24,9 +25,13 @@ EXCLUDES = ["/dev/*", "/proc/*", "/sys/*", "/run/*", "/tmp/*", "/mnt/*", "/media
 
 
 def _lsblk():
-    r = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,RM,MOUNTPOINTS,FSTYPE,LABEL,PKNAME"],
+    r = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,RM,ROTA,MOUNTPOINTS,FSTYPE,LABEL,PKNAME"],
                        capture_output=True, text=True, timeout=15)
     return json.loads(r.stdout or "{}").get("blockdevices", [])
+
+
+def _flag(v):
+    return v in (True, 1, "1", "true")
 
 
 def _src_of(path):
@@ -77,7 +82,10 @@ def status():
                 sysp = os.path.dirname(sysp)
         except OSError:
             pass
-        cands.append({"usb_speed": speed, "path": d["path"], "model": (d.get("model") or "").strip(), "size": int(d.get("size") or 0),
+        tran = d.get("tran") or ("nvme" if d["name"].startswith("nvme") else "")
+        rm, rota = _flag(d.get("rm")), _flag(d.get("rota"))
+        kind = "nvme" if tran == "nvme" else "rm" if rm else "hdd" if rota else "ssd"   # 種類(画面の表示と注意)
+        cands.append({"kind": kind, "usb_speed": speed, "path": d["path"], "model": (d.get("model") or "").strip(), "size": int(d.get("size") or 0),
                       "tran": d.get("tran") or ("nvme" if d["name"].startswith("nvme") else ""),
                       "mounts": mps, "busy": busy, "enough": int(d.get("size") or 0) > used * 1.1 + 600 * 1024 ** 2,
                       "parts": [{"path": c["path"], "fstype": c.get("fstype") or "", "label": c.get("label") or "",
@@ -179,7 +187,7 @@ def _rsync_once(job, src, dst, extra=()):
     rc = p.returncode
     if rc not in (0, 24):     # 24 = コピー中にファイルが消えた(動いているので普通にある)
         if any("No space left" in e for e in errs):
-            raise DiskFull("SSD がいっぱいになりました")
+            raise DiskFull("移す先のディスクがいっぱいになりました")
         tail = subprocess.run(["bash", "-c", "dmesg -T | tail -n 8"], capture_output=True, text=True).stdout.strip()
         if tail:
             job.write("  (直前のカーネルの記録)\n" + "\n".join("  " + x for x in tail.splitlines()))
@@ -240,7 +248,7 @@ def boot_order_only(job, first="ssd"):
     lr = st.get("last") or {}
     tgt = lr.get("target", "") or st.get("boot_disk", "")
     _set_boot_order(job, st["pi5"], tgt.startswith("/dev/nvme"), sd_first=(first == "sd"))
-    job.write("電源を入れ直す(再起動する)と、" + ("microSD が挿してあれば microSD から" if first == "sd" else "SSD から") + "起動します")
+    job.write("電源を入れ直す(再起動する)と、" + ("microSD が挿してあれば microSD から" if first == "sd" else "外付けのディスクから") + "起動します")
 
 
 def current_boot_order():
@@ -291,7 +299,7 @@ def run_migrate(job, target, boot_order=True):
 def _run_migrate(job, target, boot_order=True):
     st = status()
     if not st["from_sd"]:
-        raise RuntimeError("いまは microSD から起動していません(もう SSD などで動いています)")
+        raise RuntimeError("いまは microSD から起動していません(もう外付けのディスクで動いています)")
     t = next((x for x in st["targets"] if x["path"] == target), None)
     if not t:
         raise RuntimeError("移す先のドライブが見つかりません")
@@ -302,7 +310,7 @@ def _run_migrate(job, target, boot_order=True):
     src = st["boot_disk"]
     job.write(f"{src} → {target}({t['model']}、{t['size'] / 1e9:.0f} GB)に移します")
     if t.get("usb_speed") and t["usb_speed"].isdigit() and int(t["usb_speed"]) < 5000:
-        job.write(f"⚠ この SSD は USB 2.0 の速さ({t['usb_speed']} Mbps)でつながっています。写すのに時間がかかり、SSD にしても速くなりません。"
+        job.write(f"⚠ このディスクは USB 2.0 の速さ({t['usb_speed']} Mbps)でつながっています。写すのに時間がかかり、移しても速くなりません。"
                   "Pi の青い USB 3.0 の口に、ハブを通さず直接つなぐのがおすすめです")
 
     for pkg, cmd in (("rsync", "rsync"), ("dosfstools", "mkfs.vfat"), ("parted", "parted")):
@@ -316,7 +324,7 @@ def _run_migrate(job, target, boot_order=True):
     m = re.search(r"^\S+1 : start=\s*(\d+), size=\s*(\d+)", r.stdout, re.M)
     boot_start, boot_size = (int(m.group(1)), int(m.group(2))) if m else (8192, 1048576)
     label = "gpt" if t["size"] > 2 * 1024 ** 4 else "dos"
-    job.write("SSD の中身を消して、区画を作っています")
+    job.write("移す先のディスクの中身を消して、区画を作っています")
     _sh(job, ["wipefs", "-a", target])
     layout = (f"label: {label}\nunit: sectors\n"
               f"start={boot_start}, size={boot_size}, type={'uefi' if label == 'gpt' else 'c'}\n"
@@ -362,7 +370,7 @@ def _run_migrate(job, target, boot_order=True):
             return subprocess.run(["blkid", "-s", "PARTUUID", "-o", "value", dev], capture_output=True, text=True).stdout.strip()
         old1, old2 = puuid(_part(src, 1)), puuid(_part(src, 2))
         new1, new2 = puuid(p1), puuid(p2)
-        job.write(f"起動の設定を SSD に向けています(PARTUUID {old2} → {new2})")
+        job.write(f"起動の設定を移す先のディスクに向けています(PARTUUID {old2} → {new2})")
         cl = MNT + "/boot/firmware/cmdline.txt"
         with open(cl, encoding="utf-8") as f:
             s = f.read()
@@ -388,6 +396,6 @@ def _run_migrate(job, target, boot_order=True):
     # 4) 起動の順番
     if boot_order:
         _set_boot_order(job, st["pi5"], t["tran"] == "nvme" or target.startswith("/dev/nvme"))
-    job.write("引っ越しが終わりました。電源を切って microSD を抜き、電源を入れ直すと SSD から起動します"
-              "(起動の順番を変えたときは、microSD を挿したままでも SSD が先に使われます)。"
+    job.write("引っ越しが終わりました。電源を切って microSD を抜き、電源を入れ直すと外付けのディスクから起動します"
+              "(起動の順番を変えたときは、microSD を挿したままでも外付けのディスクが先に使われます)。"
               "microSD は、うまく動かなかったときの控えとして、しばらく取っておいてください")

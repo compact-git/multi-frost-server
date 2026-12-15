@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Docker と VPN(VPN Frost SE)の同居:VPN の端末の通信を DOCKER-USER で通す。
+"""Docker と VPN(VPN Frost SE)の同居:VPN の端末の通信を DOCKER-USER で通す。あわせて、VPN の端末との
+TCP の MSS を小さめにそろえる(nftables の表 inet mfs_vpn)。
 
 Docker は iptables の FORWARD を DROP にするので、VPN の端末から LAN やインターネットへの中継が
 落ちることがある。VPN の端末の範囲(/etc/vpn-frost-se/config.json の pool と tap_subnet)を
@@ -47,11 +48,53 @@ def ipt(*a):
     return subprocess.run(["iptables", *a], capture_output=True, text=True)
 
 
+# ------------------------------------------------------------------ MSS の調整(VPN の端末との TCP)
+# VPN のトンネルは 1 つのパケットに載る量が少ない。Pi 自身(管理画面・Music Assistant・Pi-hole など)が
+# VPN の端末へ 1500 バイトのままのパケットを返すと、トンネルで分割・取りこぼしが起きて遅くなる
+# (12/15 実機。VPN Frost SE 側でも直した)。念のため Multi Frost Server 側でも、VPN の端末の範囲との
+# TCP の SYN の MSS を MSS_MAX 以下にそろえる(行き・帰りの両方。小さければ触らない=害はない)。
+MSS_MAX = 1300
+NFT_TABLE = "mfs_vpn"
+
+
+def nft(script):
+    return subprocess.run(["nft", "-f", "-"], input=script, capture_output=True, text=True)
+
+
+def mss(nets):
+    if not shutil.which("nft"):
+        return
+    v4 = [n for n in nets if ipaddress.ip_network(n).version == 4]
+    v6 = [n for n in nets if ipaddress.ip_network(n).version == 6]
+    # いったん空の表を作ってから消す(無くても失敗しない)
+    head = f"table inet {NFT_TABLE} {{}}\ndelete table inet {NFT_TABLE}\n"
+    if not nets:
+        nft(head)
+        return
+    rules = {"pre": [], "post": []}
+    syn = f"tcp flags syn / syn,rst tcp option maxseg size > {MSS_MAX} tcp option maxseg size set {MSS_MAX}"
+    for fam, lst in (("ip", v4), ("ip6", v6)):
+        if lst:
+            s = "{ " + ", ".join(lst) + " }"
+            rules["pre"].append(f"{fam} saddr {s} {syn}")    # 端末からの SYN(Pi が送る大きさを決める)
+            rules["post"].append(f"{fam} daddr {s} {syn}")   # Pi・LAN から端末への SYN と SYN-ACK
+    body = (f"table inet {NFT_TABLE} {{\n"
+            f"  chain pre {{ type filter hook prerouting priority mangle; policy accept;\n    " + "\n    ".join(rules["pre"]) + "\n  }\n"
+            f"  chain post {{ type filter hook postrouting priority mangle; policy accept;\n    " + "\n    ".join(rules["post"]) + "\n  }\n"
+            "}\n")
+    nft(head + body)
+
+
 def main():
+    nets = ranges()
+    try:
+        mss(nets)
+    except Exception:  # noqa: BLE001
+        pass
     if not shutil.which("iptables") or ipt("-S", "DOCKER-USER").returncode != 0:
         return   # Docker がない・まだ動いていない
     want = []
-    for net in ranges():
+    for net in nets:
         want.append(["-s", net, "-m", "comment", "--comment", TAG, "-j", "ACCEPT"])
         want.append(["-d", net, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED",
                      "-m", "comment", "--comment", TAG, "-j", "ACCEPT"])
