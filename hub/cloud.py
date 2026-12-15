@@ -68,6 +68,7 @@ Wants=network-online.target
 [Service]
 Type=notify
 EnvironmentFile=/etc/multi-frost-server/cloud-%i.env
+ExecStartPre=-/bin/fusermount3 -uz ${MFS_MOUNT}
 ExecStartPre=/bin/mkdir -p ${MFS_MOUNT}
 ExecStart=/usr/bin/env rclone mount mfs-%i:${MFS_PATH} ${MFS_MOUNT} --config /etc/multi-frost-server/rclone.conf \\
   --allow-other --gid 33 --umask 0002 $MFS_RO --vfs-cache-mode full --vfs-cache-max-size ${MFS_CACHE}G --vfs-cache-max-age 168h \\
@@ -441,6 +442,7 @@ Wants=network-online.target
 Type=oneshot
 RemainAfterExit=yes
 EnvironmentFile=/etc/multi-frost-server/cifs-%i.env
+ExecStartPre=-/bin/umount -l ${MFS_MOUNT}
 ExecStartPre=/bin/mkdir -p ${MFS_MOUNT}
 ExecStart=/bin/mount -t cifs ${MFS_SRC} ${MFS_MOUNT} -o ${MFS_OPTS}
 ExecStop=/bin/umount -l ${MFS_MOUNT}
