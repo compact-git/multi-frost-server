@@ -145,7 +145,7 @@ microSD で組み上げた環境を、USB や HAT(NVMe)でつないだ SSD に O
 - 結果と作業の記録は `/var/lib/multi-frost-server/migrate-last.json` に残し、「保存先」の欄で、終わったあとも「前回の引っ越し」として見られます(写している最中なら作業の窓を開き直せます)。
 - SSD が USB 2.0 の速さでつながっているとき(ハブ経由・黒い口など)は、画面と作業の窓で知らせます。写すのに何時間もかかり、SSD にしても速くならないので、Pi の青い USB 3.0 の口に直接つないでください。
 - SSD 側の `cmdline.txt` と `fstab` を SSD の区画(PARTUUID)に書き換えます。
-- 「起動の順番を SSD → microSD にする」を選ぶと(初期値)、EEPROM の BOOT_ORDER を Pi 5 は NVMe → USB → SD(NVMe のときは PCIE_PROBE=1 も)、Pi 4 は USB → SD にします。
+- 「起動の順番を SSD → microSD にする」を選ぶと(初期値)、EEPROM の BOOT_ORDER を、Pi 5 は移す先が USB なら `0xf164`(USB → NVMe → SD)、NVMe なら `0xf146`(NVMe → USB → SD。PCIE_PROBE=1 も)、Pi 4 は `0xf14`(USB → SD)にします(BOOT_ORDER は右の桁から試します。Pi 5 の初期値 `0xf461` は SD が先です)。
 - 終わったら電源を切って microSD を抜き、電源を入れ直します。microSD は、うまく動かなかったときの控えとしてしばらく取っておいてください(抜かずにそのまま挿しておいても、起動の順番を変えていれば SSD から起動します)。
 
 ### ブースター(🚀)

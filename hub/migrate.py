@@ -90,7 +90,7 @@ def status():
     lr = last()
     if lr and lr.get("state") == "running" and not _RUNNING:
         lr["state"] = "interrupted"     # 管理画面の再起動などで途中で止まった
-    return {"last": lr, "running": _RUNNING, "root": root, "boot_disk": boot_disk, "from_sd": "mmcblk" in boot_disk, "used": used,
+    return {"last": lr, "running": _RUNNING, "boot_order": current_boot_order() if lr and lr.get("state") == "done" else "", "root": root, "boot_disk": boot_disk, "from_sd": "mmcblk" in boot_disk, "used": used,
             "pi5": "Pi 5" in model, "model": model, "targets": cands}
 
 
@@ -186,7 +186,12 @@ def _set_boot_order(job, pi5, nvme):
         return
     r = subprocess.run(["rpi-eeprom-config"], capture_output=True, text=True, timeout=30)
     conf = r.stdout
-    order = "0xf461" if pi5 else "0xf41"      # Pi 5: NVMe → USB → SD、Pi 4: USB → SD(右から読む)
+    # BOOT_ORDER は「右の桁から」試す(1 = microSD、4 = USB、6 = NVMe、f = 最初から繰り返す)。
+    # Pi 5 の初期値 0xf461 は microSD → NVMe → USB なので、そのままだと microSD から起動してしまう
+    if pi5:
+        order = "0xf146" if nvme else "0xf164"   # NVMe → USB → microSD / USB → NVMe → microSD
+    else:
+        order = "0xf14"                          # Pi 4: USB → microSD
     lines = [ln for ln in conf.splitlines() if not ln.startswith("BOOT_ORDER=") and not (nvme and ln.startswith("PCIE_PROBE="))]
     lines.append(f"BOOT_ORDER={order}")
     if pi5 and nvme:
@@ -200,6 +205,24 @@ def _set_boot_order(job, pi5, nvme):
 
 LAST = "/var/lib/multi-frost-server/migrate-last.json"
 _RUNNING = False
+
+
+def boot_order_only(job):
+    """引っ越しは済んでいるのに microSD から起動するとき用:起動の順番だけ SSD を先にする。"""
+    st = status()
+    lr = st.get("last") or {}
+    tgt = lr.get("target", "")
+    _set_boot_order(job, st["pi5"], tgt.startswith("/dev/nvme"))
+    job.write("電源を入れ直す(再起動する)と、SSD から起動します")
+
+
+def current_boot_order():
+    try:
+        r = subprocess.run(["rpi-eeprom-config"], capture_output=True, text=True, timeout=30)
+        m = re.search(r"^BOOT_ORDER=(\S+)", r.stdout, re.M)
+        return m.group(1) if m else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
 
 def last():

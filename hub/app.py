@@ -655,6 +655,9 @@ class Handler(BaseHTTPRequestHandler):
             "Set-Cookie": f"{COOKIE}={tok}; Path=/; Max-Age={SESSIONS.TTL}; HttpOnly; SameSite=Strict"})
 
     def route_write(self, method, p):
+        if p == "/api/migrate/bootorder":   # 起動の順番だけ SSD を先にする
+            import migrate
+            return self.send_json({"job": start_job("起動の順番", migrate.boot_order_only).id})
         if p == "/api/migrate":   # SSD への引っ越しを始める(移す先の中身はすべて消える)
             import migrate
             d = self.body_json()
