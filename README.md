@@ -60,6 +60,19 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 | `gave up: no network` | 15分待ってもつながらなかった。表示されるコマンドで後から導入できます |
 | `install FAILED` | 導入に失敗。記録を確認 |
 
+### すでにある Linux に入れる(上級者向け・自己責任)
+
+Raspberry Pi OS Lite 64bit に新しく入れるのが前提です。64bit の ARM(aarch64)で Debian 13 trixie なら、既存の環境にも次の 1 行で入れられますが、動作は確かめておらず自己責任です(元に戻す手順はないので、先にバックアップを)。x86_64 には対応しません。
+
+```
+curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.91/install.sh | sudo bash -s -- --tag v0.9.91
+```
+
+- 80 番(管理画面)を使い、広告ブロックを ON にすると 53 番(Pi-hole)を使います(systemd-resolved の受け口を止め、Pi 自身の名前の引き方も変えます)
+- ネットワーク(有線・Wi-Fi・固定 IP・予備の DNS・Wi-Fi の見張り)はキットの管理画面(NetworkManager)で扱います。自分で書いたネットワークの設定とはぶつかります
+- Docker を入れ、VPN があると DOCKER-USER と nftables(`inet mfs_vpn`)に規則を足します。NAS を ON にすると openmediavault がシステムの設定を大きく変えます
+- 取扱説明書サイトのホームにも、注意とコピーのボタン付きで載せています
+
 ### キットの更新・修復
 
 管理画面の「設定 → キットの更新」で、GitHub の最新のタグに更新できます。同じ版の入れ直し(修復)もできます。

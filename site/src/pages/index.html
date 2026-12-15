@@ -59,3 +59,21 @@
   <p>新しい版は、管理画面の「設定 → キットの更新」から入れられます。このページのダウンロードのボタンも、いつも最新版を指します。</p>
   <p class="muted">VPN の部分は、別のキット <a href="https://vpn.rider.tokyo/">VPN Frost SE</a> を管理画面から入れて使います。VPN だけを使いたい場合は、VPN Frost SE だけで足ります。</p>
 </div>
+
+<h2 id="existing">すでにある Linux に入れる(上級者向け・自己責任)</h2>
+<div class="glass warn">
+  <p><b>このキットは、Raspberry Pi OS Lite 64bit に新しく入れることを前提に作っています。</b>
+  <b>64bit 版の ARM(aarch64)で Debian 13 trixie</b> であれば、すでに使っている環境にも、下のコマンドで入れること自体はできます。ただし、既存の環境での動作は確かめておらず、<b>自己責任</b>でお願いします。元に戻す手順はないので、入れる前にバックアップ(SD カードやディスクの丸ごとの写し)を取ってください。</p>
+  <ul>
+    <li><b>80 番を使います</b>:管理画面(家族向けのページも)が 80 番で待ち受けます。Web サーバーなどがすでに 80 番を使っていると、ぶつかります。</li>
+    <li><b>53 番を使います</b>:広告ブロック(Pi-hole)を ON にすると、DNS の 53 番を Pi-hole が使い、systemd-resolved の受け口(127.0.0.53)を止めます。Pi 自身の名前の引き方も「Pi-hole → 1.1.1.1」に変わります。</li>
+    <li><b>ネットワークの管理を引き受けます</b>:有線・Wi-Fi・固定 IP・予備の DNS・Wi-Fi の見張りを、キットの管理画面(NetworkManager)で扱います。自分で書いたネットワークの設定(/etc/network/interfaces、netplan、dhcpcd など)とはぶつかります。</li>
+    <li><b>Docker と通信の規則</b>:Docker を入れます(入っていればそれを使います)。VPN を入れると、Docker の DOCKER-USER と nftables(表 <code>inet mfs_vpn</code>)に規則を足します。</li>
+    <li><b>NAS(openmediavault)</b>:ON にすると openmediavault が入り、システムの設定(ネットワーク・ログ・共有など)を大きく変えます。既存の環境ではおすすめしません。</li>
+    <li>キットは root で動き、<code>/opt/multi-frost-server</code>・<code>/var/lib/multi-frost-server</code>・<code>/srv</code> の下などを使います。Raspberry Pi 以外の機械では、起動の順番(EEPROM)など Pi 専用の機能は使えません。x86_64(ふつうのパソコン)には対応していません。</li>
+  </ul>
+  <p>入れるコマンド(ターミナルで実行。最後に管理画面のアドレスが出ます):</p>
+  <pre><code id="install-cmd">curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/<span data-ver>{{VERSION}}</span>/install.sh | sudo bash -s -- --tag <span data-ver>{{VERSION}}</span></code></pre>
+  <div class="btns"><button class="btn" type="button" data-copy="install-cmd">コマンドをコピー</button><span class="muted" data-copied hidden>コピーしました</span></div>
+  <p class="muted">入れ終わったら、ブラウザで <code>http://&lt;この機械のアドレス&gt;/</code> を開き、管理パスワードを決めます。新しい版は、管理画面の「設定 → キットの更新」から入れられます。</p>
+</div>

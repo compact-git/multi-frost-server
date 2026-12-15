@@ -30,3 +30,27 @@
     })
     .catch(function () { /* releases/latest のリンクのまま */ });
 })();
+
+// コマンドをワンボタンでコピーする(data-copy="コピーする要素の id")
+(function () {
+  function fallback(text) {
+    var t = document.createElement("textarea");
+    t.value = text; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select();
+    try { document.execCommand("copy"); } catch (e) { /* 選んだ状態のまま。手でコピーできる */ }
+    document.body.removeChild(t);
+  }
+  document.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var el = document.getElementById(b.getAttribute("data-copy"));
+      if (!el) return;
+      var text = el.textContent.trim();
+      var done = function () {
+        var m = b.parentNode.querySelector("[data-copied]");
+        if (m) { m.hidden = false; setTimeout(function () { m.hidden = true; }, 2000); }
+      };
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, function () { fallback(text); done(); });
+      else { fallback(text); done(); }
+    });
+  });
+})();

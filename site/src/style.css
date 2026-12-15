@@ -109,3 +109,6 @@ html { background: var(--bg); }
   .nav a { white-space: nowrap; }
   .hero { padding: 20px 18px; }
 }
+button.btn { font: inherit; font-weight: 700; cursor: pointer; }
+[data-copied] { align-self: center; }
+#install-cmd { white-space: pre-wrap; word-break: break-all; }
