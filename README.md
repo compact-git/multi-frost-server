@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.89
+# Multi Frost Server v0.9.90
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -337,6 +337,7 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 
 - **Pi の音声出力**:Pi から鳴らす音の出し先(標準の音声出力先)を 1 か所で選びます。ラジオの Pi 再生・音楽・AirPlay・Bluetooth が使います(ALSA の `mfs_out`)。USB・3.5mm のスピーカーは dmix で同時に鳴らせます。AirPlay は shairport-sync、Bluetooth は bluez-alsa(A2DP)と bt-agent(暗証番号なし・「ペアリングを受け付ける」を押した 2 分間だけ)。
 - **音楽**:Music Assistant(Docker・ポート 8095)と、Pi のスピーカー用の Squeezelite。NAS のフォルダーは Pi と同じパスで見えるので、カードでコピーしたパスを Music Assistant の Settings → Music sources →「Filesystem (local disk)」の「Path」に入れます。最初の設定(管理者・Filesystem・Squeezelite)は Music Assistant の画面で行います。曲の読み込みで Pi 全体を巻き込まないよう、コンテナにメモリ 1.5GB・CPU 2 つ分の上限を付けています(Pi の OS でメモリの上限が使えない設定のときは、CPU の上限だけ効きます)。クラウドのフォルダーを選ぶと注意が出ます。
+  - **YouTube Music**(Premium だけ):Google が OAuth をやめたため、ブラウザの Cookie を「Login Cookie」に貼ります。曲の再生には PO Token サーバーが要るので、キットが Pi の中で動かします(コンテナ `mfs-music-pot`、`127.0.0.1:4416` だけで受け付け。Music Assistant の「PO Token Server URL」は既定の `http://127.0.0.1:4416` のまま)。Music Assistant は YouTube Music を足すときに PO Token の部品(bgutil-ytdlp-pot-provider)を最新に入れるため、キットが 30 分ごとに部品とサーバーの版を比べ、違えばサーバーを同じ版に入れ替えます。
 - **Pi のテレビ(HDMI)**:
   - Jellyfin:カードで Jellyfin のアカウントを入れると、Jellyfin MPV Shim が入り、Jellyfin アプリの「再生先」に Pi が出ます(スマホがリモコン)。
   - 地デジ:カードで「使えるようにする」と mpv が入り、家族向けのページから放送・録画を Pi のテレビに映せます(Pi 5 は無変換、Pi 4 は 720p)。
@@ -517,7 +518,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.89 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.90 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 

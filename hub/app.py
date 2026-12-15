@@ -1095,6 +1095,7 @@ def main():
     minecraft.start()
     modules.tv_start()
     modules.compose_refresh()
+    music.pot_watch()   # YouTube Music の PO Token サーバーの版を、Music Assistant の部品に合わせる
     assistant.start()
     modules.PORT80["release"] = release_main
     modules.PORT80["reclaim"] = lambda: serve(MAIN_PORT)

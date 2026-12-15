@@ -548,6 +548,13 @@ def compose_refresh():
                             continue
                 except FileNotFoundError:
                     pass
+                if mid == "music":   # 新しく足したコンテナ(PO Token サーバー)の値も env に入れる
+                    import music
+                    write_env(mid, {**common_env(cfg, mid), **music.env(cfg)})
+                    try:
+                        ensure_image(None, music.pot_image(cfg))
+                    except Exception:  # noqa: BLE001
+                        pass   # 取れなければ compose が取りに行く
                 if compose(None, mid, "up", "-d")[0] == 0:
                     os.makedirs(os.path.dirname(mark), exist_ok=True)
                     with open(mark, "w", encoding="utf-8") as f:
@@ -917,8 +924,9 @@ def enable(job, mid):
     elif mid == "music":
         import music
         os.makedirs(os.path.join(STATE_DIR, "music", "data"), exist_ok=True)
-        write_env(mid, {**common_env(cfg, mid), "MUSIC_ASSISTANT_IMAGE": VERSIONS["MUSIC_ASSISTANT_IMAGE"]})
+        write_env(mid, {**common_env(cfg, mid), **music.env(cfg)})
         ensure_image(job, VERSIONS["MUSIC_ASSISTANT_IMAGE"])
+        ensure_image(job, music.pot_image(cfg))   # YouTube Music 用の PO Token サーバー
         compose(job, mid, "up", "-d")
         music.install_host(job)
         job.write("Music Assistant を開いて、最初の設定(管理者の作成・音楽フォルダー・Pi のスピーカー)をしてください。"

@@ -19,3 +19,17 @@ services:
     mem_limit: 1536m
     memswap_limit: 1536m
     cpus: 2.0
+
+  # YouTube Music 用の PO Token サーバー(Google が求める「本物の端末からの通信」の証明を作る)。
+  # Music Assistant は既定で http://127.0.0.1:4416 に問い合わせる。Pi の中だけで使い、外には出さない
+  po-token:
+    image: ${POT_IMAGE}
+    container_name: mfs-music-pot
+    init: true
+    volumes:
+      - ${MFS_STATE}/resolv.conf:/etc/resolv.conf:ro   # ルーターの DNS が不調でも Google に届くように(キットが選んだ DNS)
+    ports:
+      - "127.0.0.1:4416:4416"
+    restart: unless-stopped
+    mem_limit: 384m
+    memswap_limit: 384m

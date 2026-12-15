@@ -3,13 +3,100 @@
 Music Assistant 自体は Docker(modules/music/compose.yml)。Pi のスピーカーは Squeezelite で、
 「Pi の音声出力」の標準の音声出力先(mfs_out)から鳴らす。
 """
+import json
 import os
+import re
 import shutil
 import subprocess
+import urllib.request
 
 from core import load_config, module_cfg, run
 
 UNIT = "mfs-squeezelite"
+MA_CONTAINER = "mfs-music-assistant"
+POT_CONTAINER = "mfs-music-pot"
+POT_URL = "http://127.0.0.1:4416"
+
+
+# ------------------------------------------------------------------ YouTube Music の PO Token サーバー
+# Music Assistant は YouTube Music を足すときに、PO Token の部品(bgutil-ytdlp-pot-provider)を最新に入れ、
+# 127.0.0.1:4416 のサーバーに問い合わせる。部品とサーバーの版が食い違うと動かないので、見張りが合わせる。
+def pot_image(cfg=None):
+    from core import VERSIONS
+    tag = module_cfg(cfg or load_config(), "music")["settings"].get("pot_tag") or "latest"
+    return f"{VERSIONS.get('POT_IMAGE_REPO', 'brainicism/bgutil-ytdlp-pot-provider')}:{tag}"
+
+
+def env(cfg):
+    """compose に渡す値(Music Assistant と PO Token サーバーの image)。"""
+    from core import VERSIONS
+    return {"MUSIC_ASSISTANT_IMAGE": VERSIONS["MUSIC_ASSISTANT_IMAGE"], "POT_IMAGE": pot_image(cfg)}
+
+
+def plugin_version():
+    """Music Assistant の中に入っている PO Token の部品の版(まだ入っていなければ "")。"""
+    r = subprocess.run(["docker", "exec", MA_CONTAINER, "sh", "-c",
+                        "find / -xdev -maxdepth 8 -type d -name 'bgutil_ytdlp_pot_provider-*.dist-info' 2>/dev/null | head -1"],
+                       capture_output=True, text=True, timeout=90)
+    m = re.search(r"bgutil_ytdlp_pot_provider-([0-9][0-9A-Za-z.]*)\.dist-info", r.stdout)
+    return m.group(1) if m else ""
+
+
+def server_version():
+    try:
+        with urllib.request.urlopen(POT_URL + "/ping", timeout=5) as r:
+            return str(json.loads(r.read().decode() or "{}").get("version") or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def pot_sync():
+    """部品とサーバーの版が違えば、サーバーを部品と同じ版にする(版の付いた image が無ければ latest のまま)。"""
+    import modules
+    from core import save_config
+    cfg = load_config()
+    if not module_cfg(cfg, "music")["enabled"]:
+        return
+    plug = plugin_version()
+    if not plug:
+        return
+    srv = server_version()
+    st = module_cfg(cfg, "music")["settings"]
+    if srv == plug or (st.get("pot_tag") == plug and srv):
+        return
+    st["pot_tag"] = plug
+    save_config(cfg)
+    try:
+        modules.ensure_image(None, pot_image(cfg))
+    except Exception:  # noqa: BLE001
+        st["pot_tag"] = ""       # その版の image が無い → latest に戻す
+        save_config(cfg)
+    modules.write_env("music", {**modules.common_env(cfg, "music"), **env(cfg)})
+    modules.compose(None, "music", "up", "-d", "po-token")
+    subprocess.run(["logger", "-t", "mfs-music", f"PO Token server {srv or '?'} -> {pot_image(cfg)} (plugin {plug})"],
+                   capture_output=True)
+
+
+def pot_watch():
+    """起動の 3 分後と、30 分ごとに版を合わせる(YouTube Music を足したとき・Music Assistant の更新のあと)。"""
+    import threading
+    import time
+
+    def loop():
+        time.sleep(180)
+        while True:
+            try:
+                pot_sync()
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(1800)
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def pot_status():
+    r = subprocess.run(["docker", "inspect", "-f", "{{.State.Status}}", POT_CONTAINER], capture_output=True, text=True)
+    return {"state": r.stdout.strip() or "none", "version": server_version(), "url": POT_URL}
+
 
 
 def settings(cfg=None):
