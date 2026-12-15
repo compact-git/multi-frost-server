@@ -19,7 +19,8 @@ from core import run
 
 MNT = "/mnt/mfs-migrate"
 EXCLUDES = ["/dev/*", "/proc/*", "/sys/*", "/run/*", "/tmp/*", "/mnt/*", "/media/*", "/lost+found",
-            "/var/swap", "/swapfile", "/var/cache/apt/archives/*.deb", "/var/lib/docker/tmp/*"]
+            "/var/swap", "/swapfile", "/var/cache/apt/archives/*.deb", "/var/lib/docker/tmp/*",
+            "/var/lib/multi-frost-server/migrate-last.json"]   # 写している最中の「写しています」を SSD に持ち込まない
 
 
 def _lsblk():
@@ -89,8 +90,13 @@ def status():
         pass
     lr = last()
     if lr and lr.get("state") == "running" and not _RUNNING:
-        lr["state"] = "interrupted"     # 管理画面の再起動などで途中で止まった
-    return {"last": lr, "running": _RUNNING, "boot_order": (bo := current_boot_order() if (lr and lr.get("state") == "done") or "mmcblk" not in boot_disk else ""),
+        if boot_disk and "mmcblk" not in boot_disk:
+            # SSD などから起動している:これは写している最中に SSD へ一緒に写った記録(v0.9.86 までの引っ越し)。
+            # 引っ越しは microSD 起動のときしか動かないので、ここで「写しています」なら写し終えて起動できたということ
+            lr = {**lr, "state": "booted", "log": []}
+        else:
+            lr["state"] = "interrupted"     # 管理画面の再起動などで途中で止まった
+    return {"last": lr, "running": _RUNNING, "boot_order": (bo := current_boot_order() if (lr and lr.get("state") in ("done", "booted")) or "mmcblk" not in boot_disk else ""),
             "boot_order_text": order_text(bo), "sd_first": sd_first(bo), "root": root, "boot_disk": boot_disk, "from_sd": "mmcblk" in boot_disk, "used": used,
             "pi5": "Pi 5" in model, "model": model, "targets": cands}
 

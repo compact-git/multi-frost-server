@@ -1500,10 +1500,10 @@ async function loadMigrate() {
   panel.classList.remove("hidden");
   const gb = n => (n / 1e9).toFixed(n < 1e11 ? 1 : 0) + " GB";
   const L = st.last;
-  const lastHtml = L ? `<div class="${L.state === "done" ? "" : "pwarn"}" style="margin-bottom:8px"><b>${t("mg_last")}</b>: ${t("mg_st_" + L.state)}
+  const lastHtml = L ? `<div class="${L.state === "done" || L.state === "booted" ? "" : "pwarn"}" style="margin-bottom:8px"><b>${t("mg_last")}</b>: ${t("mg_st_" + L.state)}
       <span class="muted">(${new Date((L.ended || L.started) * 1000).toLocaleString()}${L.target ? "、" + esc(L.target) : ""})</span>
       ${L.error ? `<br>${esc(L.error)}` : ""}${st.running ? ` <a href="#" id="mg-follow">${t("mg_follow")}</a>` : ""}
-      <details><summary>${t("mg_log")}</summary><pre class="log">${esc((L.log || []).join("\n"))}</pre></details></div>` : "";
+      ${(L.log || []).length ? `<details><summary>${t("mg_log")}</summary><pre class="log">${esc(L.log.join("\n"))}</pre></details>` : ""}</div>` : "";
   // 起動の順番:いまの設定を読んで、押すと逆にする(SSD が先 ⇔ microSD が先)
   const boLine = st.boot_order ? `<p>${t("mg_bo_now")}: <b>${esc(st.boot_order_text)}</b> <span class="muted">(BOOT_ORDER=${esc(st.boot_order)})</span></p>` : "";
   const boBtn = st.boot_order ? `<div class="row"><button id="mg-bo" data-first="${st.sd_first ? "ssd" : "sd"}">${t(st.sd_first ? "mg_bo_ssd" : "mg_bo_sd")}</button></div>` : "";
