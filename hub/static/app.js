@@ -1504,9 +1504,13 @@ async function loadMigrate() {
       <span class="muted">(${new Date((L.ended || L.started) * 1000).toLocaleString()}${L.target ? "、" + esc(L.target) : ""})</span>
       ${L.error ? `<br>${esc(L.error)}` : ""}${st.running ? ` <a href="#" id="mg-follow">${t("mg_follow")}</a>` : ""}
       <details><summary>${t("mg_log")}</summary><pre class="log">${esc((L.log || []).join("\n"))}</pre></details></div>` : "";
-  const boHtml = L && L.state === "done" && st.from_sd ? `<div class="pwarn">${t("mg_still_sd").replace("%s", esc(st.boot_order || "?"))}
-      <div class="row"><button id="mg-bo">${t("mg_bo_btn")}</button></div></div>` : "";
-  if (!st.from_sd) { box.innerHTML = lastHtml + `<p class="muted">${t("mg_done").replace("%s", esc(st.boot_disk || st.root))}</p>`; return; }
+  // 起動の順番:いまの設定を読んで、押すと逆にする(SSD が先 ⇔ microSD が先)
+  const boLine = st.boot_order ? `<p>${t("mg_bo_now")}: <b>${esc(st.boot_order_text)}</b> <span class="muted">(BOOT_ORDER=${esc(st.boot_order)})</span></p>` : "";
+  const boBtn = st.boot_order ? `<div class="row"><button id="mg-bo" data-first="${st.sd_first ? "ssd" : "sd"}">${t(st.sd_first ? "mg_bo_ssd" : "mg_bo_sd")}</button></div>` : "";
+  const boHtml = L && L.state === "done" && st.from_sd ? `<div class="pwarn">${t(st.sd_first ? "mg_still_sd" : "mg_still_sd2")}${boLine}${boBtn}</div>` : "";
+  const bindBo = () => { const b = $("#mg-bo"); if (b) b.onclick = async () => {
+    try { const r = await post("/api/migrate/bootorder", {first: b.dataset.first}); showJob(r.job, loadMigrate); } catch (e) { toast(e.message); } }; };
+  if (!st.from_sd) { box.innerHTML = lastHtml + `<p class="muted">${t("mg_done").replace("%s", esc(st.boot_disk || st.root))}</p>` + (st.boot_order ? `<div>${boLine}${boBtn}<p class="muted">${t("mg_bo_note")}</p></div>` : ""); bindBo(); return; }
   if (st.running) { box.innerHTML = lastHtml; const f = $("#mg-follow");
     if (f) f.onclick = async e => { e.preventDefault(); const a = await api("/api/activity"); const j = a.find(x => x.title === "SSD への引っ越し"); if (j) showJob(j.id, loadMigrate); };
     return; }
@@ -1522,7 +1526,7 @@ async function loadMigrate() {
       <div class="row"><button class="warn" id="mg-go" ${ok.length ? "" : "disabled"}>${t("mg_btn")}</button></div>` : `<p>${t("mg_none")}</p>`}
     <div class="row"><button id="mg-reload">${t("mg_reload")}</button></div>` + (redo ? "</details>" : "");
   $("#mg-reload").onclick = loadMigrate;
-  if ($("#mg-bo")) $("#mg-bo").onclick = async () => { try { const r = await post("/api/migrate/bootorder"); showJob(r.job, loadMigrate); } catch (e) { toast(e.message); } };
+  bindBo();
   const sel = $("#mg-dev");
   if (!sel) return;
   const first = ok[0]; if (first) sel.value = first.path;

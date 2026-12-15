@@ -90,7 +90,8 @@ def status():
     lr = last()
     if lr and lr.get("state") == "running" and not _RUNNING:
         lr["state"] = "interrupted"     # 管理画面の再起動などで途中で止まった
-    return {"last": lr, "running": _RUNNING, "boot_order": current_boot_order() if lr and lr.get("state") == "done" else "", "root": root, "boot_disk": boot_disk, "from_sd": "mmcblk" in boot_disk, "used": used,
+    return {"last": lr, "running": _RUNNING, "boot_order": (bo := current_boot_order() if (lr and lr.get("state") == "done") or "mmcblk" not in boot_disk else ""),
+            "boot_order_text": order_text(bo), "sd_first": sd_first(bo), "root": root, "boot_disk": boot_disk, "from_sd": "mmcblk" in boot_disk, "used": used,
             "pi5": "Pi 5" in model, "model": model, "targets": cands}
 
 
@@ -179,8 +180,8 @@ def _rsync_once(job, src, dst, extra=()):
         raise RuntimeError(f"コピーが途中で止まりました(rsync {rc})")
 
 
-def _set_boot_order(job, pi5, nvme):
-    """EEPROM の起動の順番を「SSD(NVMe / USB)→ microSD」に。"""
+def _set_boot_order(job, pi5, nvme, sd_first=False):
+    """EEPROM の起動の順番を「SSD(NVMe / USB)→ microSD」に(sd_first なら microSD が先=初期値に戻す)。"""
     if not shutil.which("rpi-eeprom-config"):
         job.write("rpi-eeprom-config が無いので、起動の順番は変えませんでした")
         return
@@ -188,7 +189,9 @@ def _set_boot_order(job, pi5, nvme):
     conf = r.stdout
     # BOOT_ORDER は「右の桁から」試す(1 = microSD、4 = USB、6 = NVMe、f = 最初から繰り返す)。
     # Pi 5 の初期値 0xf461 は microSD → NVMe → USB なので、そのままだと microSD から起動してしまう
-    if pi5:
+    if sd_first:
+        order = "0xf461" if pi5 else "0xf41"     # 初期値:microSD → (NVMe →) USB
+    elif pi5:
         order = "0xf146" if nvme else "0xf164"   # NVMe → USB → microSD / USB → NVMe → microSD
     else:
         order = "0xf14"                          # Pi 4: USB → microSD
@@ -200,20 +203,38 @@ def _set_boot_order(job, pi5, nvme):
     with open(tmp, "w") as f:
         f.write("\n".join(lines) + "\n")
     rc, _ = _sh(job, ["rpi-eeprom-config", "--apply", tmp], check=False)
-    job.write("起動の順番を「SSD → microSD」にしました(次の再起動から)" if rc == 0 else "起動の順番は変えられませんでした(microSD を抜けば SSD から起動します)")
+    if rc == 0:
+        job.write(f"起動の順番を「{order_text(order)}」にしました(次の再起動から)")
+    else:
+        job.write("起動の順番は変えられませんでした")
+
+
+_BOOT_NAMES = {"1": "microSD", "4": "USB", "6": "NVMe", "2": "ネットワーク", "5": "USB(Pi 4 の場合 USB-C)", "7": "USB 2.0", "e": "停止"}
+
+
+def order_text(order):
+    """BOOT_ORDER(右の桁から試す)を「microSD → NVMe → USB」のような順に。"""
+    d = (order or "").lower().replace("0x", "")
+    names = [_BOOT_NAMES.get(c, c) for c in reversed(d) if c != "f"]
+    return " → ".join(names)
+
+
+def sd_first(order):
+    d = (order or "").lower().replace("0x", "")
+    return bool(d) and d[-1] == "1"
 
 
 LAST = "/var/lib/multi-frost-server/migrate-last.json"
 _RUNNING = False
 
 
-def boot_order_only(job):
-    """引っ越しは済んでいるのに microSD から起動するとき用:起動の順番だけ SSD を先にする。"""
+def boot_order_only(job, first="ssd"):
+    """起動の順番だけ変える(first="ssd":SSD を先に / "sd":microSD を先に)。"""
     st = status()
     lr = st.get("last") or {}
-    tgt = lr.get("target", "")
-    _set_boot_order(job, st["pi5"], tgt.startswith("/dev/nvme"))
-    job.write("電源を入れ直す(再起動する)と、SSD から起動します")
+    tgt = lr.get("target", "") or st.get("boot_disk", "")
+    _set_boot_order(job, st["pi5"], tgt.startswith("/dev/nvme"), sd_first=(first == "sd"))
+    job.write("電源を入れ直す(再起動する)と、" + ("microSD が挿してあれば microSD から" if first == "sd" else "SSD から") + "起動します")
 
 
 def current_boot_order():
