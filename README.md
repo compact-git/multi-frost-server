@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.91
+# Multi Frost Server v0.9.92
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -65,7 +65,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 Raspberry Pi OS Lite 64bit に新しく入れるのが前提です。64bit の ARM(aarch64)で Debian 13 trixie なら、既存の環境にも次の 1 行で入れられますが、動作は確かめておらず自己責任です(元に戻す手順はないので、先にバックアップを)。x86_64 には対応しません。
 
 ```
-curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.91/install.sh | sudo bash -s -- --tag v0.9.91
+curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.92/install.sh | sudo bash -s -- --tag v0.9.92
 ```
 
 - 80 番(管理画面)を使い、広告ブロックを ON にすると 53 番(Pi-hole)を使います(systemd-resolved の受け口を止め、Pi 自身の名前の引き方も変えます)
@@ -393,7 +393,7 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
   - **統合版の登録のやり直し**(カードの「設定」の playit.gg の欄):Geyser は playit.gg への登録番号を Pi の中に保存して使い回すため、playit.gg でエージェントやトンネルを作り直すと、統合版だけ古いトンネルに結びついたまま入れなくなります(2026-12 に実例。ゲームでは「Terracotta」)。SECRET_KEY や Geyser の設定を貼り替えて保存すると、キットがサーバーを止めて登録番号を退避し、起動し直して登録をやり直します。「設定」の playit.gg の欄に Geyser が実際に登録した名前と「統合版の登録をやり直す」ボタンを出します。統合版の参加アドレスと違うときは、カードの上にも知らせます。
   - カードに playit.gg につながっているかを出します。つながらないときは、Pi から playit.gg の本体(api.playit.gg)と中継サーバー(参加アドレスの〜.tun.ply.gg)に届くかを確かめて、原因の場所を出します。本体に届くのに中継サーバーに届かないときは、家のネットワーク機器(Wi-Fi のアクセスポイントや中継機、ルーター)で返事が止まっていることがあるので、電源の入れ直しを案内します(2026-12 に実例。家の他の機器からは届き、アクセスポイントの再起動で直った。Pi が Wi-Fi のときは有線をすすめる一言も添えます)。つながらない状態が 15 分続くと、playit を 10 分休ませてからやり直させます(1 時間に 1 回まで)。playit のプログラムは毎朝 4 時に最新か確かめ、新しければ playit のコンテナだけ作り直します。
   - カードの参加アドレスの欄は、playit.gg の画面のアドレスを「:ポート番号」ごと貼って構いません(ポートが無ければ Java 版 25565・統合版 19132。https:// や最後の / は外します)。表示用の欄で、つながり方には影響しません。
-  - **ポート開放**:ルーターで TCP 25565 と、TCP・UDP 両方の 19132 を Pi へ転送し、「参加者が入る名前」で参加してもらいます。家のグローバル IP アドレスが変わっても同じ名前で入れるよう、その下の**ダイナミック DNS(マイクラ用)**で、MyDNS.jp(おすすめ)・DuckDNS・No-IP / Dynu など(dyndns2 方式)・更新用の URL から選んで通知します(マイクラが ON のあいだ 5 分ごとに確かめ、IP が変わったときと 1 時間ごとに通知。パスワード・トークンは画面に出しません)。**VPN Frost SE を入れているときは、ダイナミック DNS は VPN Frost SE が受け持つ**ので、ここでは通知せず(設定は残します)、参加者は VPN Frost SE のサーバーのアドレスで入ります。参加者に自宅の IP アドレスが知られます。
+  - **ポート開放**:ルーターで TCP 25565 と、TCP・UDP 両方の 19132 を Pi へ転送し、「参加者が入る名前」で参加してもらいます。家のグローバル IP アドレスが変わっても同じ名前で入れるよう、その下の**ダイナミック DNS(マイクラ用)**で、MyDNS.jp(おすすめ)・DuckDNS・Cloudflare(自分のドメイン・API トークン。A / AAAA レコードを作る・書き換える、プロキシは自動でオフ)・No-IP / Dynu など(dyndns2 方式)・更新用の URL から選んで通知します(マイクラが ON のあいだ 5 分ごとに確かめ、IP が変わったときと 1 時間ごとに通知。パスワード・トークンは画面に出しません)。**VPN Frost SE を入れているときは、ダイナミック DNS は VPN Frost SE が受け持つ**ので、ここでは通知せず(設定は残します)、参加者は VPN Frost SE のサーバーのアドレスで入ります。参加者に自宅の IP アドレスが知られます。
   - **家の中だけ**
 - **バックアップと戻す**:毎朝5時に自動でバックアップします(「今すぐバックアップ」も可)。一覧の「戻す」で、そのときのワールド・ホワイトリスト・サーバー設定に戻せます。戻す前の状態も「…-before-restore」として自動でバックアップします。
 - **版**:ふつうは自動で最新版に更新します(新しい版が出ると、次にサーバーが起動し直したときに上がります)。カードの設定で「自動で最新版に更新する」を外すと、今の版で止められます。上げるときは版を書き換えて保存し、「再起動」を押します。いったん上げた版から古い版には戻せません。
@@ -512,10 +512,10 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 - 端末がないので、導入は「ブラウザで設定」の形で終わります。記録から**開くアドレスと設定コード**を拾い、カードに黄色の枠で出します(コードは `0600` で控え、初期設定が終わると消します)。忘れたときは「設定コードを出し直す」で導入をもう一度動かします。
 - 導入済みの判定は `/opt/vpn-frost-se/VERSION`、初期設定が済んだかは `/etc/vpn-frost-se/config.json` があり `/var/lib/vpn-frost-se/setup.json` がないこと。状態は `vfse status` から読みます。
 - スイッチの OFF は、VPN Frost SE のユニット(`vfse-*`)と strongSwan を止めます(VPN Frost SE が新しく入れた SoftEther VPN も止めます。もとからあった SoftEther は止めません)。設定・証明書・ユーザーは残ります。取り外しは、カードのいちばん下の「🗑 アンインストール」(`/opt/vpn-frost-se/uninstall.sh`、保存データのチェックを入れると `--purge`)。
-- **ダイナミック DNS**:VPN Frost SE が入っているあいだ(`/opt/vpn-frost-se/VERSION` がある。初期設定の前やスイッチ OFF でも)は、ダイナミック DNS は VPN Frost SE の受け持ちです。Multi Frost Server(マイクラ用)は何も通知せず、保存の API も 409 で断ります(設定は消さずに残し、VPN Frost SE を外したら元どおり通知します)。マイクラの設定には、VPN Frost SE のサーバーのアドレスと通知の状態(`vfse status` の `fqdn`・`ddns`。秘密の値は入っていません)を出します。VPN Frost SE は Let's Encrypt の DNS 認証にも同じアカウントを使うので、Let's Encrypt を使うなら MyDNS.jp か DuckDNS を選びます。
+- **ダイナミック DNS**:VPN Frost SE が入っているあいだ(`/opt/vpn-frost-se/VERSION` がある。初期設定の前やスイッチ OFF でも)は、ダイナミック DNS は VPN Frost SE の受け持ちです。Multi Frost Server(マイクラ用)は何も通知せず、保存の API も 409 で断ります(設定は消さずに残し、VPN Frost SE を外したら元どおり通知します)。マイクラの設定には、VPN Frost SE のサーバーのアドレスと通知の状態(`vfse status` の `fqdn`・`ddns`。秘密の値は入っていません)を出します。VPN Frost SE は Let's Encrypt の DNS 認証にも同じアカウントを使うので、Let's Encrypt を使うなら MyDNS.jp・DuckDNS・Cloudflare のどれかを選びます。
 - **Docker と VPN の中継**:Docker は FORWARD を DROP にするので、VPN の端末の範囲(`pool` と `tap_subnet`)を `DOCKER-USER` で許可します(`tools/mfs-docker-vpn`。Docker の起動後・管理画面の起動時・5 分ごと。コメント `mfs-vpn` 付きで、範囲が変わったら古い許可は外します。VPN を止めると全部外します)。
 - **VPN と MSS**:VPN のトンネルは 1 つのパケットに載る量が少ないため、Pi 自身(管理画面・Music Assistant・Pi-hole など)が VPN の端末へ大きいパケットのまま返すと、トンネルで分割・取りこぼしが起きて遅くなります。VPN Frost SE 側でも調整していますが、念のためキットでも VPN の端末の範囲との TCP の MSS を 1300 以下にそろえます(nftables の表 `inet mfs_vpn`。行き・帰りの両方。もともと小さければ触りません。VPN を止める・外すと表も消します)。
-- **Let's Encrypt** は MyDNS.jp か DuckDNS の DNS 認証を選びます(ほかのサービスでは 80 番での HTTP 認証になり、この管理画面とぶつかります)。
+- **Let's Encrypt** は MyDNS.jp・DuckDNS・Cloudflare の DNS 認証を選びます(ほかのサービスでは 80 番での HTTP 認証になり、この管理画面とぶつかります)。
 - **受け持ち**:ネットワーク(eth0・wlan0 の使う/使わない・IP アドレス・Wi-Fi の接続先)と Wi-Fi の見張りは Multi Frost Server、ダイナミック DNS は VPN Frost SE。VPN Frost SE の「ネットワーク」の画面では eth0・wlan0 は見るだけになり。eth0・wlan0 以外の USB の LAN などは VPN Frost SE で扱います。
 - 広告ブロック:VPN Frost SE は、何も指定しなければ、ルーター(DHCP)が配っている DNS を VPN の端末にも配ります。ルーターの DNS を Pi にしていれば、VPN の端末でも広告が止まります。ただし、DNS は初期設定のときに覚えたものを使い続けるので、初期設定のあとでルーターの DNS を Pi に変えたときだけ、カードに「VPN Frost SE の画面で DNS を入れ直す(空にして保存)」の案内が出ます。
 - 更新は VPN Frost SE の管理画面の「更新する」で行います。
@@ -533,7 +533,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.91 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.92 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -554,7 +554,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 - [ ] マイクラ:SECRET_KEY や Geyser の設定を貼り替えたとき、統合版の登録がやり直され、カードの「統合版の登録」が新しいトンネル名になること
 - [ ] フリーズの見張り:前回が正常に終わらなかったとき、`/var/lib/multi-frost-server/health.json` の unclean と画面に直前の状態が出ること
 - [ ] VPN Frost SE:カードのスイッチで導入 → 設定コードがカードに出る → ブラウザで初期設定 → VPN でつないだ端末から LAN の機器と外のサイトが開けること(だめなら `iptables -L DOCKER-USER -nv`)
-- [ ] マイクラのダイナミック DNS:VPN Frost SE が入っていない Pi で、ポート開放を選ぶと項目が出て、MyDNS・DuckDNS・No-IP などで通知できること。前の DDNS カードの設定が引き継がれること。playit.gg のときは出ないこと。VPN Frost SE を入れたら無効になり VPN Frost SE の名前が出て、通知が止まり、保存が 409 になること。外したら元どおり通知すること
+- [ ] マイクラのダイナミック DNS:VPN Frost SE が入っていない Pi で、ポート開放を選ぶと項目が出て、MyDNS・DuckDNS・Cloudflare・No-IP などで通知できること(Cloudflare は A レコードが家の IP・プロキシなしになること)。前の DDNS カードの設定が引き継がれること。playit.gg のときは出ないこと。VPN Frost SE を入れたら無効になり VPN Frost SE の名前が出て、通知が止まり、保存が 409 になること。外したら元どおり通知すること
 - [ ] Pi OS Lite trixie での `install.sh`(`docker.io` / `docker-compose` パッケージ)
 - [ ] Wi-Fi の見張り(切断 → 自動復旧)
 - [ ] 広告ブロック(Pi-hole)の起動・リスト登録・ルーターの DNS を向けたときのブロック

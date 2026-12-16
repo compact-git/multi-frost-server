@@ -899,7 +899,7 @@ async function mcDdns(card) {
   const ago = st => { if (!st || !st.time) return t("dd_never"); const m = Math.max(0, Math.round((Date.now() - Date.parse(st.time)) / 60000));
     return t("dd_ago").replace("%s", m < 60 ? m + t("dd_min") : Math.round(m / 60) + t("dd_hour")); };
   const stLine = st => st && st.time ? `<p class="muted">${t("dd_last")}: ${ago(st)} / IP: <code>${esc(st.ip || "—")}</code>${st.ip6 ? ` <code>${esc(st.ip6)}</code>` : ""}
-    <span class="chip ${st.ok ? "ok" : "ng"}">${st.ok ? "OK" : "NG"}</span>${!st.ok && st.results ? ` <span class="muted">${esc(Object.values(st.results).join(" / "))}</span>` : ""}</p>` : `<p class="muted">${t("dd_last")}: ${t("dd_never")}</p>`;
+    <span class="chip ${st.ok ? "ok" : "ng"}">${st.ok ? "OK" : "NG"}</span>${st.ok && st.results && Object.values(st.results).some(x => /proxy-off/.test(x)) ? ` <span class="muted">${t("dd_cf_proxyoff")}</span>` : ""}${!st.ok && st.results ? ` <span class="muted">${esc(Object.values(st.results).join(" / "))}</span>` : ""}</p>` : `<p class="muted">${t("dd_last")}: ${t("dd_never")}</p>`;
   if (d.blocked === "vfse") {
     const vui = `https://${IS_LAN_HOST ? host : (lanIp() || host)}:9443/`;
     const vd = d.vfse_ddns || {};
@@ -910,7 +910,7 @@ async function mcDdns(card) {
   }
   const svc = d.service !== "none" ? d.service : (d.guess || "none");
   const pw = has => has ? t("dd_pw_set") : "";
-  const sel = ["mydns", "duckdns", "dyndns2", "url", "none"].map(x => `<option value="${x}" ${x === svc ? "selected" : ""}>${t("dd_s_" + x)}</option>`).join("");
+  const sel = ["mydns", "duckdns", "cloudflare", "dyndns2", "url", "none"].map(x => `<option value="${x}" ${x === svc ? "selected" : ""}>${t("dd_s_" + x)}</option>`).join("");
   const preset = d.dyndns2_server === "api.dynu.com" ? "dynu" : d.dyndns2_server === "dynupdate.no-ip.com" || !d.dyndns2_server ? "noip" : "other";
   box.innerHTML = `<h4 style="margin:12px 0 4px">${t("dd_title")}</h4>
     <p class="muted">${t("dd_d")}</p>
@@ -920,6 +920,7 @@ async function mcDdns(card) {
     <div data-dds="mydns"><label>${t("dd_mydns_id")}<input data-dd="mydns_id" value="${esc(d.mydns_id)}"></label>
       <label>${t("dd_mydns_pw")}<input data-dd="mydns_password" type="password" placeholder="${esc(pw(d.mydns_has_password))}"></label></div>
     <div data-dds="duckdns"><label>${t("dd_duck_token")}<input data-dd="duckdns_token" type="password" placeholder="${esc(pw(d.duckdns_has_token))}"></label></div>
+    <div data-dds="cloudflare"><label>${t("dd_cf_token")}<input data-dd="cloudflare_token" type="password" autocomplete="off" placeholder="${esc(pw(d.cloudflare_has_token))}"></label></div>
     <div data-dds="dyndns2"><label>${t("dd_dyn_server")}<select data-dd-preset><option value="noip" ${preset === "noip" ? "selected" : ""}>No-IP(dynupdate.no-ip.com)</option>
         <option value="dynu" ${preset === "dynu" ? "selected" : ""}>Dynu(api.dynu.com)</option><option value="other" ${preset === "other" ? "selected" : ""}>${t("dd_other")}</option></select></label>
       <label data-dd-other class="${preset === "other" ? "" : "hidden"}">${t("dd_dyn_host")}<input data-dd="dyndns2_server" value="${esc(d.dyndns2_server)}"></label>
@@ -935,7 +936,7 @@ async function mcDdns(card) {
   const sync = () => {
     const v = q("service").value;
     box.querySelectorAll("[data-dds]").forEach(x => x.classList.toggle("hidden", x.dataset.dds !== v));
-    box.querySelector("[data-dd-v6wrap]").classList.toggle("hidden", !["mydns", "duckdns", "url"].includes(v));
+    box.querySelector("[data-dd-v6wrap]").classList.toggle("hidden", !["mydns", "duckdns", "cloudflare", "url"].includes(v));
     box.querySelector("[data-dd-url6]").classList.toggle("hidden", !(v === "url" && q("ipv6").checked));
     box.querySelector("[data-dd-hint]").textContent = t("dd_h_" + v);
   };

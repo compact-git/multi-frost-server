@@ -4,6 +4,7 @@
 いまのグローバル IP アドレスを知らせる。作りは VPN Frost SE(lib/vfse/dyndns.py、MIT・© compact)と同じ:
 - mydns   … MyDNS.jp(おすすめ)
 - duckdns … DuckDNS
+- cloudflare … Cloudflare で管理している自分のドメイン(API トークン)。A・AAAA を作る・書き換える(プロキシは必ずオフ)
 - dyndns2 … No-IP・Dynu など(dyndns2 方式)。IPv4 だけ
 - url     … サービスが案内する「更新用の URL」を開く({ip} / {ipv6} を置き換える。IPv4 用は 1 行に 1 つ、いくつでも)
 - none    … 使わない
@@ -20,18 +21,20 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
 from core import STATE_DIR, load_config, module_cfg, save_config
 
-SERVICES = ("mydns", "duckdns", "dyndns2", "url", "none")
+SERVICES = ("mydns", "duckdns", "cloudflare", "dyndns2", "url", "none")
 NOTIFY_INTERVAL = 3600          # IP が変わらなくても 1 時間ごとに通知する
 CHECK_EVERY = 300               # 確かめるのは 5 分ごと
 IP_CHECK_URLS = ["https://api.ipify.org", "https://ipv4.icanhazip.com", "https://checkip.amazonaws.com"]
 IP6_CHECK_URLS = ["https://api6.ipify.org", "https://ipv6.icanhazip.com"]
 MYDNS_NOTIFY = {"ipv4": "https://ipv4.mydns.jp/login.html", "ipv6": "https://ipv6.mydns.jp/login.html"}
 DUCKDNS_UPDATE = "https://www.duckdns.org/update"
+CF_API = "https://api.cloudflare.com/client/v4"
 DYNDNS2_PRESETS = {"noip": "dynupdate.no-ip.com", "dynu": "api.dynu.com"}
 SUFFIX_HINTS = (
     ("mydns.jp", "mydns", ""),
@@ -41,7 +44,7 @@ SUFFIX_HINTS = (
     (".dynu.net", "dyndns2", "dynu"), (".freeddns.org", "dyndns2", "dynu"), (".mywire.org", "dyndns2", "dynu"),
 )
 STATUS = os.path.join(STATE_DIR, "mc-ddns.json")
-SECRETS = ("mydns_password", "duckdns_token", "dyndns2_password")
+SECRETS = ("mydns_password", "duckdns_token", "cloudflare_token", "dyndns2_password")
 _LOCK = threading.Lock()
 
 
@@ -69,7 +72,7 @@ def settings(cfg=None):
     d = dict(cfg.get("mc_ddns") or _migrate(cfg))
     if d.get("service") not in SERVICES:
         d["service"] = "none"
-    for k, v in (("mydns_id", ""), ("mydns_password", ""), ("duckdns_token", ""),
+    for k, v in (("mydns_id", ""), ("mydns_password", ""), ("duckdns_token", ""), ("cloudflare_token", ""),
                  ("dyndns2_server", DYNDNS2_PRESETS["noip"]), ("dyndns2_user", ""), ("dyndns2_password", ""),
                  ("url4", ""), ("url6", ""), ("ipv6", False)):
         d.setdefault(k, v)
@@ -103,11 +106,22 @@ def configured(d, name):
         return bool(d["mydns_id"] and d["mydns_password"])
     if s == "duckdns":
         return bool(d["duckdns_token"] and duck_domain(name))
+    if s == "cloudflare":
+        return bool(d["cloudflare_token"] and "." in (name or "") and not _is_ip(name))
     if s == "dyndns2":
         return bool(d["dyndns2_server"] and d["dyndns2_user"] and d["dyndns2_password"] and name)
     if s == "url":
         return bool(d["url4"].strip() or d["url6"].strip())
     return False
+
+
+def _is_ip(s):
+    import ipaddress
+    try:
+        ipaddress.ip_address(s or "")
+        return True
+    except ValueError:
+        return False
 
 
 def _mask_url(u):
@@ -151,7 +165,7 @@ def view():
     d, name = settings(cfg), fqdn(cfg)
     out = {"service": d["service"], "name": name, "ipv6": bool(d["ipv6"]),
            "mydns_id": d["mydns_id"], "mydns_has_password": bool(d["mydns_password"]),
-           "duckdns_has_token": bool(d["duckdns_token"]),
+           "duckdns_has_token": bool(d["duckdns_token"]), "cloudflare_has_token": bool(d["cloudflare_token"]),
            "dyndns2_server": d["dyndns2_server"], "dyndns2_user": d["dyndns2_user"],
            "dyndns2_has_password": bool(d["dyndns2_password"]),
            "url4": "\n".join(_mask_url(u) for u in d["url4"].splitlines() if u.strip()),
@@ -186,7 +200,11 @@ def save(data):
     for k in ("url4", "url6"):           # 伏せて出したもの(●●●●)がそのまま返ってきたら、今の値のまま
         if k in data and "●" not in (data.get(k) or ""):
             d[k] = "\n".join(u.strip() for u in (data[k] or "").splitlines() if u.strip())
-    d["ipv6"] = bool(data.get("ipv6")) and svc in ("mydns", "duckdns", "url")
+    d["ipv6"] = bool(data.get("ipv6")) and svc in ("mydns", "duckdns", "cloudflare", "url")
+    if svc == "cloudflare" and (not name or "." not in name or _is_ip(name)):
+        raise ValueError("Cloudflare を使うときは、マイクラの「公開する名前」を自分のドメインの名前(例: mc.example.com)にしてください(IP アドレスでは使えません)")
+    if svc == "cloudflare" and not d["cloudflare_token"]:
+        raise ValueError("Cloudflare の API トークンを入れてください")
     if svc == "duckdns" and not name.lower().endswith(".duckdns.org"):
         raise ValueError("DuckDNS を使うときは、マイクラの「公開する名前」を 〇〇.duckdns.org にしてください")
     if svc == "url":
@@ -200,11 +218,57 @@ def save(data):
 
 
 # ---------------------------------------------------------------- 通信
-def _get(url, headers=None, timeout=20):
+def _get(url, headers=None, timeout=20, data=None, method=None):
     h = {"User-Agent": "multi-frost-server"}
     h.update(headers or {})
-    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
+    req = urllib.request.Request(url, headers=h, data=data, method=method)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.status, r.read().decode("utf-8", "replace")
+
+
+# ---------------------------------------------------------------- Cloudflare(VPN Frost SE の lib/vfse/dyndns.py と同じ作り)
+def _cf(token, method, path, body=None):
+    """Cloudflare の API を呼ぶ。失敗したら RuntimeError(Cloudflare の理由つき)。"""
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+    try:
+        _code, text = _get(CF_API + path, headers=headers, data=data, method=method, timeout=30)
+    except urllib.error.HTTPError as e:      # 4xx も本文の JSON から理由を取る
+        text = e.read().decode("utf-8", "replace")
+    try:
+        j = json.loads(text)
+    except ValueError:
+        raise RuntimeError("Cloudflare: %s" % text[:60])
+    if not j.get("success"):
+        errs = j.get("errors") or [{}]
+        raise RuntimeError("Cloudflare: %s" % (errs[0].get("message") or "error")[:80])
+    return j.get("result")
+
+
+def cf_zone(token, name):
+    """名前(mc.example.co.jp)が入っているゾーンの ID。後ろから順に探す(利用者にゾーン ID を入れさせない)。"""
+    parts = (name or "").strip(".").lower().split(".")
+    for i in range(len(parts) - 1):
+        res = _cf(token, "GET", "/zones?" + urllib.parse.urlencode({"name": ".".join(parts[i:])}))
+        if res:
+            return res[0]["id"]
+    raise RuntimeError("Cloudflare: zone not found for %s" % name)
+
+
+def cf_set(token, name, rtype, content, ttl=1):
+    """name の rtype(A・AAAA)のレコードを content にする(なければ作る)。プロキシ(オレンジの雲)は必ずオフ。
+    戻り値: "ok"(プロキシをオフにしたときは "ok proxy-off")"""
+    zid = cf_zone(token, name)
+    recs = _cf(token, "GET", "/zones/%s/dns_records?%s" % (zid, urllib.parse.urlencode({"type": rtype, "name": name})))
+    body = {"type": rtype, "name": name, "content": content, "ttl": ttl, "proxied": False}
+    if not recs:
+        _cf(token, "POST", "/zones/%s/dns_records" % zid, body)
+        return "ok"
+    r = recs[0]
+    if r.get("content") == content and not r.get("proxied"):
+        return "ok"
+    _cf(token, "PATCH", "/zones/%s/dns_records/%s" % (zid, r["id"]), body)
+    return "ok proxy-off" if r.get("proxied") else "ok"
 
 
 def _basic(user, pw):
@@ -238,6 +302,10 @@ def _send(d, name, kind, ip):
         code, body = _get(DUCKDNS_UPDATE + "?" + urllib.parse.urlencode(q))
         ok = code == 200 and body.strip().startswith("OK")
         return ok, "ok" if ok else (body.strip()[:40] or "failed")
+    if s == "cloudflare":
+        if not ip:
+            return False, "no ip"
+        return True, cf_set(d["cloudflare_token"], name, "AAAA" if kind == "ipv6" else "A", ip)
     if s == "dyndns2":
         if kind == "ipv6":
             return True, "skip"

@@ -46,10 +46,21 @@
   <tr><th>サービス</th><th>入れるもの</th><th>メモ</th></tr>
   <tr><td><b>MyDNS.jp(おすすめ)</b></td><td>マスター ID・パスワード</td><td>無料・日本語。VPN Frost SE では Let's Encrypt の DNS 認証にも使えます</td></tr>
   <tr><td>DuckDNS</td><td>トークン(名前は 〇〇.duckdns.org)</td><td>無料。Let's Encrypt の DNS 認証にも使えます</td></tr>
+  <tr><td>Cloudflare(自分のドメイン)</td><td>API トークン(名前は自分のドメインの名前。例 <code>mc.example.com</code>)</td><td>DNS を Cloudflare で管理している独自ドメインの人向け。名前の A(と AAAA)レコードをキットが作り・書き換えます。プロキシ(オレンジの雲)は自動でオフ。VPN Frost SE では Let's Encrypt の DNS 認証にも使えます</td></tr>
   <tr><td>No-IP・Dynu など(dyndns2 方式)</td><td>更新サーバー・ユーザー名・パスワード</td><td>IP の通知だけ。No-IP の無料の名前は 30 日ごとに確認の操作が要ります</td></tr>
   <tr><td>更新用の URL を開く</td><td>サービスが案内する URL({ip} が IP アドレスに置き換わる)</td><td>そのほかのサービス用。IP の通知だけ</td></tr>
   <tr><td>使わない</td><td>—</td><td>固定のグローバル IP がある、ルーターが知らせている、など</td></tr>
 </table></div>
+<div class="glass note">
+  <p><b>Cloudflare の API トークンの作り方</b></p>
+  <ol>
+    <li>Cloudflare の管理画面(dash.cloudflare.com)で、右上の人のアイコン →「プロフィール」→「API トークン」→「トークンを作成」。</li>
+    <li>「カスタム トークンを作成する」を選び、権限に <b>「Zone - DNS - 編集」</b>と<b>「Zone - Zone - 読み取り」</b>の 2 つを付けます。</li>
+    <li>「ゾーン リソース」は「特定のゾーン」にして、使うドメインだけを選びます(ほかのドメインは触れないようにする)。</li>
+    <li>作ったトークンを、マイクラの設定(または VPN Frost SE の設定)の「API トークン」に貼ります。トークンは作ったときにしか見られないので、控えておくか、なくしたら作り直します。</li>
+  </ol>
+  <p class="muted">Cloudflare は名前を家の IP アドレスに向けるだけで、ポートは開けません。ルーターでのポート開放(マイクラなら TCP 25565・TCP/UDP 19132)は別に要ります。ポートを開けられない回線では、マイクラは playit.gg を使ってください(マイクラの通信を Cloudflare のプロキシで中継することは、無料の範囲ではできません)。</p>
+</div>
 
 <h2 id="vpn">🛡 VPN(VPN Frost SE)とは</h2>
 <p>外にいるスマホやパソコンを、<b>家のネットワークにいるのと同じ状態</b>にする仕組みです。つないでいるあいだは、管理画面・NAS・地デジ・Jellyfin・家族向けのページなど、<b>家の中で使えるものがすべて</b>そのまま使えます。通信は暗号化されます。</p>
@@ -57,7 +68,7 @@
 <ol class="steps">
   <li>VPN のカードのスイッチを ON にします(Pi 5 で 10 分前後)。</li>
   <li>カードの黄色い枠に、開くアドレスと<b>設定コード</b>が出ます。家の中のパソコンかスマホでそのアドレスを開き、コードを入れて初期設定をします(管理パスワード・サーバーのアドレス・証明書)。<br>
-    <span class="muted">サーバーのアドレスには、ダイナミック DNS の名前を使います(<b>MyDNS.jp がおすすめ</b>)。Let's Encrypt の証明書にするときは、MyDNS.jp か DuckDNS を選びます(ほかのサービスでは 80 番での認証になり、この管理画面とぶつかります)。</span></li>
+    <span class="muted">サーバーのアドレスには、ダイナミック DNS の名前を使います(<b>MyDNS.jp がおすすめ</b>)。Let's Encrypt の証明書にするときは、MyDNS.jp・DuckDNS・Cloudflare のどれかを選びます(ほかのサービスでは 80 番での認証になり、この管理画面とぶつかります)。</span></li>
   <li>ルーターで <b>UDP 500 と 4500</b> を Pi に転送します。</li>
   <li>VPN Frost SE の画面でユーザーを作り、端末に設定を入れます。</li>
 </ol>
