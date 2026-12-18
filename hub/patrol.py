@@ -130,10 +130,75 @@ def env(cfg):
     }
 
 
+def _port_users():
+    """8585 番を外に出している、キットの外のコンテナ。[(名前, compose のプロジェクト, 作業フォルダ)]"""
+    import subprocess
+    out = subprocess.run(["docker", "ps", "--filter", f"publish={PORT}", "--format",
+                          '{{.Names}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}'],
+                         capture_output=True, text=True).stdout
+    res = []
+    for ln in out.splitlines():
+        parts = (ln.split("\t") + ["", "", ""])[:3]
+        if parts[1] != "mfs-patrol":
+            res.append(tuple(parts))
+    return res
+
+
+def _is_standalone(name, project, wdir):
+    if name == "pfs-app" or project == "patrol-frost":
+        return True
+    w = wdir or ""
+    return bool(w) and os.path.exists(os.path.join(w, "compose.yml")) and os.path.isdir(os.path.join(w, "app", "patrol"))
+
+
+def _has_accounts(d):
+    return os.path.exists(os.path.join(d, "app", "patrol.db")) or os.path.exists(os.path.join(d, "app", "secret.key"))
+
+
+def take_over(job, cfg):
+    """単体で入れた Patrol Frost Server(install.sh、/opt/patrol-frost-server)が 8585 番を使っていたら、
+    止めて、データ(アカウント・鍵・学習データ・管理パスワード)をキットへ引き継ぐ。元のフォルダは消さない。"""
+    import subprocess
+    from core import run
+    users = _port_users()
+    if not users:
+        return
+    others = [u for u in users if not _is_standalone(*u)]
+    if others:
+        raise RuntimeError(f"ポート {PORT} をほかのソフト({', '.join(u[0] for u in others)})が使っています。"
+                           "そのソフトを止めるか、ポートを変えてから、もう一度 ON にしてください")
+    for name, project, wdir in users:
+        if job:
+            job.write(f"単体で入れた Patrol Frost Server({name}、{wdir or '場所不明'})が動いているので、止めてキットに引き継ぎます")
+        if wdir and os.path.exists(os.path.join(wdir, "compose.yml")):
+            run(["docker", "compose", "-p", project or "patrol-frost", "down"], job, check=False, cwd=wdir)
+        else:
+            run(["docker", "rm", "-f", name], job, check=False)
+            subprocess.run(["docker", "rm", "-f", name.rsplit("-", 1)[0] + "-filter"], capture_output=True)
+        old = os.path.join(wdir, "data") if wdir else ""
+        if old and _has_accounts(old) and not _has_accounts(DATA):
+            if job:
+                job.write(f"データを引き継ぎます({old} → {DATA}。元のデータは残します)")
+            import modules
+            if os.path.exists(env_path_safe()):
+                modules.compose(job, "patrol", "down")       # 書きかけの学習データを入れ替えるため、キットの側も止める
+            shutil.rmtree(DATA, ignore_errors=True)
+            run(["cp", "-a", old, DATA], job)
+        if job and wdir:
+            job.write(f"単体版のフォルダ {wdir} はそのまま残しています。引き継ぎを確かめたら消してかまいません"
+                      f"(sudo rm -rf {wdir})")
+
+
+def env_path_safe():
+    import modules
+    return modules.env_path("patrol")
+
+
 def apply(job, cfg):
     """有効にする・設定を変えた・版が上がったとき:ソースを置き、コンテナを作って起動する。"""
     import modules
     fetch(job)
+    take_over(job, cfg)
     os.makedirs(os.path.join(DATA, "app"), exist_ok=True)
     os.makedirs(os.path.join(DATA, "filter"), exist_ok=True)
     modules.write_env("patrol", env(cfg))
