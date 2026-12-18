@@ -112,3 +112,6 @@ html { background: var(--bg); }
 button.btn { font: inherit; font-weight: 700; cursor: pointer; }
 [data-copied] { align-self: center; }
 #install-cmd { white-space: pre-wrap; word-break: break-all; }
+dl.faq dt { font-weight: 700; margin-top: 14px; }
+dl.faq dt::before { content: "Q. "; color: var(--accent); }
+dl.faq dd { margin: 4px 0 0 1.4em; }

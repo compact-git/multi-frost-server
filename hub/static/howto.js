@@ -146,6 +146,7 @@ howto_music:`<ol>
 <p class="muted"><b>クラウドストレージ(<code>/srv/mfs-cloud/…</code>)のフォルダーは、音楽フォルダーにしないでください。</b>Music Assistant は曲を 1 曲ずつ読んで調べるため、クラウドだと読み込みが詰まって Pi 全体が重くなり、ネットワークまで止まることがあります。曲は NAS のディスクに置いてください。どうしても使うときは、Music Assistant の Music sources でそのフォルダーの提供元を開き、自動で読み直す間隔(Sync interval など)を長くするか止めて、曲を足したときだけメニューの「Sync now」で読み直します。</p>`,
 
 howto_irl:`<p>スマホ(外出先のモバイル回線)から送った映像を Pi が受け取り、家のパソコンの OBS へ渡します。OBS で字幕(Cast Frost Web など)や効果を重ねて配信します。電波が切れたときは、キットが OBS のシーンを自動で切り替えます(NOALBS と同じ働き)。</p>
+<p><b>流れ</b>:スマホ → Pi(この機能)→ 家の OBS(字幕・効果を重ねる)→ Twitch などの配信サイト。<b>スマホのアプリは配信サイトではなく Pi へ送り、配信は家の OBS から始めます</b>。そのため OBS 側の準備(下の 4〜6)が要ります。</p>
 <p><b>SRTLA が要るのはどんなとき?</b> SRTLA は、<b>回線を何本か束ねて 1 本の配信として送る</b>方式です。次の 2 つがそろうときだけ使います。それ以外は SRT(または RTMP)で十分なので、OFF のままでかまいません(UDP 5000 も開けなくてよい)。</p>
 <table class="nettable"><tr><th>組み合わせ</th><th>SRTLA</th><th>送り方</th></tr>
 <tr><td>PRISM Live(どの回線でも)</td><td>要らない(使えない)</td><td>RTMP</td></tr>
@@ -155,21 +156,36 @@ howto_irl:`<p>スマホ(外出先のモバイル回線)から送った映像を 
 <p class="muted">束ねると、1 本が途切れても残りの回線で送り続けられるため、移動しながらの配信や混んだ場所(イベント会場など)で切れにくくなります。束ねる回線は、別の会社(キャリア)のものにすると効果が大きいです。</p>
 <ol>
 <li><b>ON にする</b>:MediaMTX(中継サーバー)を入れます(数分)。SRTLA を使うときは「SRTLA を使う」を ON にして保存すると、受け口を Pi の上で組み立てます(初回は 10 分ほど)。</li>
-<li><b>ルーターでポートを開ける</b>(外から送るため):<b>TCP 1935</b>(RTMP)、<b>UDP 8890</b>(SRT)、SRTLA を使うなら <b>UDP 5000</b>。転送先は Pi のアドレス。VPN 経由で送るなら開けなくてかまいません(ただし VPN は回線の切り替えに弱いので、外では直接送るのがおすすめ)。</li>
-<li><b>スマホのアプリに入れる</b>:カードの「送り先」をコピーして入れます。
-  <ul><li><b>PRISM Live</b>(RTMP だけ):「カスタム RTMP」に<b>サーバー</b>と<b>ストリームキー</b>を分けて入れます。</li>
-  <li><b>Moblin</b>(iPhone)・<b>IRL Pro</b>・<b>IRLEX</b>(Android):SRT か SRTLA のアドレスを丸ごと入れます。複数の回線(Wi-Fi+モバイル、2 枚の SIM)を束ねるなら SRTLA。</li>
-  <li><b>Larix Broadcaster</b>:SRT のアドレスを入れます(SRTLA は使えません)。</li></ul>
-  パスワードはアドレスに入っています。漏れたら「パスワードを作り直す」で変え、アプリにも入れ直します。</li>
-<li><b>OBS で受ける</b>:シーンを 3 つ作ります(名前は設定で変えられます)。
-  <ul><li>「<b>IRL LIVE</b>」:<b>メディアソース</b>を足し、「ローカルファイル」を外して、入力にカードの「OBS で受けるアドレス」(SRT がおすすめ)を入れます。「再接続の遅延」は 1〜2 秒に。この上に Cast Frost Web などのブラウザソースを重ねます。</li>
-  <li>「<b>IRL LOW</b>」:同じメディアソースを入れ、「電波が弱いです」などの表示を重ねます。</li>
-  <li>「<b>IRL BRB</b>」:待ち画面(画像や動画、BGM)。</li></ul>
-  Pi は、スマホの映像が止まっても OBS への出口を閉じません(止まっているあいだは黒い画面と無音を流し続けます)。そのため OBS のメディアソースが切れたままになりません。</li>
-<li><b>OBS とつなぐ</b>:OBS の「ツール → WebSocket サーバー設定」で「WebSocket サーバーを有効にする」を ON にし、パスワードを控えます。カードの「OBS のパソコン」にそのパソコンのアドレス、ポート(既定 4455)、パスワードを入れて「OBS につないで確かめる」。シーンとメディアソースの名前が選べるようになります。</li>
-<li><b>配信する</b>:OBS で「IRL LIVE」を表示して配信を始めます。映像が弱くなると「IRL LOW」、途切れると「IRL BRB」へ、戻れば「IRL LIVE」へ切り替わります。<b>この 3 つ以外のシーンを出しているときは切り替えません</b>(普段の配信の邪魔をしません)。また既定では、OBS が配信か録画をしているときだけ切り替えます。</li></ol>
-<p class="muted">切り替えのたび(と 10 秒ごと)に、OBS の WebSocket へ「カスタム イベント」(<code>source: "multi-frost-server", type: "irl"</code>、状態と速さ)を流します。Cast Frost Web など、OBS につないでいるアプリが受け取って、自分の画面に効果を出せます。</p>
-<p class="muted">Pi の中では、受けた映像を作り直さず(再エンコードしない)そのまま渡すので、Pi の負担は小さいです。スマホ側の設定は 1080p・30fps・4〜6Mbps くらいからが目安です。HLS は 8887 番(8888 番は EPGStation が使っています)。</p>`,
+<li><b>ルーターでポートを転送する</b>(外から送るため。<b>これを忘れると外からつながりません</b>):転送先は Pi のアドレス。
+  <ul><li><b>PRISM Live など RTMP だけ</b>なら <b>TCP 1935 だけ</b>でかまいません。</li>
+  <li>SRT を使うなら <b>UDP 8890</b>、SRTLA を使うなら <b>UDP 5000</b> も。</li>
+  <li>家の OBS が Pi から受ける分は家の中だけなので、開けなくてかまいません。</li>
+  <li>ヤマハのルーター(RTX など)の例:<code>nat descriptor masquerade static 1000 21 &lt;Pi のアドレス&gt; tcp 1935</code>(1000 は NAT の番号、21 は空いている番号。IP フィルターで絞っているなら、外からの TCP 1935 を通す行も)。</li>
+  <li>VPN でつないで送るなら転送は要りません(ただし VPN は回線の切り替えに弱いので、外では直接送るのがおすすめ)。</li></ul></li>
+<li><b>スマホのアプリに入れる</b>:カードの「スマホから送る」をコピーして入れます。
+  <ul><li><b>PRISM Live</b>(RTMP だけ):「カスタム RTMP」に<b>サーバー URL</b>と<b>ストリームキー</b>を分けて入れます。</li>
+  <li><b>Moblin</b>(iPhone)・<b>IRL Pro</b>・<b>IRLEX</b>(Android):SRT か SRTLA のアドレスを丸ごと入れます。</li>
+  <li><b>Larix Broadcaster</b>:SRT のアドレスを入れます(SRTLA は使えません)。</li>
+  <li>映像の速さ(ビットレート)は <b>2,500〜4,000 kbps</b> くらいに。低すぎる(とくに動きの少ない画面)と、つながっていても「LOW」になり続けます(下の Q&A)。</li></ul>
+  パスワードはアドレスに入っています。漏れたら「パスワードを作り直す」で変え、アプリにも入れ直します。外向きのアドレスで試すときは、<b>スマホの Wi-Fi を切ってモバイル回線で</b>(家の Wi-Fi からだと、ルーターが折り返さずにつながらないことがあります)。家の中で試すだけなら「家の中・VPN から」のアドレスを使えば、ポートの転送なしで届きます。</li>
+<li><b>OBS の WebSocket を有効にする</b>:OBS の「ツール → WebSocket サーバー設定」で「WebSocket サーバーを有効にする」に ✓。「接続情報を表示」でパスワードを控えます。</li>
+<li><b>OBS にシーンを 3 つ作る</b>:OBS の左下の「シーン」の枠の「+」を押し、名前を <b>IRL LIVE</b>・<b>IRL LOW</b>・<b>IRL BRB</b> にして作ります(名前はカードの設定と同じに。変えたいときは設定で変えられます)。
+  <ul><li>「<b>IRL LIVE</b>」:「ソース」の枠の「+」→「<b>メディアソース</b>」を足し、「ローカルファイル」の ✓ を外して、「入力」にカードの「OBS で受ける」のアドレス(SRT がおすすめ)を貼ります。「再接続の遅延」は 1〜2 秒、「ソースがアクティブになったときに再生を再開する」に ✓。この上に Cast Frost Web などのブラウザソースを重ねます。</li>
+  <li>「<b>IRL LOW</b>」:IRL LIVE のメディアソースを右クリック →「コピー」、IRL LOW の「ソース」の枠で右クリック →「<b>貼り付け(参照)</b>」。その上に「テキスト」などで「電波が弱いです」と重ねます。</li>
+  <li>「<b>IRL BRB</b>」:待ち画面(「画像」や、ローカルファイルの「メディアソース」で動画・BGM)。</li></ul></li>
+<li><b>キットと OBS をつなぐ</b>:カードの設定の「OBS のパソコン」に OBS のパソコンのアドレス、ポート(既定 4455)、4 で控えたパスワードを入れて保存し、「OBS につないで確かめる」が ✅ になれば準備完了。シーンとメディアソースの名前も選べるようになります。</li>
+<li><b>配信する</b>:OBS で「IRL LIVE」を表示して<b>OBS の「配信開始」</b>を押し、スマホのアプリで送り始めます。映像が弱くなると「IRL LOW」、途切れると「IRL BRB」へ、戻れば「IRL LIVE」へ自動で切り替わります(既定:800 kbps 未満が 3 秒で LOW、途切れが 3 秒で BRB、戻って 5 秒で LIVE)。</li></ol>
+<p><b>よくある質問</b></p>
+<ul>
+<li><b>Q. 外のスマホからつながらない</b> → ルーターのポートの転送(2)を確かめてください。家の Wi-Fi のまま外向きのアドレスに送っていないかも確かめます。それでもだめなら、送った直後に Pi で <code>sudo docker logs --tail 30 mfs-irl-mediamtx</code> を見ると、Pi まで届いているか・パスワードで断られたかが分かります。</li>
+<li><b>Q. 電波を切ってもシーンが切り替わらない</b> → 自動で切り替えるのは、①「OBS につないで確かめる」が ✅、②<b>OBS が配信中か録画中</b>、③OBS で IRL の 3 つのシーンのどれかを表示中、の 3 つがそろったときだけです(普段の配信の邪魔をしないため)。カードに「配信していないので切り替えない」と出ていたら ② です。</li>
+<li><b>Q. 配信しないで切り替えを試したい</b> → OBS で「<b>録画開始</b>」を押せば、配信中と同じに切り替わります(終わったら録画を止めてファイルを消せば OK)。または設定の「OBS が配信(または録画)しているときだけ切り替える」を OFF に(試したら ON に戻すのがおすすめ)。</li>
+<li><b>Q. 電波を切ると、メディアソースが黒い画面(音なし)になる</b> → 正常です。Pi はスマホが止まっても OBS への出口を閉じず、黒い画面と無音を流し続けます(そのため、スマホが戻れば自動で映像も戻ります)。視聴者に黒い画面を見せないために、BRB のシーンへ自動で切り替えます。</li>
+<li><b>Q. つながっているのに「LOW」のまま</b> → スマホのアプリのビットレートが低い(または動きの少ない画面でデータが少ない)ためです。アプリの映像の速さを 2,500〜4,000 kbps くらいに上げるか、設定の「LOW にするビットレート」(既定 800)を下げてください。カードに今の受信の速さが出ます。</li>
+<li><b>Q. Cast Frost Web が反応しない</b> → Cast Frost Web は、キットが OBS に流す知らせ(カスタム イベント)を受けて効果を出します。OBS の WebSocket につながっていて、その知らせに対応した版であることが必要です。また、上の「シーンが切り替わらない」と同じ条件(OBS が配信中か録画中)のときだけ知らせを出します。</li>
+<li><b>Q. OBS だけ(Cast Frost Web なし)だと?</b> → シーンの自動切り替えは動きます。画面に出るのは、それぞれのシーンに置いたもの(待ち画面の画像・動画・BGM・文字)だけで、状態に合わせて変わる演出は出ません。BRB 中も字幕やコメントを出したいときは、そのブラウザソースを「IRL BRB」にも入れておきます。</li></ul>
+<p class="muted">切り替えのたび(と 10 秒ごと)に、OBS の WebSocket へ「カスタム イベント」(<code>source: "multi-frost-server", type: "irl"</code>、状態と速さ)を流します。</p>
+<p class="muted">Pi の中では、受けた映像を作り直さず(再エンコードしない)そのまま渡すので、Pi の負担は小さいです。スマホ側の設定は 1080p・30fps・2,500〜6,000kbps くらいが目安です。HLS は 8887 番(8888 番は EPGStation が使っています)。</p>`,
 howto_patrol:`<p>家族それぞれのメールボックスを Pi が数分おきに監視して、迷惑メールを片付けます。メールソフトやスマホの設定は変えずに使えます(Pi が横からメールボックスを見ます)。中身は別に公開している「Patrol Frost Server」で、判定には rspamd(点数・ブラックリスト・なりすまし確認・利用者ごとの学習)を使います。</p>
 <ol>
 <li><b>ON にする</b>:Pi の上でコンテナを組み立てて起動します(はじめては 10 分ほど)。</li>
@@ -278,23 +294,27 @@ howto_music:`<ol><li>Turn ON Pi audio output first and choose the default speake
 <p><b>YouTube Music</b> (<b>Premium accounts only</b>): Google removed OAuth for YouTube Music, so paste a browser <b>Cookie</b>. In a Chrome incognito window sign in to <code>music.youtube.com</code>, open DevTools (F12) → <b>Network</b>, filter <code>/browse</code>, open a library playlist, select the request and copy the whole <b>cookie</b> value from <b>Request Headers</b> (no extra spaces; it must contain <code>__Secure-3PAPISID</code>), then close the incognito window. In Music Assistant: Settings → Music sources → + Add a music source → "YouTube Music"; fill in <b>Username</b> (Gmail or brand account ID) and <b>Login Cookie</b>, leave <b>PO Token Server URL</b> as <code>http://127.0.0.1:4416</code> (the kit runs the PO Token server on the Pi), and save. Cookies expire; if playback fails or the log shows "401: Unauthorized", copy a new cookie.</p>
 <p class="muted">The PO Token server must match the component Music Assistant installs when adding YouTube Music; the kit checks every 30 minutes and matches it automatically. If playback fails right after adding, try again after a while.</p>
 <p class="muted"><b>Do not use cloud storage folders (<code>/srv/mfs-cloud/…</code>) as music folders.</b> Music Assistant reads every file, which can stall the cloud mount and slow down the whole Pi, even the network. If you must, lengthen or turn off the provider's automatic sync interval and use "Sync now" after adding music.</p>`,
-howto_irl:`<p>The Pi receives video sent from a phone (mobile data, away from home) and passes it to OBS on your home PC, where you add captions (Cast Frost Web etc.) and effects and stream. When the signal drops, the kit switches OBS scenes automatically (like NOALBS).</p>
-<p><b>When do you need SRTLA?</b> SRTLA <b>bonds several connections into one stream</b>. Use it only when both apply; otherwise SRT (or RTMP) is enough, so leave it OFF (no need to open UDP 5000).</p>
-<table class="nettable"><tr><th>Combination</th><th>SRTLA</th><th>Send with</th></tr>
-<tr><td>PRISM Live (any connection)</td><td>Not needed (not supported)</td><td>RTMP</td></tr>
-<tr><td>Larix Broadcaster (any connection)</td><td>Not needed (not supported)</td><td>SRT</td></tr>
-<tr><td>Moblin, IRL Pro, IRLEX with one connection (phone mobile data only)</td><td>Not needed</td><td>SRT</td></tr>
-<tr><td>Moblin, IRL Pro, IRLEX with two or more connections (mobile data + pocket Wi-Fi, a second SIM, another tethered phone, a USB LTE dongle, etc.)</td><td><b>Needed</b></td><td>SRTLA</td></tr></table>
-<p class="muted">With bonding, the stream keeps going when one connection drops, which helps when moving or in crowded places. Connections from different carriers help the most.</p>
+howto_irl:`<p>The Pi receives video sent from a phone (mobile data, away from home) and passes it to OBS on your home PC, where you add captions (Cast Frost Web etc.) and stream. When the signal drops, the kit switches OBS scenes automatically (like NOALBS).</p>
+<p><b>Flow</b>: phone → Pi (this feature) → OBS at home (captions, effects) → Twitch etc. <b>The phone app sends to the Pi, not to the streaming site; you start the stream from OBS</b>, so OBS needs setting up (steps 4–6).</p>
+<p><b>When do you need SRTLA?</b> Only with Moblin, IRL Pro or IRLEX <b>and</b> two or more bonded connections (mobile data + pocket Wi-Fi, a second SIM, etc.). PRISM Live (RTMP), Larix (SRT) and single-connection setups do not need it; leave it OFF and do not open UDP 5000.</p>
 <ol>
-<li><b>Turn ON</b>: installs MediaMTX (a few minutes). For SRTLA, turn on "Use SRTLA" and save; the receiver is built on the Pi (about 10 minutes the first time).</li>
-<li><b>Open router ports</b> to the Pi: <b>TCP 1935</b> (RTMP), <b>UDP 8890</b> (SRT), and <b>UDP 5000</b> for SRTLA. Not needed if you send over VPN (but VPN copes badly with network switching, so sending directly is recommended outdoors).</li>
-<li><b>Set up the phone app</b> with the addresses on the card: <b>PRISM Live</b> (RTMP only) takes <b>server</b> and <b>stream key</b> separately under custom RTMP; <b>Moblin</b> (iPhone), <b>IRL Pro</b> and <b>IRLEX</b> (Android) take the whole SRT or SRTLA address (SRTLA bonds several connections); <b>Larix Broadcaster</b> takes SRT (no SRTLA). The password is in the address; if it leaks, press "New password" and update the app.</li>
-<li><b>Receive in OBS</b>: make three scenes (names can be changed in settings). "<b>IRL LIVE</b>": add a <b>Media Source</b>, untick "Local File", enter the card's "address for OBS" (SRT recommended), set reconnect delay to 1–2 s, and put Cast Frost Web etc. on top. "<b>IRL LOW</b>": the same media source plus a "weak signal" notice. "<b>IRL BRB</b>": a waiting screen. The Pi keeps the OBS output open even when the phone stops (black video and silence), so the media source never dies.</li>
-<li><b>Connect to OBS</b>: in OBS, Tools → WebSocket Server Settings, enable the server and note the password. Enter the PC's address, port (4455) and password on the card and press "Test OBS connection"; scene and media source names become selectable.</li>
-<li><b>Stream</b>: show "IRL LIVE" and start streaming. Weak video switches to "IRL LOW", a dropout to "IRL BRB", and back to "IRL LIVE" when it recovers. <b>Scenes other than these three are never switched</b>, and by default switching happens only while OBS is streaming or recording.</li></ol>
-<p class="muted">On every change (and every 10 s) the kit sends an OBS WebSocket custom event (<code>source: "multi-frost-server", type: "irl"</code>, with state and bitrate) that apps connected to OBS, such as Cast Frost Web, can react to.</p>
-<p class="muted">The Pi passes the video through without re-encoding, so the load is small. Start with 1080p, 30 fps, 4–6 Mbps on the phone. HLS uses port 8887 (8888 is EPGStation).</p>`,
+<li><b>Turn ON</b>: installs MediaMTX (a few minutes). For SRTLA, turn on "Use SRTLA" and save (built on the Pi, about 10 minutes the first time).</li>
+<li><b>Forward router ports</b> to the Pi (<b>without this, phones outside cannot connect</b>): RTMP only (PRISM Live): <b>TCP 1935 only</b>. Add <b>UDP 8890</b> for SRT and <b>UDP 5000</b> for SRTLA. OBS at home needs no forwarding. Not needed if you send over VPN.</li>
+<li><b>Set up the phone app</b> with the addresses on the card: <b>PRISM Live</b> takes <b>server URL</b> and <b>stream key</b> separately under custom RTMP; <b>Moblin</b>, <b>IRL Pro</b>, <b>IRLEX</b> take the whole SRT/SRTLA address; <b>Larix</b> takes SRT. Use about <b>2,500–4,000 kbps</b>. Test the outside address on <b>mobile data</b>, not home Wi-Fi (routers often do not loop back); at home, use the "home/VPN" address.</li>
+<li><b>Enable OBS WebSocket</b>: Tools → WebSocket Server Settings → enable, and note the password ("Show Connect Info").</li>
+<li><b>Create three scenes in OBS</b> with "+" in the Scenes panel: <b>IRL LIVE</b>, <b>IRL LOW</b>, <b>IRL BRB</b>. IRL LIVE: add a <b>Media Source</b>, untick "Local File", paste the card's OBS address (SRT recommended), reconnect delay 1–2 s, tick "Restart playback when source becomes active", and put Cast Frost Web on top. IRL LOW: right-click the media source → Copy, then in IRL LOW right-click → <b>Paste (Reference)</b> and add a "weak signal" text. IRL BRB: a waiting screen.</li>
+<li><b>Connect the kit to OBS</b>: enter the PC address, port (4455) and password in the card settings, save, and press "Test OBS connection" (✅).</li>
+<li><b>Stream</b>: show "IRL LIVE", press <b>Start Streaming in OBS</b>, then start sending from the phone. Scenes switch to LOW/BRB and back automatically.</li></ol>
+<p><b>FAQ</b></p>
+<ul>
+<li><b>Cannot connect from outside</b> → check port forwarding and that the phone is on mobile data. Then check <code>sudo docker logs --tail 30 mfs-irl-mediamtx</code> on the Pi right after trying.</li>
+<li><b>Scenes do not switch</b> → switching needs: OBS test ✅, <b>OBS streaming or recording</b>, and one of the three IRL scenes on screen. "not streaming, so not switching" on the card means the second.</li>
+<li><b>Test without streaming</b> → press <b>Start Recording</b> in OBS, or turn off "Only while OBS is streaming (or recording)" (turn it back on afterwards).</li>
+<li><b>Media source goes black when the signal drops</b> → normal; the Pi keeps the output open with black video and silence so it recovers by itself. The BRB scene hides it from viewers.</li>
+<li><b>Stays "LOW" while connected</b> → the app bitrate is too low (or the picture barely moves). Raise it to 2,500–4,000 kbps or lower the "LOW below" setting (default 800).</li>
+<li><b>Cast Frost Web does not react</b> → it must be connected to OBS WebSocket and support the kit's custom event; events are only sent while OBS is streaming or recording.</li>
+<li><b>OBS only (no Cast Frost Web)</b> → scene switching works; viewers see what you placed in each scene, without state-driven effects.</li></ul>
+<p class="muted">HLS uses port 8887 (8888 is EPGStation). The Pi does not re-encode, so the load is small.</p>`,
 howto_patrol:`<p>The Pi checks each family member's mailbox every few minutes and cleans up spam, without changing mail apps. It runs the separately published Patrol Frost Server, using rspamd for filtering.</p>
 <ol><li><b>Turn ON</b>: containers are built on the Pi (about 10 minutes the first time).</li>
 <li><b>Set the admin password</b> on the card's "Admin page" right away (<b>whoever opens it first sets it</b>).</li>
