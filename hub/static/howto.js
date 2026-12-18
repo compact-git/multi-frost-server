@@ -170,6 +170,17 @@ howto_irl:`<p>スマホ(外出先のモバイル回線)から送った映像を 
 <li><b>配信する</b>:OBS で「IRL LIVE」を表示して配信を始めます。映像が弱くなると「IRL LOW」、途切れると「IRL BRB」へ、戻れば「IRL LIVE」へ切り替わります。<b>この 3 つ以外のシーンを出しているときは切り替えません</b>(普段の配信の邪魔をしません)。また既定では、OBS が配信か録画をしているときだけ切り替えます。</li></ol>
 <p class="muted">切り替えのたび(と 10 秒ごと)に、OBS の WebSocket へ「カスタム イベント」(<code>source: "multi-frost-server", type: "irl"</code>、状態と速さ)を流します。Cast Frost Web など、OBS につないでいるアプリが受け取って、自分の画面に効果を出せます。</p>
 <p class="muted">Pi の中では、受けた映像を作り直さず(再エンコードしない)そのまま渡すので、Pi の負担は小さいです。スマホ側の設定は 1080p・30fps・4〜6Mbps くらいからが目安です。HLS は 8887 番(8888 番は EPGStation が使っています)。</p>`,
+howto_patrol:`<p>家族それぞれのメールボックスを Pi が数分おきに監視して、迷惑メールを片付けます。メールソフトやスマホの設定は変えずに使えます(Pi が横からメールボックスを見ます)。中身は別に公開している「Patrol Frost Server」で、判定には rspamd(点数・ブラックリスト・なりすまし確認・利用者ごとの学習)を使います。</p>
+<ol>
+<li><b>ON にする</b>:Pi の上でコンテナを組み立てて起動します(はじめては 10 分ほど)。</li>
+<li><b>管理パスワードを決める</b>:カードの「管理者画面」を開き、管理パスワードを決めます。<b>最初に開いた人が決められる</b>ので、ON にしたらすぐに行ってください。</li>
+<li><b>家族が登録する</b>:「個人用画面」(<code>http://&lt;Pi&gt;:8585/</code>)を家族に伝えます。家族向けのページにも「迷惑メール監視」のボタンが出ます。各自が自分のメールアドレスとパスワードで入り、IMAP か POP を選んで、迷惑メールの扱い(フラグ・件名に [spam]・迷惑メールフォルダ・ゴミ箱・削除など)とルールを決めます。使い方は画面に出ます。</li></ol>
+<ul>
+<li><b>Gmail</b> はアプリパスワードで入ります(作り方は個人用画面に出ます)。<b>Microsoft のアカウント(Outlook.com など)には対応していません</b>。</li>
+<li>管理者からも、利用者のメールの中身・履歴・ルール・パスワードは見えません。</li>
+<li>家の外から使うなら VPN で。インターネットに出すときは、Cloudflare Tunnel の公開ホスト名で「迷惑メール監視(個人用画面)」を選びます(メールのパスワードを受け取る画面なので、必ず https で)。</li>
+<li>メモリは標準で、監視 256MB・判定 640MB までに抑えています。メモリが 1.5GB 未満の Pi では自動で節約の設定になります。</li></ul>
+<p class="muted">使うポートは 8585 番だけです(判定エンジンは Docker の中だけで動き、Pi-hole の 53 番ともぶつかりません)。データ(アカウント・暗号化の鍵・学習データ)は <code>/var/lib/multi-frost-server/patrol/data</code> にあります。アンインストールすると消えます。</p>`,
 howto_game:`<ol>
 <li><b>入れる</b>:スイッチを ON にすると、RetroArch と、この OS で使える各機種のエミュレーター(コア)を自動で入れます。NINTENDO64・PCエンジン・プレイステーション・NEOGEO・MAME(アーケード)のコアは、OS に無いので libretro の配布元から自動で取ってきます。コアは自分で追加する必要はありません。「ROM」の機種一覧で「エミュレーターなし」と出る機種は、「ROM」の「追加のコアを取得・更新」を押すと使えるようになることがあります。</li>
 <li><b>ROM を用意する</b>:ご自身が持っているソフトから、吸い出し機器(カートリッジ用の吸い出し器など)やパソコンのドライブで吸い出したファイルを使います。ディスクのソフトは <code>.cue</code> と <code>.bin</code>、または <code>.chd</code> にします。</li>
@@ -284,6 +295,14 @@ howto_irl:`<p>The Pi receives video sent from a phone (mobile data, away from ho
 <li><b>Stream</b>: show "IRL LIVE" and start streaming. Weak video switches to "IRL LOW", a dropout to "IRL BRB", and back to "IRL LIVE" when it recovers. <b>Scenes other than these three are never switched</b>, and by default switching happens only while OBS is streaming or recording.</li></ol>
 <p class="muted">On every change (and every 10 s) the kit sends an OBS WebSocket custom event (<code>source: "multi-frost-server", type: "irl"</code>, with state and bitrate) that apps connected to OBS, such as Cast Frost Web, can react to.</p>
 <p class="muted">The Pi passes the video through without re-encoding, so the load is small. Start with 1080p, 30 fps, 4–6 Mbps on the phone. HLS uses port 8887 (8888 is EPGStation).</p>`,
+howto_patrol:`<p>The Pi checks each family member's mailbox every few minutes and cleans up spam, without changing mail apps. It runs the separately published Patrol Frost Server, using rspamd for filtering.</p>
+<ol><li><b>Turn ON</b>: containers are built on the Pi (about 10 minutes the first time).</li>
+<li><b>Set the admin password</b> on the card's "Admin page" right away (<b>whoever opens it first sets it</b>).</li>
+<li><b>Family members sign up</b> on the "Personal page" (<code>http://&lt;Pi&gt;:8585/</code>, also on the family page) with their own mail address and password, choose IMAP or POP, and set how spam is handled and their rules. Instructions are on screen.</li></ol>
+<ul><li><b>Gmail</b> uses an app password. <b>Microsoft accounts (Outlook.com etc.) are not supported</b>.</li>
+<li>Even the admin cannot see users' mail, history, rules or passwords.</li>
+<li>From outside, use the VPN. To publish it, choose "Spam monitor (personal page)" for a Cloudflare Tunnel host name (always https, since it receives mail passwords).</li></ul>
+<p class="muted">Only port 8585 is used. Data lives in <code>/var/lib/multi-frost-server/patrol/data</code> and is removed on uninstall.</p>`,
 howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cores automatically. N64, PC Engine, PlayStation, NEOGEO and MAME (arcade) cores are downloaded from libretro (button "Get / update extra cores" under ROMs). NEOGEO needs <code>neogeo.zip</code> in the NEOGEO ROM folder; MAME uses MAME 2003-Plus (0.78) ROM sets.</li>
 <li>Use ROMs dumped from software you own; upload them under ROMs (zip is OK).</li>
 <li>BIOS (dumped from your own console): PlayStation <code>scph5500/5501/5502.bin</code> (required), PC Engine CD <code>syscard3.pce</code>, Disk System <code>disksys.rom</code>, optional GBA <code>gba_bios.bin</code>, DS <code>bios7.bin</code> <code>bios9.bin</code> <code>firmware.bin</code>.</li>

@@ -228,5 +228,25 @@
   "name": "srtla(irlserver/srtla)",
   "license": "AGPL-3.0",
   "use": "IRL 配信の SRTLA の受け口(SRTLA を使うときだけ、Pi の上で公開ソースから手を加えずに組み立て)"
+ },
+ {
+  "name": "Patrol Frost Server",
+  "license": "MIT",
+  "use": "迷惑メール監視(作者 compact。Pi の上でコンテナを組み立てる)"
+ },
+ {
+  "name": "rspamd",
+  "license": "Apache-2.0",
+  "use": "迷惑メール監視(迷惑メールの判定)"
+ },
+ {
+  "name": "Unbound",
+  "license": "BSD-3-Clause",
+  "use": "迷惑メール監視(判定用の DNS)"
+ },
+ {
+  "name": "Valkey",
+  "license": "BSD-3-Clause",
+  "use": "迷惑メール監視(学習データ)"
  }
 ]

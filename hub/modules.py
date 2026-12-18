@@ -24,6 +24,7 @@ MODULES = [
     {"id": "media",  "kind": "compose",  "port": 8096},
     {"id": "music",  "kind": "compose",  "port": 8095},
     {"id": "irl",    "kind": "compose",  "port": None},
+    {"id": "patrol", "kind": "compose",  "port": 8585},
     {"id": "cloud",  "kind": "compose",  "port": 8081},
     {"id": "radio",  "kind": "internal", "port": None},
     {"id": "game",   "kind": "internal", "port": None},
@@ -101,6 +102,9 @@ def compose(job, mid, *args):
     if mid == "irl":            # SRTLA の受け口は、使うときだけ足す
         import irl
         files = irl.compose_files(for_up=bool(args) and args[0] in ("up", "start", "restart"))
+    if mid == "patrol":         # Patrol Frost Server のソースに入っている compose.yml をそのまま使う
+        import patrol
+        files = [patrol.compose_file()]
     base = compose_cmd() + ["--env-file", env_path(mid)]
     for f in files:
         base += ["-f", f]
@@ -128,7 +132,7 @@ def tunnel_token(text):
                        "(またはそれを含むコマンド全体)を、途中で切れないようにコピーして貼り付けてください")
 
 
-TUNNEL_TARGETS = {"dash": 80, "cloud": 8081, "media": 8096, "tv": 8888, "other": None}
+TUNNEL_TARGETS = {"dash": 80, "cloud": 8081, "patrol": 8585, "media": 8096, "tv": 8888, "other": None}
 
 
 def tunnel_hosts(value):
@@ -925,6 +929,12 @@ def enable(job, mid):
         import audio
         audio.install(job)
 
+    elif mid == "patrol":
+        import patrol
+        patrol.apply(job, cfg)
+        job.write(f"はじめに管理者画面(http://<Pi>:{patrol.PORT}/admin)で管理パスワードを決めてください。"
+                  "家族には個人用画面(カードの「開く」、家族向けのページにも出ます)を伝えます")
+
     elif mid == "irl":
         import irl
         irl.apply(job, cfg)
@@ -1050,6 +1060,9 @@ def status(mid, cfg):
     if mid == "irl":
         import irl
         st["irl"] = irl.status(cfg)
+    if mid == "patrol":
+        import patrol
+        st["patrol"] = patrol.status(cfg)
     if mid == "media" and m["enabled"]:
         import pitv
         st["shim"] = pitv.shim_status()

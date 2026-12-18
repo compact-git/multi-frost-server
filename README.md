@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.94
+# Multi Frost Server v0.9.95
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -13,6 +13,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 | オンラインストレージ | Nextcloud(WebDAV 対応) | `http://<Pi>:8081` |
 | ラジオ | Radi Frost の Pi サーバー版(radiko 聴取・予約録音・録音をクラウドストレージや NAS へ保存) | ラジオのカードの「開く」 |
 | レトロゲーム | RetroArch(Pi の HDMI につないだ TV で遊ぶ) | TV の画面 |
+| 迷惑メール監視 | Patrol Frost Server(家族それぞれのメールボックスを数分おきに監視して迷惑メールを片付ける。IMAP・POP・Gmail、判定は rspamd) | `http://<Pi>:8585`(管理者は `/admin`) |
 | IRL 配信の中継 | MediaMTX(RTMP・SRT・SRTLA で受けて家の OBS へ。電波が切れたら OBS のシーンを自動で切り替え) | OBS のメディアソース |
 | マイクラサーバー | Paper(プラグイン対応)+ Geyser / Floodgate(統合版からも参加)、playit.gg 中継 | マイクラから参加 |
 | Cloudflare Tunnel | cloudflared | — |
@@ -66,7 +67,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 Raspberry Pi OS Lite 64bit に新しく入れるのが前提です。64bit の ARM(aarch64)で Debian 13 trixie なら、既存の環境にも次の 1 行で入れられますが、動作は確かめておらず自己責任です(元に戻す手順はないので、先にバックアップを)。x86_64 には対応しません。
 
 ```
-curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.94/install.sh | sudo bash -s -- --tag v0.9.94
+curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.95/install.sh | sudo bash -s -- --tag v0.9.95
 ```
 
 - 80 番(管理画面)を使い、広告ブロックを ON にすると 53 番(Pi-hole)を使います(systemd-resolved の受け口を止め、Pi 自身の名前の引き方も変えます)
@@ -351,6 +352,7 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 | スマホ・PC のアプリの音(サブスクなど)を家のスピーカーで鳴らす | Pi の音声出力(AirPlay・Bluetooth の受け手) |
 | スマホで撮った写真・動画 | オンラインストレージ(Nextcloud) |
 
+- **迷惑メール監視**:Patrol Frost Server(compact-git/patrol-frost-server、MIT)。`versions.lock` の `PATROL_TAG` の版のソースを `/var/lib/multi-frost-server/patrol/src` に取り、その `compose.yml` を `.env` の値(`PFS_PROJECT`・`PFS_PREFIX` を `mfs-patrol`、`PFS_DATA_DIR` を `/var/lib/multi-frost-server/patrol/data`、ポート 8585)で動かします(コンテナ `mfs-patrol-app`・`mfs-patrol-filter`。Pi の上で `docker compose up --build`)。管理パスワードは決め打ちにせず、はじめて `/admin` を開いたときに画面で決めます。メモリは標準(監視 256MB・判定 640MB・学習 192MB)、メモリ 1.5GB 未満の Pi は自動で節約。判定用の DNS は filter コンテナの中の Unbound が直接たずねます(ルーターの DNS は使わない)。Cloudflare Tunnel の公開ホスト名で「迷惑メール監視(個人用画面)」を選ぶと、`PFS_TRUST_PROXY=1` にします(5 分ごとに合わせる)。キットの更新で `PATROL_TAG` が上がると、管理画面の起動時に入れ直します(データはそのまま)。家族向けのページに「迷惑メール監視」のボタン。
 - **IRL 配信の中継**:MediaMTX(コンテナ `mfs-irl-mediamtx`、ホストのネットワーク、`/var/lib/multi-frost-server/irl/mediamtx.yml` をキットが書く)。スマホからは RTMP(`rtmp://<外のアドレス>:1935/irl?user=irl&pass=…`)・SRT(`streamid=publish:irl:irl:<pass>`)・SRTLA(srtla_rec、コンテナ `mfs-irl-srtla`。arm64 の配布イメージがないため、ON にしたときだけ `versions.lock` の `SRTLA_COMMIT` のソースから Pi の上で `docker build`)で受けます。送るにはパスワード(カードで作り直せる)、読むのは家の中・VPN の範囲と Pi の中だけ。
   - **SRTLA が要る組み合わせ**:SRTLA に対応したアプリ(Moblin・IRL Pro・IRLEX)で、回線を 2 本以上(モバイル回線+ポケット Wi-Fi・2 枚目の SIM・テザリングしたもう 1 台・USB の LTE ドングルなど)束ねるときだけ。PRISM Live(RTMP だけ)・Larix(SRTLA 非対応)や、回線が 1 本のときは SRT / RTMP で十分なので、SRTLA は OFF・UDP 5000 も開けなくてよい。
   - **OBS の入力が切れない仕組み**:受けた `irl` は ffmpeg が作り直さずに(`-c copy`)`obs` へ写します。`obs` は `alwaysAvailable`(スマホが止まっても黒い画面と無音で開いたまま)。MediaMTX は常時の出口の形式(コーデック・音の周波数・チャンネル数)が送り手と完全に一致しないと写せないため、形式が合わないときはキットが送られてきた形式を覚えて設定を書き直します(数秒〜20 秒ほどかかるのは初回・形式が変わったときだけ)。OBS はメディアソースで `srt://<Pi>:8890?streamid=read:obs` を読みます。
@@ -509,6 +511,7 @@ Pi を再起動する前に、使っているものを待ちます(待ってい�
 | 8887 / 8889(TCP)・8189(UDP) | IRL 配信の確認用(HLS / WebRTC。家の中と VPN からだけ) |
 | 8554 / 9930 | IRL 配信の中(RTSP / MediaMTX の API。Pi の中だけ) |
 | 8096 | Jellyfin |
+| 8585 | 迷惑メール監視(Patrol Frost Server の画面。判定エンジンは Docker の中だけ) |
 | 8888 | EPGStation |
 | 40772 | Mirakurun |
 | 25565(TCP) | マイクラ Java 版 |
@@ -545,7 +548,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.94 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.95 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -589,6 +592,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 - [ ] マイクラ:itzg/minecraft-server(Paper)の Pi 5 での起動と 10 人時の負荷、Geyser / Floodgate での統合版の参加(online-mode のまま、NetherNet 方式と playit.gg の NetherNet トンネル、Configuration help の Geyser 設定の自動書き込み)、`fwhitelist`、playit.gg エージェント(ghcr.io/playit-cloud/playit-agent)の arm64 版と Java / Bedrock トンネル、RCON での参加者受付
 - [ ] ターミナル(`login -f` での一般ユーザーのログイン、sudo / su、Cloudflare Tunnel 経由の WebSocket)
 - [ ] Nextcloud:ログイン用 QR(`occ user:auth-tokens:add`)でのアプリのログインと、IP 変更時の trusted_domains の自動追加
+- [ ] 迷惑メール監視:Pi の上でのコンテナの組み立てと起動(mfs-patrol-app・mfs-patrol-filter)、管理パスワードの設定、個人用画面での登録と監視、家族向けのページのボタン、PATROL_TAG を上げたときの入れ直し
 - [ ] IRL 配信の中継:arm64 での MediaMTX(ffmpeg 入り)の起動、SRTLA の受け口の組み立て(Pi の上で docker build)、PRISM Live(RTMP)・Moblin / IRL Pro(SRT・SRTLA)からの受け取り、OBS のメディアソースでの受け(切れても戻ること)、OBS WebSocket でのシーンの自動切り替えとカスタム イベント
 - [ ] AI アシスタント:venv への openWakeWord(onnxruntime)の導入、USB マイク・スピーカーでの呼びかけ・聞き取り・読み上げ、Bluetooth ヘッドセット(bluez-alsa の HFP)、Pi 5 / Pi 4 での呼びかけ言葉の学習時間と精度、再起動後の学習の再開、ラジオの一時停止と再開、ブラウザで聞き取りを続ける(WebSocket・Opus / μ-law)、Groq の gpt-oss-120b と組み込みの検索
 

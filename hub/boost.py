@@ -55,7 +55,7 @@ def _old_files(pattern, days):
     return out
 
 
-MOD_JA = {"vpn": "VPN", "adblock": "広告ブロック", "nas": "NAS", "tv": "地デジ", "media": "メディアサーバー", "music": "音楽",
+MOD_JA = {"vpn": "VPN", "adblock": "広告ブロック", "nas": "NAS", "tv": "地デジ", "media": "メディアサーバー", "music": "音楽", "patrol": "迷惑メール監視", "irl": "IRL 配信の中継",
           "audio": "Pi の音声出力", "cloud": "オンラインストレージ", "radio": "ラジオ", "minecraft": "マイクラサーバー",
           "game": "レトロゲーム", "assistant": "AI アシスタント", "tunnel": "Cloudflare Tunnel", "ddns": "DDNS"}
 SVC_JA = {"mfs-assistant.service": "AI アシスタント", "mfs-hub.service": "管理画面", "mfs-health.service": "見張り",

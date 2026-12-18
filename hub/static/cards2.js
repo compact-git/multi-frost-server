@@ -153,7 +153,7 @@ function tvPitvSection(m) {
 }
 
 // 家族向けのページの設定(設定タブ)
-const FAMILY_FEATURES = ["tv", "media", "radio", "music", "speaker", "game", "adblock", "cloud", "nas"];
+const FAMILY_FEATURES = ["tv", "media", "radio", "music", "speaker", "game", "adblock", "cloud", "nas", "mail"];
 async function loadFamilySet() {
   const box = document.getElementById("family-set");
   if (!box) return;
@@ -286,7 +286,7 @@ function procName(n, mod) {
     "vpnserver.service": "m_vpn", "strongswan.service": "m_vpn", "strongswan-starter.service": "m_vpn"};
   const ctr = {"mfs-nextcloud": "pn_nc_app", "mfs-nc-db": "pn_nc_db", "mfs-nc-redis": "pn_nc_redis", "mfs-nc-cron": "pn_nc_cron",
     "mfs-pihole": "pn_pihole", "mfs-jellyfin": "pn_jellyfin", "mfs-minecraft": "pn_mc", "mfs-cloudflared": "pn_cloudflared",
-    "mfs-music-assistant": "pn_ma", "mfs-mirakurun": "pn_mirakurun", "mfs-music-pot": "pn_pot", "mfs-irl-mediamtx": "pn_mediamtx", "mfs-irl-srtla": "pn_srtla"};
+    "mfs-music-assistant": "pn_ma", "mfs-mirakurun": "pn_mirakurun", "mfs-music-pot": "pn_pot", "mfs-irl-mediamtx": "pn_mediamtx", "mfs-irl-srtla": "pn_srtla", "mfs-patrol-app": "pn_patrol_app", "mfs-patrol-filter": "pn_patrol_filter"};
   if (n.startsWith("docker:")) {
     const c = n.slice(7);
     const what = ctr[c] ? t(ctr[c]) : c;
@@ -329,6 +329,23 @@ async function loadHealth() {
   };
 }
 
+
+// 迷惑メール監視(Patrol Frost Server)
+function patrolBody(m) {
+  const st = m.patrol || {}, S = m.settings || {};
+  const base = `http://${location.hostname}:${st.port || 8585}`;
+  return `<p class="muted">${t("pt_main")}</p>
+    ${m.enabled ? `<div class="row"><a class="btnlink" href="${esc(base)}/" target="_blank" rel="noopener">${t("pt_user")} ↗</a>
+      <a class="btnlink" href="${esc(base)}/admin" target="_blank" rel="noopener">${t("pt_admin")} ↗</a></div>
+      <p class="muted">${t("pt_first")}</p>
+      <div class="row"><span class="chip">${t("pt_ver")}: ${esc(st.installed_tag || "—")}</span><span class="chip">${t("pt_mem")}: ${esc(t("pt_prof_" + (st.profile || "standard")))}</span>${st.trust_proxy ? `<span class="chip ok">${t("pt_tunnel")}</span>` : ""}</div>` : ""}
+    <details><summary>${t("pt_set")}</summary>
+      <label>${t("pt_dns")}<input data-k="dns_forward" value="${esc(S.dns_forward || "")}" placeholder="${t("pt_dns_ph")}"></label>
+      <p class="muted">${t("pt_dns_d")}</p>
+      <label>${t("pt_prof")}<select data-k="profile">${["", "standard", "lite"].map(v => `<option value="${v}" ${(S.profile || "") === v ? "selected" : ""}>${t("pt_prof_" + (v || "auto"))}</option>`).join("")}</select></label>
+      <button data-act="save">${t("save")}</button>
+    </details>`;
+}
 
 // IRL 配信の中継(MediaMTX)と、電波が切れたときの場面の自動切り替え
 function irlBody(m) {

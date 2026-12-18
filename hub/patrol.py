@@ -1,0 +1,178 @@
+"""迷惑メール監視(Patrol Frost Server、compact-git/patrol-frost-server)。
+
+Patrol Frost Server の公開しているソース(versions.lock の PATROL_TAG の版)を Pi に置き、
+同じ compose.yml を、Multi Frost Server 用の値(コンテナ名 mfs-patrol-*、データは状態フォルダ)で動かす。
+画面は 8585 番だけ(個人用 / と管理者 /admin)。判定エンジン(rspamd・Unbound・Valkey)は Docker の内部だけ。
+"""
+import io
+import os
+import shutil
+import tarfile
+import threading
+import time
+import urllib.request
+
+from core import STATE_DIR, VERSIONS, load_config, module_cfg
+
+DIR = os.path.join(STATE_DIR, "patrol")
+SRC = os.path.join(DIR, "src")           # 取ってきたソース(compose.yml・app・filter)
+DATA = os.path.join(DIR, "data")         # アカウント・暗号化の鍵・学習データ
+MARK = os.path.join(SRC, ".mfs-tag")     # 置いてあるソースの版
+PORT = 8585
+DEFAULTS = {"dns_forward": "", "profile": ""}
+
+
+def repo():
+    return VERSIONS.get("PATROL_REPO", "compact-git/patrol-frost-server")
+
+
+def tag():
+    return VERSIONS.get("PATROL_TAG", "v1.0.0")
+
+
+def settings(cfg=None):
+    s = module_cfg(cfg or load_config(), "patrol")["settings"]
+    return {**DEFAULTS, **{k: v for k, v in s.items() if k in DEFAULTS}}
+
+
+def compose_file():
+    return os.path.join(SRC, "compose.yml")
+
+
+def src_tag():
+    try:
+        with open(MARK, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def fetch(job=None, force=False):
+    """versions.lock の版のソースを置く(同じ版なら何もしない)。"""
+    want = tag()
+    if not force and src_tag() == want and os.path.exists(compose_file()):
+        return False
+    url = f"https://codeload.github.com/{repo()}/tar.gz/refs/tags/{want}"
+    if job:
+        job.write(f"Patrol Frost Server {want} を取得します")
+    req = urllib.request.Request(url, headers={"User-Agent": "multi-frost-server"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        blob = r.read()
+    tmp = SRC + ".new"
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tf:
+        members = []
+        for m in tf.getmembers():
+            parts = m.name.split("/", 1)
+            if len(parts) < 2 or not parts[1]:
+                continue
+            name = parts[1]
+            if name.startswith("/") or ".." in name.split("/") or m.issym() or m.islnk() or m.isdev():
+                continue          # 外へ出るもの・リンクは置かない
+            m.name = name
+            members.append(m)
+        tf.extractall(tmp, members=members)
+    if not os.path.exists(os.path.join(tmp, "compose.yml")):
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise RuntimeError("取得したソースに compose.yml がありません")
+    with open(os.path.join(tmp, ".mfs-tag"), "w", encoding="utf-8") as f:
+        f.write(want + "\n")
+    shutil.rmtree(SRC, ignore_errors=True)
+    os.rename(tmp, SRC)
+    return True
+
+
+def _mem_mb():
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            for ln in f:
+                if ln.startswith("MemTotal:"):
+                    return int(ln.split()[1]) // 1024
+    except OSError:
+        pass
+    return 0
+
+
+def profile(cfg=None):
+    p = settings(cfg)["profile"]
+    if p in ("standard", "lite"):
+        return p
+    return "lite" if 0 < _mem_mb() < 1500 else "standard"
+
+
+def tunnel_published(cfg):
+    """Cloudflare Tunnel で 8585 番を公開しているか(ログイン失敗の数え方を、中継の後ろ向けにする)。"""
+    try:
+        import modules
+        return bool(module_cfg(cfg, "tunnel")["enabled"] and modules.tunnel_host_list(cfg, "patrol"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def env(cfg):
+    s = settings(cfg)
+    p = profile(cfg)
+    mem = {"standard": ("256m", "640m", "192mb"), "lite": ("160m", "384m", "96mb")}[p]
+    return {
+        "TZ": "Asia/Tokyo",
+        "PFS_PROJECT": "mfs-patrol",
+        "PFS_PREFIX": "mfs-patrol",
+        "PFS_DATA_DIR": DATA,
+        "PFS_PORT": PORT,
+        "PFS_BIND": "0.0.0.0",
+        "PFS_ADMIN_PASSWORD": "",          # はじめて /admin を開いたときに、画面で決める
+        "PFS_TRUST_PROXY": 1 if tunnel_published(cfg) else 0,
+        "PFS_DNS_FORWARD": (s["dns_forward"] or "").strip(),
+        "PFS_PROFILE": p,
+        "PFS_APP_MEM": mem[0], "PFS_FILTER_MEM": mem[1], "PFS_VALKEY_MEM": mem[2],
+        "PFS_IMAGE_TAG": tag(),
+    }
+
+
+def apply(job, cfg):
+    """有効にする・設定を変えた・版が上がったとき:ソースを置き、コンテナを作って起動する。"""
+    import modules
+    fetch(job)
+    os.makedirs(os.path.join(DATA, "app"), exist_ok=True)
+    os.makedirs(os.path.join(DATA, "filter"), exist_ok=True)
+    modules.write_env("patrol", env(cfg))
+    if job:
+        job.write("コンテナを作って起動します(はじめては Pi の上で組み立てるため 10 分ほどかかります)")
+    rc = modules.compose(job, "patrol", "up", "-d", "--build", "--remove-orphans")
+    if rc and rc[0] != 0:
+        raise RuntimeError("Patrol Frost Server のコンテナを起動できませんでした(コンテナのログを見てください)")
+
+
+def status(cfg=None):
+    cfg = cfg or load_config()
+    return {"tag": tag(), "installed_tag": src_tag(), "profile": profile(cfg), "port": PORT,
+            "trust_proxy": tunnel_published(cfg)}
+
+
+def start():
+    """管理画面の起動時(迷惑メール監視):キットの更新で PATROL_TAG が上がっていたら、入れ直す(データはそのまま)。"""
+    def loop():
+        time.sleep(60)
+        while True:
+            try:
+                cfg = load_config()
+                if module_cfg(cfg, "patrol")["enabled"] and src_tag():
+                    if src_tag() != tag():
+                        apply(None, cfg)
+                    else:   # Cloudflare Tunnel で公開した・やめたときは、ログイン失敗の数え方を合わせる
+                        import modules
+                        want = str(env(cfg)["PFS_TRUST_PROXY"])
+                        have = ""
+                        try:
+                            with open(modules.env_path("patrol"), encoding="utf-8") as f:
+                                have = next((ln.split("=", 1)[1].strip() for ln in f if ln.startswith("PFS_TRUST_PROXY=")), "")
+                        except OSError:
+                            pass
+                        if have != want:
+                            modules.write_env("patrol", env(cfg))
+                            modules.compose(None, "patrol", "up", "-d")
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(300)
+    threading.Thread(target=loop, daemon=True).start()

@@ -3,7 +3,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtBytes = n => { if (n == null) return "-"; const u = ["B","KB","MB","GB","TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + u[i]; };
 const host = location.hostname;
-const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", audio:"🔊", music:"🎵", irl:"📡", assistant:"🤖", minecraft:"⛏", tunnel:"🌐", ddns:"🔁"};
+const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", audio:"🔊", music:"🎵", irl:"📡", patrol:"📮", assistant:"🤖", minecraft:"⛏", tunnel:"🌐", ddns:"🔁"};
 let STATUS = null;
 
 async function api(path, opt = {}) {
@@ -426,6 +426,7 @@ function cardBody(m) {
   case "media": return mediaBody(m);
   case "audio": return audioBody(m);
   case "music": return musicBody(m);
+  case "patrol": return patrolBody(m);
   case "irl": return irlBody(m);
   case "game": return gameBody(m);
   case "assistant": return aiBody(m);
@@ -1065,7 +1066,7 @@ function bindMc(card, m) {
 }
 
 // ------------------------------------------------------------ Cloudflare Tunnel の公開ホスト名
-const TN_TARGETS = [["dash", 80], ["cloud", 8081], ["media", 8096], ["tv", 8888], ["other", null]];
+const TN_TARGETS = [["dash", 80], ["cloud", 8081], ["patrol", 8585], ["media", 8096], ["tv", 8888], ["other", null]];
 // 地デジ・メディアサーバーは動画を見る画面と分けられないので、Tunnel の行き先には新しく選べないようにする(前に選んだ行は注意付きで残す)
 const TN_VIDEO = ["media", "tv"];
 function bindTunnelHosts(card, m) {

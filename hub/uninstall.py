@@ -27,6 +27,7 @@ def state_paths(mid, cfg):
         "media": [os.path.join(STATE_DIR, "media"), os.path.join(STATE_DIR, "jfshim")],
         "music": [os.path.join(STATE_DIR, "music")],
         "irl": [os.path.join(STATE_DIR, "irl")],
+        "patrol": [os.path.join(STATE_DIR, "patrol")],
         "minecraft": [os.path.join(STATE_DIR, "minecraft")],
         "radio": [os.path.join(STATE_DIR, "radio")],
         "game": [os.path.join(STATE_DIR, "game"), "/var/lib/mfs-game"],
@@ -90,7 +91,7 @@ def impacts(mid, cfg=None):
 
     if mid == "tunnel":
         rows = module_cfg(cfg, "tunnel")["settings"].get("hosts") or []
-        tmap = {"dash": "", "cloud": "cloud", "media": "media", "tv": "tv"}
+        tmap = {"dash": "", "cloud": "cloud", "patrol": "patrol", "media": "media", "tv": "tv"}
         for r in rows:
             tg = r.get("target")
             add("ui_imp_tunnel_host", tmap.get(tg, ""), r.get("host", "") + (f" → {tg}" if tg == "other" else ""))
@@ -100,7 +101,7 @@ def impacts(mid, cfg=None):
             add("ui_imp_tunnel_none")
     elif mid == "vpn":
         add("ui_imp_vpn_outside")
-        lan_only = [m for m in ("nas", "tv", "media", "music", "irl", "radio", "cloud", "game", "assistant", "adblock")
+        lan_only = [m for m in ("nas", "tv", "media", "music", "irl", "patrol", "radio", "cloud", "game", "assistant", "adblock")
                     if m in on]
         for m in lan_only:
             add("ui_imp_vpn_mod", m)
@@ -171,6 +172,9 @@ def run_uninstall(job, mid, with_data=False):
         cmd = modules.compose_cmd() + ["-p", f"mfs-{mid}", "down", "-v", "--rmi", "all", "--remove-orphans"]
         # compose.yml なしでも、プロジェクト名だけで残りを消せる
         files = [os.path.join(modules.KIT_DIR, "modules", mid, "compose.yml")]
+        if mid == "patrol":    # Patrol Frost Server は取ってきたソースの compose.yml(組み立てたイメージも消す)
+            import patrol
+            files = [patrol.compose_file()]
         if os.path.exists(modules.env_path(mid)) and os.path.exists(files[0]):
             cmd = modules.compose_cmd() + ["--env-file", modules.env_path(mid), "-f", files[0],
                                            "-p", f"mfs-{mid}", "down", "-v", "--rmi", "all", "--remove-orphans"]

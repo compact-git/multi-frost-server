@@ -3,7 +3,7 @@
 <p class="lead">どの機能も、管理画面のカードのスイッチで ON / OFF します。OFF にしても、保存したデータは残ります。くわしい設定のしかたは、各カードの「📖 使い方」にも出ます。</p>
 <ul class="toc">
   <li><a href="#storage">保存先</a></li><li><a href="#nas">NAS</a></li><li><a href="#tv">地デジ</a></li><li><a href="#media">動画</a></li>
-  <li><a href="#music">音楽</a></li><li><a href="#irl">IRL 配信の中継</a></li><li><a href="#audio">Pi の音声出力</a></li><li><a href="#cloud">写真・ファイル</a></li>
+  <li><a href="#music">音楽</a></li><li><a href="#irl">IRL 配信の中継</a></li><li><a href="#patrol">迷惑メール監視</a></li><li><a href="#audio">Pi の音声出力</a></li><li><a href="#cloud">写真・ファイル</a></li>
   <li><a href="#clouds">クラウドストレージ</a></li><li><a href="#adblock">広告ブロック</a></li><li><a href="#radio">ラジオ</a></li>
   <li><a href="#game">レトロゲーム</a></li><li><a href="#minecraft">マイクラ</a></li><li><a href="#assistant">AI アシスタント</a></li>
   <li><a href="#tools">保守の道具</a></li>
@@ -81,6 +81,16 @@
   <tr><td>Moblin・IRL Pro・IRLEX で、回線が 2 本以上(モバイル回線+ポケット Wi-Fi・2 枚目の SIM・テザリングしたもう 1 台・USB の LTE ドングルなど)</td><td><b>要る</b></td><td>SRTLA</td></tr>
 </table></div>
 <p class="muted">束ねると、1 本が途切れても残りの回線で送り続けられるので、移動しながらの配信や人の多い場所で切れにくくなります。別の会社(キャリア)の回線どうしを束ねると効果が大きいです。</p>
+
+<h2 id="patrol">📮 迷惑メール監視(Patrol Frost Server)</h2>
+<p>家族それぞれのメールボックスを Pi が数分おきに監視して、迷惑メールを片付けます。メールソフトやスマホの設定は変えずに使えます(<code>http://&lt;Pi&gt;:8585</code>)。</p>
+<ul>
+  <li>ON にしたら、すぐにカードの「管理者画面」で管理パスワードを決めます(最初に開いた人が決められるため)。</li>
+  <li>家族は「個人用画面」(家族向けのページにもボタンが出ます)に自分のメールアドレスとパスワードで入り、IMAP か POP を選んで、迷惑メールの扱いとルールを決めます。使い方は画面に出ます。</li>
+  <li>Gmail はアプリパスワードで使えます(作り方は画面に出ます)。Microsoft のアカウント(Outlook.com など)には対応していません。</li>
+  <li>管理者からも、家族のメールの中身・ルール・パスワードは見えません。</li>
+  <li>家の外から使うなら VPN で。インターネットに出すときは Cloudflare Tunnel(https)を通してください。</li>
+</ul>
 
 <h2 id="audio">🔊 Pi の音声出力(Pi をスピーカーに)</h2>
 <p>Pi から鳴らす音の出し先(HDMI のテレビ・USB スピーカー・3.5mm)と、Pi の名前を 1 か所で決めます。ラジオ・音楽・AirPlay・Bluetooth がこの出し先を使います。</p>

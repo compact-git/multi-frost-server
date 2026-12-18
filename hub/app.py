@@ -35,6 +35,7 @@ import audio  # noqa: E402
 import family  # noqa: E402
 import music  # noqa: E402
 import irl  # noqa: E402
+import patrol  # noqa: E402
 import pitv  # noqa: E402
 import assistant_core  # noqa: E402
 import wakeword_store  # noqa: E402
@@ -52,6 +53,7 @@ SETTING_KEYS = {
     "tv": {"encode_mp4", "encode_delete_ts"},
     "audio": {"device", "name", "airplay", "bluetooth", "tv_audio"},
     "music": {"dirs"},
+    "patrol": {"dns_forward", "profile"},
     "irl": {"srtla", "obs_host", "obs_port", "obs_password", "auto_switch", "only_streaming", "scene_live", "scene_low",
             "scene_brb", "low_kbps", "low_sec", "brb_sec", "back_sec", "media_source", "public_host"},
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
@@ -728,6 +730,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"ok": True, "job": start_job("irl:apply", lambda job: irl.apply(job, load_config())).id})
                     else:
                         irl.write_conf(cfg)
+                if mid == "patrol" and module_cfg(cfg, "patrol")["enabled"]:   # DNS の転送先・メモリの設定をコンテナへ
+                    return self.send_json({"ok": True, "job": start_job("patrol:apply", lambda job: patrol.apply(job, load_config())).id})
                 if mid == "audio" and module_cfg(cfg, "audio")["enabled"]:   # 出し先・名前・AirPlay・Bluetooth を反映
                     def _apply():
                         audio.apply()
@@ -1120,6 +1124,7 @@ def main():
     minecraft.start()
     modules.tv_start()
     modules.compose_refresh()
+    patrol.start()       # 迷惑メール監視:Patrol Frost Server の版が上がったら入れ直す
     irl.start()          # IRL 配信:受信の見張りと OBS の場面の自動切り替え
     music.pot_watch()   # YouTube Music の PO Token サーバーの版を、Music Assistant の部品に合わせる
     assistant.start()

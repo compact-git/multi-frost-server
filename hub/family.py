@@ -10,7 +10,7 @@ import re
 import core
 from core import load_config, module_cfg
 
-FEATURES = ["tv", "media", "radio", "music", "speaker", "game", "adblock", "cloud", "nas"]
+FEATURES = ["tv", "media", "radio", "music", "speaker", "game", "adblock", "cloud", "nas", "mail"]
 
 
 def settings(cfg=None):
@@ -84,6 +84,8 @@ def state(handler, host):
     if on("music"):
         import music
         add("music", url=f"http://{host}:8095/", speaker=music.status(cfg)["speaker_active"])
+    if on("patrol"):
+        add("mail", url=f"http://{host}:8585/")
     if on("audio"):
         import audio
         s = audio.settings(cfg)
