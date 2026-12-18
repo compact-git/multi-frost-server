@@ -3,7 +3,7 @@
 <p class="lead">どの機能も、管理画面のカードのスイッチで ON / OFF します。OFF にしても、保存したデータは残ります。くわしい設定のしかたは、各カードの「📖 使い方」にも出ます。</p>
 <ul class="toc">
   <li><a href="#storage">保存先</a></li><li><a href="#nas">NAS</a></li><li><a href="#tv">地デジ</a></li><li><a href="#media">動画</a></li>
-  <li><a href="#music">音楽</a></li><li><a href="#audio">Pi の音声出力</a></li><li><a href="#cloud">写真・ファイル</a></li>
+  <li><a href="#music">音楽</a></li><li><a href="#irl">IRL 配信の中継</a></li><li><a href="#audio">Pi の音声出力</a></li><li><a href="#cloud">写真・ファイル</a></li>
   <li><a href="#clouds">クラウドストレージ</a></li><li><a href="#adblock">広告ブロック</a></li><li><a href="#radio">ラジオ</a></li>
   <li><a href="#game">レトロゲーム</a></li><li><a href="#minecraft">マイクラ</a></li><li><a href="#assistant">AI アシスタント</a></li>
   <li><a href="#tools">保守の道具</a></li>
@@ -60,6 +60,16 @@
   <li>Pi のスピーカーで鳴らすには、<b>Settings → Player providers → + Add a player provider → Squeezelite</b> を追加します。</li>
   <li>Music Assistant の画面は英語です(日本語に対応していません)。</li>
   <li>クラウドストレージのフォルダーは、曲の読み込みで Pi 全体が重くなるのでおすすめしません。</li>
+</ul>
+
+<h2 id="irl">📡 IRL 配信の中継(MediaMTX)</h2>
+<p>外出先のスマホから送った映像を Pi が受け取り、家のパソコンの OBS へ渡します。OBS で字幕(Cast Frost Web など)や効果を重ねて、いつもの配信と同じように出せます。</p>
+<ul>
+  <li><b>送る側</b>:PRISM Live(RTMP)、Moblin(iPhone)、IRL Pro・IRLEX(Android)、Larix Broadcaster など。<b>RTMP・SRT・SRTLA</b>(複数の回線を束ねる方式)で受けます。送り先のアドレスはカードからコピーできます(パスワード付き)。</li>
+  <li><b>電波が切れたとき</b>:キットが OBS のシーンを「IRL LIVE」→「IRL LOW」(弱い)→「IRL BRB」(切れた)へ自動で切り替え、戻れば「IRL LIVE」へ戻します(NOALBS と同じ働き)。この 3 つ以外のシーンを出しているときや、配信していないときは切り替えません。</li>
+  <li>スマホの映像が止まっても、Pi から OBS への出口は閉じないので、OBS のメディアソースが切れたままになりません。</li>
+  <li>切り替えのたびに OBS へ「カスタム イベント」を流すので、Cast Frost Web など OBS につないでいるアプリも、効果の画面を出せます。</li>
+  <li>外から直接送るには、ルーターで <b>TCP 1935</b>(RTMP)・<b>UDP 8890</b>(SRT)・<b>UDP 5000</b>(SRTLA)を Pi へ開けます。</li>
 </ul>
 
 <h2 id="audio">🔊 Pi の音声出力(Pi をスピーカーに)</h2>

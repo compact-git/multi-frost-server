@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.92
+# Multi Frost Server v0.9.93
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -13,6 +13,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 | オンラインストレージ | Nextcloud(WebDAV 対応) | `http://<Pi>:8081` |
 | ラジオ | Radi Frost の Pi サーバー版(radiko 聴取・予約録音・録音をクラウドストレージや NAS へ保存) | ラジオのカードの「開く」 |
 | レトロゲーム | RetroArch(Pi の HDMI につないだ TV で遊ぶ) | TV の画面 |
+| IRL 配信の中継 | MediaMTX(RTMP・SRT・SRTLA で受けて家の OBS へ。電波が切れたら OBS のシーンを自動で切り替え) | OBS のメディアソース |
 | マイクラサーバー | Paper(プラグイン対応)+ Geyser / Floodgate(統合版からも参加)、playit.gg 中継 | マイクラから参加 |
 | Cloudflare Tunnel | cloudflared | — |
 
@@ -65,7 +66,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 Raspberry Pi OS Lite 64bit に新しく入れるのが前提です。64bit の ARM(aarch64)で Debian 13 trixie なら、既存の環境にも次の 1 行で入れられますが、動作は確かめておらず自己責任です(元に戻す手順はないので、先にバックアップを)。x86_64 には対応しません。
 
 ```
-curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.92/install.sh | sudo bash -s -- --tag v0.9.92
+curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.93/install.sh | sudo bash -s -- --tag v0.9.93
 ```
 
 - 80 番(管理画面)を使い、広告ブロックを ON にすると 53 番(Pi-hole)を使います(systemd-resolved の受け口を止め、Pi 自身の名前の引き方も変えます)
@@ -346,9 +347,14 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 |---|---|
 | NAS の動画を見る | メディアサーバー(Jellyfin。主に動画の再生用) |
 | NAS の曲を聴く | 音楽(Music Assistant。主に音楽の再生用) |
+| 外出先のスマホの映像を家の OBS へ渡す(IRL 配信) | IRL 配信の中継(MediaMTX) |
 | スマホ・PC のアプリの音(サブスクなど)を家のスピーカーで鳴らす | Pi の音声出力(AirPlay・Bluetooth の受け手) |
 | スマホで撮った写真・動画 | オンラインストレージ(Nextcloud) |
 
+- **IRL 配信の中継**:MediaMTX(コンテナ `mfs-irl-mediamtx`、ホストのネットワーク、`/var/lib/multi-frost-server/irl/mediamtx.yml` をキットが書く)。スマホからは RTMP(`rtmp://<外のアドレス>:1935/irl?user=irl&pass=…`)・SRT(`streamid=publish:irl:irl:<pass>`)・SRTLA(srtla_rec、コンテナ `mfs-irl-srtla`。arm64 の配布イメージがないため、ON にしたときだけ `versions.lock` の `SRTLA_COMMIT` のソースから Pi の上で `docker build`)で受けます。送るにはパスワード(カードで作り直せる)、読むのは家の中・VPN の範囲と Pi の中だけ。
+  - **OBS の入力が切れない仕組み**:受けた `irl` は ffmpeg が作り直さずに(`-c copy`)`obs` へ写します。`obs` は `alwaysAvailable`(スマホが止まっても黒い画面と無音で開いたまま)。MediaMTX は常時の出口の形式(コーデック・音の周波数・チャンネル数)が送り手と完全に一致しないと写せないため、形式が合わないときはキットが送られてきた形式を覚えて設定を書き直します(数秒〜20 秒ほどかかるのは初回・形式が変わったときだけ)。OBS はメディアソースで `srt://<Pi>:8890?streamid=read:obs` を読みます。
+  - **シーンの自動切り替え(NOALBS 相当)**:1 秒ごとに受けた量から速さを出し(なめらかに均す)、`low_kbps` 未満が `low_sec` 秒続くと LOW、途切れる(50kbps 未満)が `brb_sec` 秒続くと BRB、戻って `back_sec` 秒続くと LIVE。OBS WebSocket v5(パスワード認証)で `SetCurrentProgramScene`。今のシーンが 3 つ(既定「IRL LIVE」「IRL LOW」「IRL BRB」)のどれかのときだけ切り替え、既定では OBS が配信か録画をしているときだけ。BRB→LIVE のときは指定したメディアソースを頭出しし直します。
+  - **ほかのアプリへの知らせ**:状態が変わるたびと 10 秒ごとに `BroadcastCustomEvent`(`eventData: {source:"multi-frost-server", type:"irl", state:"live|low|brb", kbps, scene, time}`)。OBS WebSocket につないでいるアプリ(Cast Frost Web など)が `CustomEvent` で受け取れます。
 - **Pi の音声出力**:Pi から鳴らす音の出し先(標準の音声出力先)を 1 か所で選びます。ラジオの Pi 再生・音楽・AirPlay・Bluetooth が使います(ALSA の `mfs_out`)。USB・3.5mm のスピーカーは dmix で同時に鳴らせます。AirPlay は shairport-sync、Bluetooth は bluez-alsa(A2DP)と bt-agent(暗証番号なし・「ペアリングを受け付ける」を押した 2 分間だけ)。
 - **音楽**:Music Assistant(Docker・ポート 8095)と、Pi のスピーカー用の Squeezelite。NAS のフォルダーは Pi と同じパスで見えるので、カードでコピーしたパスを Music Assistant の Settings → Music sources →「Filesystem (local disk)」の「Path」に入れます。最初の設定(管理者・Filesystem・Squeezelite)は Music Assistant の画面で行います。曲の読み込みで Pi 全体を巻き込まないよう、コンテナにメモリ 1.5GB・CPU 2 つ分の上限を付けています(Pi の OS でメモリの上限が使えない設定のときは、CPU の上限だけ効きます)。クラウドのフォルダーを選ぶと注意が出ます。
   - **YouTube Music**(Premium だけ):Google が OAuth をやめたため、ブラウザの Cookie を「Login Cookie」に貼ります。曲の再生には PO Token サーバーが要るので、キットが Pi の中で動かします(コンテナ `mfs-music-pot`、`127.0.0.1:4416` だけで受け付け。Music Assistant の「PO Token Server URL」は既定の `http://127.0.0.1:4416` のまま)。Music Assistant は YouTube Music を足すときに PO Token の部品(bgutil-ytdlp-pot-provider)を最新に入れるため、キットが 30 分ごとに部品とサーバーの版を比べ、違えばサーバーを同じ版に入れ替えます。
@@ -496,6 +502,11 @@ Pi を再起動する前に、使っているものを待ちます(待ってい�
 | 8080 | openmediavault |
 | 8081 | Nextcloud |
 | 8095 | 音楽(Music Assistant) |
+| 1935(TCP) | IRL 配信の受け口(RTMP。外へ開けるならルーターで転送) |
+| 8890(UDP) | IRL 配信の受け口(SRT。OBS が読むのもここ) |
+| 5000(UDP) | IRL 配信の受け口(SRTLA。使うときだけ) |
+| 8887 / 8889(TCP)・8189(UDP) | IRL 配信の確認用(HLS / WebRTC。家の中と VPN からだけ) |
+| 8554 / 9930 | IRL 配信の中(RTSP / MediaMTX の API。Pi の中だけ) |
 | 8096 | Jellyfin |
 | 8888 | EPGStation |
 | 40772 | Mirakurun |
@@ -533,7 +544,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.92 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.93 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -577,6 +588,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 - [ ] マイクラ:itzg/minecraft-server(Paper)の Pi 5 での起動と 10 人時の負荷、Geyser / Floodgate での統合版の参加(online-mode のまま、NetherNet 方式と playit.gg の NetherNet トンネル、Configuration help の Geyser 設定の自動書き込み)、`fwhitelist`、playit.gg エージェント(ghcr.io/playit-cloud/playit-agent)の arm64 版と Java / Bedrock トンネル、RCON での参加者受付
 - [ ] ターミナル(`login -f` での一般ユーザーのログイン、sudo / su、Cloudflare Tunnel 経由の WebSocket)
 - [ ] Nextcloud:ログイン用 QR(`occ user:auth-tokens:add`)でのアプリのログインと、IP 変更時の trusted_domains の自動追加
+- [ ] IRL 配信の中継:arm64 での MediaMTX(ffmpeg 入り)の起動、SRTLA の受け口の組み立て(Pi の上で docker build)、PRISM Live(RTMP)・Moblin / IRL Pro(SRT・SRTLA)からの受け取り、OBS のメディアソースでの受け(切れても戻ること)、OBS WebSocket でのシーンの自動切り替えとカスタム イベント
 - [ ] AI アシスタント:venv への openWakeWord(onnxruntime)の導入、USB マイク・スピーカーでの呼びかけ・聞き取り・読み上げ、Bluetooth ヘッドセット(bluez-alsa の HFP)、Pi 5 / Pi 4 での呼びかけ言葉の学習時間と精度、再起動後の学習の再開、ラジオの一時停止と再開、ブラウザで聞き取りを続ける(WebSocket・Opus / μ-law)、Groq の gpt-oss-120b と組み込みの検索
 
 ## 8. 名前・場所の一覧

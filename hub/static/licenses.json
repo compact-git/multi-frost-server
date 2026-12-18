@@ -218,5 +218,15 @@
   "name": "webrtcvad-wheels",
   "license": "MIT(WebRTC 部分は BSD-3-Clause)",
   "use": "AI アシスタント"
+ },
+ {
+  "name": "MediaMTX",
+  "license": "MIT",
+  "use": "IRL 配信の中継"
+ },
+ {
+  "name": "srtla(irlserver/srtla)",
+  "license": "AGPL-3.0",
+  "use": "IRL 配信の SRTLA の受け口(SRTLA を使うときだけ、Pi の上で公開ソースから手を加えずに組み立て)"
  }
 ]

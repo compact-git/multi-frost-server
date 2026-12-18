@@ -26,6 +26,7 @@ def state_paths(mid, cfg):
         "tv": [os.path.join(STATE_DIR, "tv")],
         "media": [os.path.join(STATE_DIR, "media"), os.path.join(STATE_DIR, "jfshim")],
         "music": [os.path.join(STATE_DIR, "music")],
+        "irl": [os.path.join(STATE_DIR, "irl")],
         "minecraft": [os.path.join(STATE_DIR, "minecraft")],
         "radio": [os.path.join(STATE_DIR, "radio")],
         "game": [os.path.join(STATE_DIR, "game"), "/var/lib/mfs-game"],
@@ -99,7 +100,7 @@ def impacts(mid, cfg=None):
             add("ui_imp_tunnel_none")
     elif mid == "vpn":
         add("ui_imp_vpn_outside")
-        lan_only = [m for m in ("nas", "tv", "media", "music", "radio", "cloud", "game", "assistant", "adblock")
+        lan_only = [m for m in ("nas", "tv", "media", "music", "irl", "radio", "cloud", "game", "assistant", "adblock")
                     if m in on]
         for m in lan_only:
             add("ui_imp_vpn_mod", m)

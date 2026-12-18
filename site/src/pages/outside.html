@@ -17,6 +17,7 @@
   <tr><td>家にある音楽(Music Assistant)を聴きたい</td><td><b>VPN</b></td><td>同上</td></tr>
   <tr><td>家の NAS のファイルを使いたい</td><td><b>VPN</b></td><td>同上</td></tr>
   <tr><td>家族の端末で、家の中と同じように全部使いたい</td><td><b>VPN</b></td><td>同上(家族向けのページは家の中と VPN からだけ開けます)</td></tr>
+  <tr><td>外出先のスマホから、家の OBS へ映像を送って配信したい(IRL 配信)</td><td><b>ポート開放</b></td><td>ルーターで TCP 1935(RTMP)・UDP 8890(SRT)・UDP 5000(SRTLA を使うとき)を開放。送るにはパスワードが要ります</td></tr>
   <tr><td>友だちや配信の視聴者と、マイクラで遊びたい</td><td><b>playit.gg</b></td><td>playit.gg の無料アカウント</td></tr>
 </table></div>
 <ul class="muted"><li>家の中(同じ Wi-Fi・LAN)では、どれも要りません。</li><li>グローバル IP アドレスが付かない回線(IPv4 を共有する方式の光回線・マンションの共用回線など)では VPN が使えないため、Cloudflare Tunnel と playit.gg だけになります。</li><li>地デジ(EPGStation)とメディアサーバーは、録画予約や一覧の画面と、動画を見る画面が分けられないため、Cloudflare Tunnel では公開せず VPN で使ってください。</li><li>マイクラは「ポート開放」でも公開できます(ダイナミック DNS はマイクラの設定で)が、参加する人に自宅の IP アドレスが分かってしまうので、配信の視聴者など知らない人と遊ぶときは playit.gg を使ってください。</li><li>VPN でつないでいる間は、家の広告ブロック(Pi-hole)も効きます。</li><li>ラジオをその場で聴くだけなら、公式の radiko アプリで十分です(録音した番組は、録音の保存先をクラウドストレージにすると外でも聴けます)。</li><li>Nextcloud の共有リンクで動画を人に見せるのは、Cloudflare の規約で制限されているのでおすすめしません。</li></ul>

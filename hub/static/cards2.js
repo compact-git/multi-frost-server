@@ -286,7 +286,7 @@ function procName(n, mod) {
     "vpnserver.service": "m_vpn", "strongswan.service": "m_vpn", "strongswan-starter.service": "m_vpn"};
   const ctr = {"mfs-nextcloud": "pn_nc_app", "mfs-nc-db": "pn_nc_db", "mfs-nc-redis": "pn_nc_redis", "mfs-nc-cron": "pn_nc_cron",
     "mfs-pihole": "pn_pihole", "mfs-jellyfin": "pn_jellyfin", "mfs-minecraft": "pn_mc", "mfs-cloudflared": "pn_cloudflared",
-    "mfs-music-assistant": "pn_ma", "mfs-mirakurun": "pn_mirakurun"};
+    "mfs-music-assistant": "pn_ma", "mfs-mirakurun": "pn_mirakurun", "mfs-music-pot": "pn_pot", "mfs-irl-mediamtx": "pn_mediamtx", "mfs-irl-srtla": "pn_srtla"};
   if (n.startsWith("docker:")) {
     const c = n.slice(7);
     const what = ctr[c] ? t(ctr[c]) : c;
@@ -326,5 +326,94 @@ async function loadHealth() {
   document.getElementById("hw-on").onchange = async e => {
     try { await post("/api/health", {enabled: e.target.checked}); } catch (err) { toast(err.message); }
     loadHealth();
+  };
+}
+
+
+// IRL 配信の中継(MediaMTX)と、電波が切れたときの場面の自動切り替え
+function irlBody(m) {
+  const st = m.irl || {}, S = m.settings || {}, U = st.urls;
+  const cp = (v, label) => v ? `<div class="row"><span class="muted" style="min-width:9em">${label}</span><code style="flex:1;word-break:break-all">${esc(v)}</code><button data-irlcopy="${esc(v)}">${t("mc_copy")}</button></div>` : "";
+  const stChip = {live: ["ok", "LIVE"], low: ["warn", "LOW"], brb: ["ng", "BRB"], off: ["", "—"]}[st.state || "off"] || ["", "—"];
+  const obsChip = {ok: ["ok", t("irl_obs_ok")], idle: ["", t("irl_obs_idle")], ng: ["ng", t("irl_obs_ng")], manual: ["", t("irl_obs_manual")]}[st.obs] || ["", t("irl_obs_none")];
+  const send = (u, title, note) => u ? `<h4 style="margin:10px 0 4px">${title}</h4>${note ? `<p class="muted">${note}</p>` : ""}
+      ${cp(u.rtmp_server, t("irl_rtmp_server"))}${cp(u.rtmp_key, t("irl_rtmp_key"))}${cp(u.srt, "SRT")}${cp(u.srtla, "SRTLA")}` : "";
+  const num = (k, def) => `<input data-k="${k}" type="number" min="0" style="width:6em" value="${esc(S[k] ?? def)}">`;
+  let h = `<p class="muted">${t("irl_main")}</p>`;
+  if (m.enabled) {
+    h += `<div class="row"><span class="chip ${st.online ? "ok" : ""}">${t(st.online ? "irl_in_on" : "irl_in_off")}</span>
+      ${st.online ? `<span>${Math.round(st.kbps || 0)} kbps</span>` : ""}
+      <span class="chip ${stChip[0]}" title="${esc(t("irl_state_d"))}">${stChip[1]}</span>
+      <span class="chip ${obsChip[0]}">OBS: ${obsChip[1]}</span>${st.scene ? `<span class="muted">${esc(st.scene)}</span>` : ""}</div>
+      ${st.obs === "ng" && st.obs_error ? `<p class="err">${esc(st.obs_error)}</p>` : ""}
+      ${st.last_switch ? `<p class="muted">${t("irl_last")}: ${esc(st.last_switch)}</p>` : ""}
+      ${(st.tracks || []).length ? `<p class="muted">${t("irl_tracks")}: ${esc(st.tracks.map(x => x.codec + (x.sampleRate ? " " + x.sampleRate + "Hz" : "")).join(" / "))}</p>` : ""}`;
+    if (U) {
+      h += `<details open><summary>📱 ${t("irl_send")}</summary>
+        <p class="muted">${t("irl_send_d")}</p>
+        ${send(U.public, t("irl_from_out").replace("%s", esc(U.public_host || "")), t("irl_from_out_d").replace("%p", `TCP ${U.ports.rtmp} / UDP ${U.ports.srt}${U.ports.srtla ? " / UDP " + U.ports.srtla : ""}`))}
+        ${!U.public ? `<p class="muted">${t("irl_no_public")}</p>` : ""}
+        ${send(U.lan, t("irl_from_lan"), t("irl_from_lan_d"))}
+        <p class="muted">${t("irl_apps")}</p>
+        <button data-act="irl-regen">${t("irl_regen")}</button></details>
+      <details><summary>🎥 ${t("irl_obs_recv")}</summary>
+        <p class="muted">${t("irl_obs_recv_d")}</p>
+        ${cp(U.obs.srt, "SRT (" + t("irl_rec") + ")")}${cp(U.obs.rtmp, "RTMP")}${cp(U.obs.webrtc, "WebRTC")}${cp(U.obs.hls, "HLS")}
+        <p class="muted">${t("irl_obs_recv_d2")}</p></details>`;
+    }
+  } else {
+    h += `<p class="muted">${t("irl_intro")}</p>`;
+  }
+  h += `<details><summary>${t("settings")}</summary>
+    <h4 style="margin:8px 0 4px">${t("irl_s_send")}</h4>
+    <label>${t("irl_public_host")}<input data-k="public_host" placeholder="${esc(t("irl_public_host_ph"))}" value="${esc(S.public_host)}"></label>
+    <label class="chk"><input type="checkbox" data-k="srtla" ${S.srtla ? "checked" : ""}><span>${t("irl_srtla")}</span></label>
+    <p class="muted">${t("irl_srtla_d")}</p>
+    <h4 style="margin:12px 0 4px">${t("irl_s_obs")}</h4>
+    <p class="muted">${t("irl_s_obs_d")}</p>
+    <label>${t("irl_obs_host")}<input data-k="obs_host" placeholder="192.168.5.20" value="${esc(S.obs_host)}"></label>
+    <label>${t("irl_obs_port")}<input data-k="obs_port" type="number" value="${esc(S.obs_port || 4455)}"></label>
+    <label>${t("irl_obs_pw")}<input data-k="obs_password" type="password" value="${esc(S.obs_password)}"></label>
+    <div class="row"><button data-act="irl-test">${t("irl_test")}</button></div><div data-irltest></div>
+    <h4 style="margin:12px 0 4px">${t("irl_s_switch")}</h4>
+    <label class="chk"><input type="checkbox" data-k="auto_switch" ${S.auto_switch === false ? "" : "checked"}><span>${t("irl_auto")}</span></label>
+    <label class="chk"><input type="checkbox" data-k="only_streaming" ${S.only_streaming === false ? "" : "checked"}><span>${t("irl_only_streaming")}</span></label>
+    <label>${t("irl_scene_live")}<input data-k="scene_live" list="irl-scenes" value="${esc(S.scene_live ?? "IRL LIVE")}"></label>
+    <label>${t("irl_scene_low")}<input data-k="scene_low" list="irl-scenes" value="${esc(S.scene_low ?? "IRL LOW")}"></label>
+    <label>${t("irl_scene_brb")}<input data-k="scene_brb" list="irl-scenes" value="${esc(S.scene_brb ?? "IRL BRB")}"></label>
+    <datalist id="irl-scenes"></datalist>
+    <p class="muted">${t("irl_scenes_d")}</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      <label>${t("irl_low_kbps")} ${num("low_kbps", 800)} kbps</label>
+      <label>${t("irl_low_sec")} ${num("low_sec", 3)} ${t("irl_sec")}</label>
+      <label>${t("irl_brb_sec")} ${num("brb_sec", 3)} ${t("irl_sec")}</label>
+      <label>${t("irl_back_sec")} ${num("back_sec", 5)} ${t("irl_sec")}</label></div>
+    <label>${t("irl_media")}<input data-k="media_source" list="irl-media" placeholder="${esc(t("irl_media_ph"))}" value="${esc(S.media_source)}"></label>
+    <datalist id="irl-media"></datalist>
+    <p class="muted">${t("irl_cast")}</p>
+    <button data-act="save">${t("save")}</button></details>`;
+  return h;
+}
+
+function bindIrl(card, m) {
+  card.querySelectorAll("[data-irlcopy]").forEach(b => b.onclick = () => { copyText(b.dataset.irlcopy); toast(t("copied")); });
+  const q = s => card.querySelector(s);
+  const b = q('[data-act="irl-regen"]');
+  if (b) b.onclick = async () => { if (!confirm(t("irl_regen_q"))) return; try { await post("/api/irl/regen"); refresh(); } catch (e) { toast(e.message); } };
+  const tb = q('[data-act="irl-test"]');
+  if (tb) tb.onclick = async () => {
+    const box = q("[data-irltest]");
+    const body = {obs_host: q('[data-k="obs_host"]').value, obs_port: q('[data-k="obs_port"]').value, obs_password: q('[data-k="obs_password"]').value};
+    box.innerHTML = `<p class="muted">${t("irl_testing")}</p>`;
+    try {
+      const r = await post("/api/irl/obs_test", body);
+      card.querySelector("#irl-scenes").innerHTML = r.scenes.map(x => `<option value="${esc(x)}">`).join("");
+      card.querySelector("#irl-media").innerHTML = r.media.map(x => `<option value="${esc(x)}">`).join("");
+      const S = m.settings || {};
+      const miss = [S.scene_live || "IRL LIVE", S.scene_low || "IRL LOW", S.scene_brb || "IRL BRB"].filter(x => !r.scenes.includes(x));
+      box.innerHTML = `<p><span class="chip ok">OK</span> OBS ${esc(r.obs || "")} / WebSocket ${esc(r.ws || "")}</p>
+        <p class="muted">${t("irl_scenes_found")}: ${esc(r.scenes.join("、"))}</p>
+        ${miss.length ? `<p class="pwarn">${t("irl_scenes_missing").replace("%s", esc(miss.join("、")))}</p>` : ""}`;
+    } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
 }

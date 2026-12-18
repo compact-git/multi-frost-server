@@ -3,7 +3,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtBytes = n => { if (n == null) return "-"; const u = ["B","KB","MB","GB","TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + u[i]; };
 const host = location.hostname;
-const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", audio:"🔊", music:"🎵", assistant:"🤖", minecraft:"⛏", tunnel:"🌐", ddns:"🔁"};
+const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", audio:"🔊", music:"🎵", irl:"📡", assistant:"🤖", minecraft:"⛏", tunnel:"🌐", ddns:"🔁"};
 let STATUS = null;
 
 async function api(path, opt = {}) {
@@ -426,6 +426,7 @@ function cardBody(m) {
   case "media": return mediaBody(m);
   case "audio": return audioBody(m);
   case "music": return musicBody(m);
+  case "irl": return irlBody(m);
   case "game": return gameBody(m);
   case "assistant": return aiBody(m);
   case "minecraft": return mcBody(m);
@@ -553,7 +554,7 @@ function bindCard(m) {
   const doSave = async () => {
     const body = {};
     card.querySelectorAll("[data-k]").forEach(i => body[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value);
-    try { await post(`/api/module/${m.id}/settings`, body); toast(t("saved")); setDirty(false); }
+    try { const r = await post(`/api/module/${m.id}/settings`, body); toast(t("saved")); setDirty(false); if (r && r.job) showJob(r.job); }
     catch (e) { toast(e.message); return; }
     refresh().catch(() => {});   // 参加アドレスなど、保存した値から作る表示を描き直す
   };
@@ -592,6 +593,7 @@ function bindCard(m) {
   if (m.id === "assistant") bindAi(card, m);
   if (m.id === "audio") bindAudio(card, m);
   if (m.id === "music") bindMusic(card, m);
+  if (m.id === "irl") bindIrl(card, m);
   if (m.id === "media") bindMedia(card, m);
   if (m.id === "vpn") bindVpn(card, m);
   if (m.id === "minecraft") bindMc(card, m);

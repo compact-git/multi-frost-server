@@ -34,6 +34,7 @@ import assistant  # noqa: E402
 import audio  # noqa: E402
 import family  # noqa: E402
 import music  # noqa: E402
+import irl  # noqa: E402
 import pitv  # noqa: E402
 import assistant_core  # noqa: E402
 import wakeword_store  # noqa: E402
@@ -51,6 +52,8 @@ SETTING_KEYS = {
     "tv": {"encode_mp4", "encode_delete_ts"},
     "audio": {"device", "name", "airplay", "bluetooth", "tv_audio"},
     "music": {"dirs"},
+    "irl": {"srtla", "obs_host", "obs_port", "obs_password", "auto_switch", "only_streaming", "scene_live", "scene_low",
+            "scene_brb", "low_kbps", "low_sec", "brb_sec", "back_sec", "media_source", "public_host"},
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
     "game": {"audio_device"},
     "assistant": {"llm", "groq_key", "gemini_key", "groq_model", "gemini_model", "lang_llm", "stt_model",
@@ -698,6 +701,7 @@ class Handler(BaseHTTPRequestHandler):
                         data["dirs"] = [x for x in json.loads(data["dirs"]) if isinstance(x, str) and x.startswith("/")]
                     except ValueError:
                         data.pop("dirs")
+                irl_before = bool(s.get("srtla"))
                 if mid == "minecraft":
                     if "memory" in data:   # GB の整数だけ(範囲外は直す)
                         data["memory"] = minecraft.clean_memory(data["memory"])
@@ -719,6 +723,11 @@ class Handler(BaseHTTPRequestHandler):
                         # playit.gg の Geyser 設定や SECRET_KEY を貼り替えた = エージェントやトンネルを作り直したとき。
                         # Geyser の古い登録が残ると統合版が古いトンネルに結びついたままになるので、登録をやり直す
                         threading.Thread(target=minecraft.nxs_reset, daemon=True).start()
+                if mid == "irl" and module_cfg(cfg, "irl")["enabled"]:
+                    if bool(module_cfg(cfg, "irl")["settings"].get("srtla")) != irl_before:   # SRTLA の ON/OFF はコンテナを足す・外す
+                        return self.send_json({"ok": True, "job": start_job("irl:apply", lambda job: irl.apply(job, load_config())).id})
+                    else:
+                        irl.write_conf(cfg)
                 if mid == "audio" and module_cfg(cfg, "audio")["enabled"]:   # 出し先・名前・AirPlay・Bluetooth を反映
                     def _apply():
                         audio.apply()
@@ -810,6 +819,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"job": start_job("adblock:apply", modules.enable, "adblock").id})
         if p == "/api/adblock/update":
             return self.send_json({"job": start_job("adblock:lists", adblock.sync_lists).id})
+        if p == "/api/irl/obs_test":   # OBS につないで、場面とメディアソースの一覧を出す
+            try:
+                return self.send_json(irl.obs_test(self.body_json()))
+            except irl.OBSError as e:
+                return self.err(str(e), 400)
+        if p == "/api/irl/regen":      # スマホから送るときのパスワードを作り直す
+            irl.regen_password()
+            return self.send_json({"ok": True})
         if p == "/api/adblock/pause":
             return self.send_json(adblock.pause(int(self.body_json().get("seconds") or 0)))
         if p == "/api/nas/fix":
@@ -1103,6 +1120,7 @@ def main():
     minecraft.start()
     modules.tv_start()
     modules.compose_refresh()
+    irl.start()          # IRL 配信:受信の見張りと OBS の場面の自動切り替え
     music.pot_watch()   # YouTube Music の PO Token サーバーの版を、Music Assistant の部品に合わせる
     assistant.start()
     modules.PORT80["release"] = release_main

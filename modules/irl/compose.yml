@@ -1,0 +1,17 @@
+# IRL 配信の中継: MediaMTX(スマホから RTMP / SRT で受け、家の OBS へ渡す)
+# 設定はキットが ${MFS_STATE}/irl/mediamtx.yml に書く(変えると MediaMTX が自分で読み直す)。
+# ホストのネットワークで動かす(SRT・WebRTC の UDP を通すため)。
+# ポート: RTMP 1935 / SRT 8890(UDP)/ WebRTC 8889・8189(UDP)/ HLS 8887 / RTSP 127.0.0.1:8554 / API 127.0.0.1:9930
+services:
+  mediamtx:
+    image: ${MEDIAMTX_IMAGE}
+    container_name: mfs-irl-mediamtx
+    network_mode: host
+    command: ["/config/mediamtx.yml"]
+    volumes:
+      - ${MFS_STATE}/irl:/config:ro
+      - ${MFS_STATE}/resolv.conf:/etc/resolv.conf:ro
+    restart: unless-stopped
+    mem_limit: 512m
+    memswap_limit: 512m
+    logging: {driver: json-file, options: {max-size: "1m", max-file: "3"}}

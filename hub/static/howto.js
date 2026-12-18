@@ -145,6 +145,24 @@ howto_music:`<ol>
 <p class="muted">Music Assistant の画面は日本語に対応していないため、英語などで表示されます(言語の一覧に日本語はありません)。画面の名前は、版によって少し違うことがあります。家族は「家族向けのページ」の「音楽」から開きます。</p>
 <p class="muted"><b>クラウドストレージ(<code>/srv/mfs-cloud/…</code>)のフォルダーは、音楽フォルダーにしないでください。</b>Music Assistant は曲を 1 曲ずつ読んで調べるため、クラウドだと読み込みが詰まって Pi 全体が重くなり、ネットワークまで止まることがあります。曲は NAS のディスクに置いてください。どうしても使うときは、Music Assistant の Music sources でそのフォルダーの提供元を開き、自動で読み直す間隔(Sync interval など)を長くするか止めて、曲を足したときだけメニューの「Sync now」で読み直します。</p>`,
 
+howto_irl:`<p>スマホ(外出先のモバイル回線)から送った映像を Pi が受け取り、家のパソコンの OBS へ渡します。OBS で字幕(Cast Frost Web など)や効果を重ねて配信します。電波が切れたときは、キットが OBS のシーンを自動で切り替えます(NOALBS と同じ働き)。</p>
+<ol>
+<li><b>ON にする</b>:MediaMTX(中継サーバー)を入れます(数分)。SRTLA を使うときは「SRTLA を使う」を ON にして保存すると、受け口を Pi の上で組み立てます(初回は 10 分ほど)。</li>
+<li><b>ルーターでポートを開ける</b>(外から送るため):<b>TCP 1935</b>(RTMP)、<b>UDP 8890</b>(SRT)、SRTLA を使うなら <b>UDP 5000</b>。転送先は Pi のアドレス。VPN 経由で送るなら開けなくてかまいません(ただし VPN は回線の切り替えに弱いので、外では直接送るのがおすすめ)。</li>
+<li><b>スマホのアプリに入れる</b>:カードの「送り先」をコピーして入れます。
+  <ul><li><b>PRISM Live</b>(RTMP だけ):「カスタム RTMP」に<b>サーバー</b>と<b>ストリームキー</b>を分けて入れます。</li>
+  <li><b>Moblin</b>(iPhone)・<b>IRL Pro</b>・<b>IRLEX</b>(Android):SRT か SRTLA のアドレスを丸ごと入れます。複数の回線(Wi-Fi+モバイル、2 枚の SIM)を束ねるなら SRTLA。</li>
+  <li><b>Larix Broadcaster</b>:SRT のアドレスを入れます(SRTLA は使えません)。</li></ul>
+  パスワードはアドレスに入っています。漏れたら「パスワードを作り直す」で変え、アプリにも入れ直します。</li>
+<li><b>OBS で受ける</b>:シーンを 3 つ作ります(名前は設定で変えられます)。
+  <ul><li>「<b>IRL LIVE</b>」:<b>メディアソース</b>を足し、「ローカルファイル」を外して、入力にカードの「OBS で受けるアドレス」(SRT がおすすめ)を入れます。「再接続の遅延」は 1〜2 秒に。この上に Cast Frost Web などのブラウザソースを重ねます。</li>
+  <li>「<b>IRL LOW</b>」:同じメディアソースを入れ、「電波が弱いです」などの表示を重ねます。</li>
+  <li>「<b>IRL BRB</b>」:待ち画面(画像や動画、BGM)。</li></ul>
+  Pi は、スマホの映像が止まっても OBS への出口を閉じません(止まっているあいだは黒い画面と無音を流し続けます)。そのため OBS のメディアソースが切れたままになりません。</li>
+<li><b>OBS とつなぐ</b>:OBS の「ツール → WebSocket サーバー設定」で「WebSocket サーバーを有効にする」を ON にし、パスワードを控えます。カードの「OBS のパソコン」にそのパソコンのアドレス、ポート(既定 4455)、パスワードを入れて「OBS につないで確かめる」。シーンとメディアソースの名前が選べるようになります。</li>
+<li><b>配信する</b>:OBS で「IRL LIVE」を表示して配信を始めます。映像が弱くなると「IRL LOW」、途切れると「IRL BRB」へ、戻れば「IRL LIVE」へ切り替わります。<b>この 3 つ以外のシーンを出しているときは切り替えません</b>(普段の配信の邪魔をしません)。また既定では、OBS が配信か録画をしているときだけ切り替えます。</li></ol>
+<p class="muted">切り替えのたび(と 10 秒ごと)に、OBS の WebSocket へ「カスタム イベント」(<code>source: "multi-frost-server", type: "irl"</code>、状態と速さ)を流します。Cast Frost Web など、OBS につないでいるアプリが受け取って、自分の画面に効果を出せます。</p>
+<p class="muted">Pi の中では、受けた映像を作り直さず(再エンコードしない)そのまま渡すので、Pi の負担は小さいです。スマホ側の設定は 1080p・30fps・4〜6Mbps くらいからが目安です。HLS は 8887 番(8888 番は EPGStation が使っています)。</p>`,
 howto_game:`<ol>
 <li><b>入れる</b>:スイッチを ON にすると、RetroArch と、この OS で使える各機種のエミュレーター(コア)を自動で入れます。NINTENDO64・PCエンジン・プレイステーション・NEOGEO・MAME(アーケード)のコアは、OS に無いので libretro の配布元から自動で取ってきます。コアは自分で追加する必要はありません。「ROM」の機種一覧で「エミュレーターなし」と出る機種は、「ROM」の「追加のコアを取得・更新」を押すと使えるようになることがあります。</li>
 <li><b>ROM を用意する</b>:ご自身が持っているソフトから、吸い出し機器(カートリッジ用の吸い出し器など)やパソコンのドライブで吸い出したファイルを使います。ディスクのソフトは <code>.cue</code> と <code>.bin</code>、または <code>.chd</code> にします。</li>
@@ -242,6 +260,16 @@ howto_music:`<ol><li>Turn ON Pi audio output first and choose the default speake
 <p><b>YouTube Music</b> (<b>Premium accounts only</b>): Google removed OAuth for YouTube Music, so paste a browser <b>Cookie</b>. In a Chrome incognito window sign in to <code>music.youtube.com</code>, open DevTools (F12) → <b>Network</b>, filter <code>/browse</code>, open a library playlist, select the request and copy the whole <b>cookie</b> value from <b>Request Headers</b> (no extra spaces; it must contain <code>__Secure-3PAPISID</code>), then close the incognito window. In Music Assistant: Settings → Music sources → + Add a music source → "YouTube Music"; fill in <b>Username</b> (Gmail or brand account ID) and <b>Login Cookie</b>, leave <b>PO Token Server URL</b> as <code>http://127.0.0.1:4416</code> (the kit runs the PO Token server on the Pi), and save. Cookies expire; if playback fails or the log shows "401: Unauthorized", copy a new cookie.</p>
 <p class="muted">The PO Token server must match the component Music Assistant installs when adding YouTube Music; the kit checks every 30 minutes and matches it automatically. If playback fails right after adding, try again after a while.</p>
 <p class="muted"><b>Do not use cloud storage folders (<code>/srv/mfs-cloud/…</code>) as music folders.</b> Music Assistant reads every file, which can stall the cloud mount and slow down the whole Pi, even the network. If you must, lengthen or turn off the provider's automatic sync interval and use "Sync now" after adding music.</p>`,
+howto_irl:`<p>The Pi receives video sent from a phone (mobile data, away from home) and passes it to OBS on your home PC, where you add captions (Cast Frost Web etc.) and effects and stream. When the signal drops, the kit switches OBS scenes automatically (like NOALBS).</p>
+<ol>
+<li><b>Turn ON</b>: installs MediaMTX (a few minutes). For SRTLA, turn on "Use SRTLA" and save; the receiver is built on the Pi (about 10 minutes the first time).</li>
+<li><b>Open router ports</b> to the Pi: <b>TCP 1935</b> (RTMP), <b>UDP 8890</b> (SRT), and <b>UDP 5000</b> for SRTLA. Not needed if you send over VPN (but VPN copes badly with network switching, so sending directly is recommended outdoors).</li>
+<li><b>Set up the phone app</b> with the addresses on the card: <b>PRISM Live</b> (RTMP only) takes <b>server</b> and <b>stream key</b> separately under custom RTMP; <b>Moblin</b> (iPhone), <b>IRL Pro</b> and <b>IRLEX</b> (Android) take the whole SRT or SRTLA address (SRTLA bonds several connections); <b>Larix Broadcaster</b> takes SRT (no SRTLA). The password is in the address; if it leaks, press "New password" and update the app.</li>
+<li><b>Receive in OBS</b>: make three scenes (names can be changed in settings). "<b>IRL LIVE</b>": add a <b>Media Source</b>, untick "Local File", enter the card's "address for OBS" (SRT recommended), set reconnect delay to 1–2 s, and put Cast Frost Web etc. on top. "<b>IRL LOW</b>": the same media source plus a "weak signal" notice. "<b>IRL BRB</b>": a waiting screen. The Pi keeps the OBS output open even when the phone stops (black video and silence), so the media source never dies.</li>
+<li><b>Connect to OBS</b>: in OBS, Tools → WebSocket Server Settings, enable the server and note the password. Enter the PC's address, port (4455) and password on the card and press "Test OBS connection"; scene and media source names become selectable.</li>
+<li><b>Stream</b>: show "IRL LIVE" and start streaming. Weak video switches to "IRL LOW", a dropout to "IRL BRB", and back to "IRL LIVE" when it recovers. <b>Scenes other than these three are never switched</b>, and by default switching happens only while OBS is streaming or recording.</li></ol>
+<p class="muted">On every change (and every 10 s) the kit sends an OBS WebSocket custom event (<code>source: "multi-frost-server", type: "irl"</code>, with state and bitrate) that apps connected to OBS, such as Cast Frost Web, can react to.</p>
+<p class="muted">The Pi passes the video through without re-encoding, so the load is small. Start with 1080p, 30 fps, 4–6 Mbps on the phone. HLS uses port 8887 (8888 is EPGStation).</p>`,
 howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cores automatically. N64, PC Engine, PlayStation, NEOGEO and MAME (arcade) cores are downloaded from libretro (button "Get / update extra cores" under ROMs). NEOGEO needs <code>neogeo.zip</code> in the NEOGEO ROM folder; MAME uses MAME 2003-Plus (0.78) ROM sets.</li>
 <li>Use ROMs dumped from software you own; upload them under ROMs (zip is OK).</li>
 <li>BIOS (dumped from your own console): PlayStation <code>scph5500/5501/5502.bin</code> (required), PC Engine CD <code>syscard3.pce</code>, Disk System <code>disksys.rom</code>, optional GBA <code>gba_bios.bin</code>, DS <code>bios7.bin</code> <code>bios9.bin</code> <code>firmware.bin</code>.</li>

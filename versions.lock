@@ -3,7 +3,7 @@
 # 実機検証が済んだ版をここに固定し、同じ版を mirror ワークフローで GHCR / Releases に保全する。
 # 「要確認」のついた行は、Pi 5 実機で動作を確認したら確定させる。
 
-KIT_VERSION=0.9.92
+KIT_VERSION=0.9.93
 KIT_REPO=compact-git/multi-frost-server
 
 # ---- 地デジ ----
@@ -29,6 +29,11 @@ JELLYFIN_IMAGE=jellyfin/jellyfin:latest
 MUSIC_ASSISTANT_IMAGE=ghcr.io/music-assistant/server:latest
 # YouTube Music の PO Token サーバー。版は Music Assistant が入れた部品(bgutil-ytdlp-pot-provider)に自動で合わせる(分からないときは latest)
 POT_IMAGE_REPO=brainicism/bgutil-ytdlp-pot-provider
+# IRL 配信の中継:MediaMTX(MIT)。ffmpeg 入り(届いた映像を always-available の受け口へ写すのに使う)
+MEDIAMTX_IMAGE=bluenviron/mediamtx:1.22.1-ffmpeg
+# SRTLA の受け口(AGPL-3.0)。arm64 の配布イメージがないので、使うときだけ Pi の上でこの版のソースから作る
+SRTLA_REPO=https://github.com/irlserver/srtla.git
+SRTLA_COMMIT=877dc16e36d3fef421f9cffd345b54a526020732
 
 # ---- クラウドストレージ(rclone 公式版。Debian 版は古く Filen などに未対応) ----
 RCLONE_VERSION=1.76.0

@@ -1,0 +1,11 @@
+# SRTLA(スマホの回線を束ねて送る方式)の受け口: srtla_rec(irlserver/srtla、AGPL-3.0)。
+# 使うときだけキットが Pi の上でソースから作り、UDP ${SRTLA_PORT} で受けて SRT(${SRT_PORT})として MediaMTX に渡す。
+services:
+  srtla:
+    image: ${SRTLA_IMAGE}
+    container_name: mfs-irl-srtla
+    network_mode: host
+    command: ["--srtla_port", "${SRTLA_PORT}", "--srt_hostname", "127.0.0.1", "--srt_port", "${SRT_PORT}", "--metrics_port", "0"]
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: {driver: json-file, options: {max-size: "1m", max-file: "3"}}

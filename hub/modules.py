@@ -23,6 +23,7 @@ MODULES = [
     {"id": "tv",     "kind": "compose",  "port": 8888},
     {"id": "media",  "kind": "compose",  "port": 8096},
     {"id": "music",  "kind": "compose",  "port": 8095},
+    {"id": "irl",    "kind": "compose",  "port": None},
     {"id": "cloud",  "kind": "compose",  "port": 8081},
     {"id": "radio",  "kind": "internal", "port": None},
     {"id": "game",   "kind": "internal", "port": None},
@@ -97,6 +98,9 @@ def compose(job, mid, *args):
     if mid == "minecraft":      # playit.gg の中継は、使うときだけ足す(止めるときは一緒に止める)
         import minecraft
         files = minecraft.compose_files(for_up=bool(args) and args[0] in ("up", "start", "restart"))
+    if mid == "irl":            # SRTLA の受け口は、使うときだけ足す
+        import irl
+        files = irl.compose_files(for_up=bool(args) and args[0] in ("up", "start", "restart"))
     base = compose_cmd() + ["--env-file", env_path(mid)]
     for f in files:
         base += ["-f", f]
@@ -921,6 +925,11 @@ def enable(job, mid):
         import audio
         audio.install(job)
 
+    elif mid == "irl":
+        import irl
+        irl.apply(job, cfg)
+        job.write("スマホから送るアドレスと、OBS で受けるアドレスは、カードに出ています")
+
     elif mid == "music":
         import music
         os.makedirs(os.path.join(STATE_DIR, "music", "data"), exist_ok=True)
@@ -1038,6 +1047,9 @@ def status(mid, cfg):
     if mid == "music":
         import music
         st["music"] = music.status(cfg)
+    if mid == "irl":
+        import irl
+        st["irl"] = irl.status(cfg)
     if mid == "media" and m["enabled"]:
         import pitv
         st["shim"] = pitv.shim_status()
