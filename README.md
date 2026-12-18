@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.93
+# Multi Frost Server v0.9.94
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -66,7 +66,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 Raspberry Pi OS Lite 64bit に新しく入れるのが前提です。64bit の ARM(aarch64)で Debian 13 trixie なら、既存の環境にも次の 1 行で入れられますが、動作は確かめておらず自己責任です(元に戻す手順はないので、先にバックアップを)。x86_64 には対応しません。
 
 ```
-curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.93/install.sh | sudo bash -s -- --tag v0.9.93
+curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.94/install.sh | sudo bash -s -- --tag v0.9.94
 ```
 
 - 80 番(管理画面)を使い、広告ブロックを ON にすると 53 番(Pi-hole)を使います(systemd-resolved の受け口を止め、Pi 自身の名前の引き方も変えます)
@@ -352,6 +352,7 @@ Pi の HDMI を TV につなぎ、USB のゲームパッドで遊ぶゲーム機
 | スマホで撮った写真・動画 | オンラインストレージ(Nextcloud) |
 
 - **IRL 配信の中継**:MediaMTX(コンテナ `mfs-irl-mediamtx`、ホストのネットワーク、`/var/lib/multi-frost-server/irl/mediamtx.yml` をキットが書く)。スマホからは RTMP(`rtmp://<外のアドレス>:1935/irl?user=irl&pass=…`)・SRT(`streamid=publish:irl:irl:<pass>`)・SRTLA(srtla_rec、コンテナ `mfs-irl-srtla`。arm64 の配布イメージがないため、ON にしたときだけ `versions.lock` の `SRTLA_COMMIT` のソースから Pi の上で `docker build`)で受けます。送るにはパスワード(カードで作り直せる)、読むのは家の中・VPN の範囲と Pi の中だけ。
+  - **SRTLA が要る組み合わせ**:SRTLA に対応したアプリ(Moblin・IRL Pro・IRLEX)で、回線を 2 本以上(モバイル回線+ポケット Wi-Fi・2 枚目の SIM・テザリングしたもう 1 台・USB の LTE ドングルなど)束ねるときだけ。PRISM Live(RTMP だけ)・Larix(SRTLA 非対応)や、回線が 1 本のときは SRT / RTMP で十分なので、SRTLA は OFF・UDP 5000 も開けなくてよい。
   - **OBS の入力が切れない仕組み**:受けた `irl` は ffmpeg が作り直さずに(`-c copy`)`obs` へ写します。`obs` は `alwaysAvailable`(スマホが止まっても黒い画面と無音で開いたまま)。MediaMTX は常時の出口の形式(コーデック・音の周波数・チャンネル数)が送り手と完全に一致しないと写せないため、形式が合わないときはキットが送られてきた形式を覚えて設定を書き直します(数秒〜20 秒ほどかかるのは初回・形式が変わったときだけ)。OBS はメディアソースで `srt://<Pi>:8890?streamid=read:obs` を読みます。
   - **シーンの自動切り替え(NOALBS 相当)**:1 秒ごとに受けた量から速さを出し(なめらかに均す)、`low_kbps` 未満が `low_sec` 秒続くと LOW、途切れる(50kbps 未満)が `brb_sec` 秒続くと BRB、戻って `back_sec` 秒続くと LIVE。OBS WebSocket v5(パスワード認証)で `SetCurrentProgramScene`。今のシーンが 3 つ(既定「IRL LIVE」「IRL LOW」「IRL BRB」)のどれかのときだけ切り替え、既定では OBS が配信か録画をしているときだけ。BRB→LIVE のときは指定したメディアソースを頭出しし直します。
   - **ほかのアプリへの知らせ**:状態が変わるたびと 10 秒ごとに `BroadcastCustomEvent`(`eventData: {source:"multi-frost-server", type:"irl", state:"live|low|brb", kbps, scene, time}`)。OBS WebSocket につないでいるアプリ(Cast Frost Web など)が `CustomEvent` で受け取れます。
@@ -544,7 +545,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.93 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.94 時点で未検証)
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 

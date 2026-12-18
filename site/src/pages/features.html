@@ -71,6 +71,16 @@
   <li>切り替えのたびに OBS へ「カスタム イベント」を流すので、Cast Frost Web など OBS につないでいるアプリも、効果の画面を出せます。</li>
   <li>外から直接送るには、ルーターで <b>TCP 1935</b>(RTMP)・<b>UDP 8890</b>(SRT)・<b>UDP 5000</b>(SRTLA)を Pi へ開けます。</li>
 </ul>
+<h3>SRTLA が要るのはどんなとき?</h3>
+<p>SRTLA は、回線を何本か束ねて 1 本の配信として送る方式です。<b>SRTLA に対応したアプリ</b>で、<b>回線を 2 本以上</b>使うときだけ要ります。それ以外は SRT(PRISM Live は RTMP)で十分で、キットの「SRTLA を使う」は OFF、UDP 5000 も開けなくてかまいません。</p>
+<div class="tbl"><table>
+  <tr><th>組み合わせ</th><th>SRTLA</th><th>送り方</th></tr>
+  <tr><td>PRISM Live(どの回線でも)</td><td>要らない(使えない)</td><td>RTMP</td></tr>
+  <tr><td>Larix Broadcaster(どの回線でも)</td><td>要らない(使えない)</td><td>SRT</td></tr>
+  <tr><td>Moblin・IRL Pro・IRLEX で、回線は 1 本(スマホのモバイル回線だけ)</td><td>要らない</td><td>SRT</td></tr>
+  <tr><td>Moblin・IRL Pro・IRLEX で、回線が 2 本以上(モバイル回線+ポケット Wi-Fi・2 枚目の SIM・テザリングしたもう 1 台・USB の LTE ドングルなど)</td><td><b>要る</b></td><td>SRTLA</td></tr>
+</table></div>
+<p class="muted">束ねると、1 本が途切れても残りの回線で送り続けられるので、移動しながらの配信や人の多い場所で切れにくくなります。別の会社(キャリア)の回線どうしを束ねると効果が大きいです。</p>
 
 <h2 id="audio">🔊 Pi の音声出力(Pi をスピーカーに)</h2>
 <p>Pi から鳴らす音の出し先(HDMI のテレビ・USB スピーカー・3.5mm)と、Pi の名前を 1 か所で決めます。ラジオ・音楽・AirPlay・Bluetooth がこの出し先を使います。</p>

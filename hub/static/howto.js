@@ -146,6 +146,13 @@ howto_music:`<ol>
 <p class="muted"><b>クラウドストレージ(<code>/srv/mfs-cloud/…</code>)のフォルダーは、音楽フォルダーにしないでください。</b>Music Assistant は曲を 1 曲ずつ読んで調べるため、クラウドだと読み込みが詰まって Pi 全体が重くなり、ネットワークまで止まることがあります。曲は NAS のディスクに置いてください。どうしても使うときは、Music Assistant の Music sources でそのフォルダーの提供元を開き、自動で読み直す間隔(Sync interval など)を長くするか止めて、曲を足したときだけメニューの「Sync now」で読み直します。</p>`,
 
 howto_irl:`<p>スマホ(外出先のモバイル回線)から送った映像を Pi が受け取り、家のパソコンの OBS へ渡します。OBS で字幕(Cast Frost Web など)や効果を重ねて配信します。電波が切れたときは、キットが OBS のシーンを自動で切り替えます(NOALBS と同じ働き)。</p>
+<p><b>SRTLA が要るのはどんなとき?</b> SRTLA は、<b>回線を何本か束ねて 1 本の配信として送る</b>方式です。次の 2 つがそろうときだけ使います。それ以外は SRT(または RTMP)で十分なので、OFF のままでかまいません(UDP 5000 も開けなくてよい)。</p>
+<table class="nettable"><tr><th>組み合わせ</th><th>SRTLA</th><th>送り方</th></tr>
+<tr><td>PRISM Live(どの回線でも)</td><td>要らない(使えない)</td><td>RTMP</td></tr>
+<tr><td>Larix Broadcaster(どの回線でも)</td><td>要らない(使えない)</td><td>SRT</td></tr>
+<tr><td>Moblin・IRL Pro・IRLEX で、回線は 1 本(スマホのモバイル回線だけ)</td><td>要らない</td><td>SRT</td></tr>
+<tr><td>Moblin・IRL Pro・IRLEX で、回線が 2 本以上(モバイル回線+ポケット Wi-Fi・2 枚目の SIM・テザリングしたもう 1 台・USB の LTE ドングルなど)</td><td><b>要る</b></td><td>SRTLA</td></tr></table>
+<p class="muted">束ねると、1 本が途切れても残りの回線で送り続けられるため、移動しながらの配信や混んだ場所(イベント会場など)で切れにくくなります。束ねる回線は、別の会社(キャリア)のものにすると効果が大きいです。</p>
 <ol>
 <li><b>ON にする</b>:MediaMTX(中継サーバー)を入れます(数分)。SRTLA を使うときは「SRTLA を使う」を ON にして保存すると、受け口を Pi の上で組み立てます(初回は 10 分ほど)。</li>
 <li><b>ルーターでポートを開ける</b>(外から送るため):<b>TCP 1935</b>(RTMP)、<b>UDP 8890</b>(SRT)、SRTLA を使うなら <b>UDP 5000</b>。転送先は Pi のアドレス。VPN 経由で送るなら開けなくてかまいません(ただし VPN は回線の切り替えに弱いので、外では直接送るのがおすすめ)。</li>
@@ -261,6 +268,13 @@ howto_music:`<ol><li>Turn ON Pi audio output first and choose the default speake
 <p class="muted">The PO Token server must match the component Music Assistant installs when adding YouTube Music; the kit checks every 30 minutes and matches it automatically. If playback fails right after adding, try again after a while.</p>
 <p class="muted"><b>Do not use cloud storage folders (<code>/srv/mfs-cloud/…</code>) as music folders.</b> Music Assistant reads every file, which can stall the cloud mount and slow down the whole Pi, even the network. If you must, lengthen or turn off the provider's automatic sync interval and use "Sync now" after adding music.</p>`,
 howto_irl:`<p>The Pi receives video sent from a phone (mobile data, away from home) and passes it to OBS on your home PC, where you add captions (Cast Frost Web etc.) and effects and stream. When the signal drops, the kit switches OBS scenes automatically (like NOALBS).</p>
+<p><b>When do you need SRTLA?</b> SRTLA <b>bonds several connections into one stream</b>. Use it only when both apply; otherwise SRT (or RTMP) is enough, so leave it OFF (no need to open UDP 5000).</p>
+<table class="nettable"><tr><th>Combination</th><th>SRTLA</th><th>Send with</th></tr>
+<tr><td>PRISM Live (any connection)</td><td>Not needed (not supported)</td><td>RTMP</td></tr>
+<tr><td>Larix Broadcaster (any connection)</td><td>Not needed (not supported)</td><td>SRT</td></tr>
+<tr><td>Moblin, IRL Pro, IRLEX with one connection (phone mobile data only)</td><td>Not needed</td><td>SRT</td></tr>
+<tr><td>Moblin, IRL Pro, IRLEX with two or more connections (mobile data + pocket Wi-Fi, a second SIM, another tethered phone, a USB LTE dongle, etc.)</td><td><b>Needed</b></td><td>SRTLA</td></tr></table>
+<p class="muted">With bonding, the stream keeps going when one connection drops, which helps when moving or in crowded places. Connections from different carriers help the most.</p>
 <ol>
 <li><b>Turn ON</b>: installs MediaMTX (a few minutes). For SRTLA, turn on "Use SRTLA" and save; the receiver is built on the Pi (about 10 minutes the first time).</li>
 <li><b>Open router ports</b> to the Pi: <b>TCP 1935</b> (RTMP), <b>UDP 8890</b> (SRT), and <b>UDP 5000</b> for SRTLA. Not needed if you send over VPN (but VPN copes badly with network switching, so sending directly is recommended outdoors).</li>
