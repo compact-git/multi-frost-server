@@ -34,9 +34,9 @@ GEYSER_URLS = [
     "https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot",
 ]
 RECOMMENDED = [("luckperms", "LuckPerms", "権限の管理"), ("coreprotect", "CoreProtect", "荒らしの記録・巻き戻し"),
-               ("chunky", "Chunky", "ワールドの事前生成(軽くなる)")]
-DEFAULTS = {"version": "LATEST", "difficulty": "normal", "gamemode": "survival", "view_distance": 8,
-            "sim_distance": 6, "max_players": 10, "bedrock": True, "publish": "playit",
+               ]   # Chunky(事前生成)は「事前生成」の設定で自動で入れる(mcpregen)
+DEFAULTS = {"version": "LATEST", "difficulty": "normal", "gamemode": "survival", "view_distance": 6,
+            "sim_distance": 4, "pregen": True, "pregen_radius": 4000, "border": False, "max_players": 10, "bedrock": True, "publish": "playit",
             "motd": "Multi Frost Server", "backup_daily": True, "backup_keep": 7, "via": True}
 # 新しい版のマイクラ(ViaVersion)・古い版のマイクラ(ViaBackwards)からも入れるようにするプラグイン。
 # Modrinth からサーバーの版に合うものを起動のたびに取ってくる(外したときは自動で消える)
@@ -114,8 +114,47 @@ def env_values(cfg):
         "MC_VIEW": int(s["view_distance"]), "MC_SIM": int(s["sim_distance"]), "MC_MAX": int(s["max_players"]),
         "MC_PLUGINS": _q(",".join(plugins)), "MC_RCON_PASSWORD": _q(m["rcon_password"]),
         "PLAYIT_SECRET": _q((s.get("playit_key") or "").strip()),
-        "MC_MODRINTH": _q(",".join(VIA_PROJECTS if s.get("via", True) else [])),
+        "MC_MODRINTH": _q(",".join((VIA_PROJECTS if s.get("via", True) else [])
+                                   + (["chunky"] if s.get("pregen", True) and not _manual_chunky(cfg) else []))),
+        # 1.21.2 からの「人がいないとサーバーを止める」は、人がいない間の事前生成を止めてしまうので使わない
+        "MC_PAUSE_EMPTY": 0 if s.get("pregen", True) else 60,
     }
+
+
+def _manual_chunky(cfg=None):
+    """以前「おすすめ」から入れた Chunky(plugins に直に置いた jar)があれば、二重に入れない。"""
+    try:
+        return any(n.lower().startswith("chunky") and n.endswith(".jar")
+                   for n in os.listdir(os.path.join(data_dir(cfg), "plugins")))
+    except OSError:
+        return False
+
+
+DIST_V = 2   # 描画・処理距離の初期値を変えた版(2:描画 6・処理 4)。上がったら、自分で変えた値も一度だけ上書きする
+
+
+def migrate_distances():
+    """描画 6・処理 4 への切り替え(2026-12、利用者の決定:すでに変えた値も上書き)。
+    サーバーを作り直す必要があるので、人がいないとき(か止まっているとき)にする。済んだら True。"""
+    cfg = load_config()
+    m = module_cfg(cfg, "minecraft")["settings"]
+    if int(m.get("dist_v") or 0) >= DIST_V:
+        return True
+    if not module_cfg(cfg, "minecraft")["enabled"]:
+        m.update(view_distance=6, sim_distance=4, dist_v=DIST_V)
+        save_config(cfg)
+        return True
+    o = online()
+    if o and o["count"]:
+        return False
+    m.update(view_distance=6, sim_distance=4, dist_v=DIST_V)
+    save_config(cfg)
+    import modules
+    cfg = load_config()
+    prepare(cfg)
+    modules.write_env("minecraft", {**modules.common_env(cfg, "minecraft"), **env_values(cfg)})
+    modules.compose(None, "minecraft", "up", "-d", "--remove-orphans")
+    return True
 
 
 def compose_files(for_up, cfg=None):
@@ -986,6 +1025,8 @@ def status(cfg):
     if module_cfg(cfg, "minecraft")["enabled"]:
         st["online"] = online()
         st["whitelist"] = whitelist()
+        import mcpregen
+        st["pregen"] = mcpregen.status(cfg)
         s = settings(cfg)
         if s.get("publish") == "playit":
             st["playit"] = playit_state()
@@ -1007,6 +1048,7 @@ def start():
     def loop():
         last_backup_day = None
         last_playit_day = None
+        migrated = False
         while True:
             try:
                 cfg = load_config()
@@ -1029,6 +1071,17 @@ def start():
                                     cur["uuids"] = d.get("uuids", {})
                                     cur["logs_at"] = d.get("logs_at", 0)
                                     _rsave(cur)
+                    if not migrated:
+                        try:
+                            migrated = migrate_distances()
+                            cfg = load_config()
+                        except Exception:  # noqa: BLE001
+                            pass
+                    try:
+                        import mcpregen
+                        mcpregen.tick(cfg)       # 事前生成(人がいないあいだに Chunky で)
+                    except Exception:  # noqa: BLE001
+                        pass
                     s = settings(cfg)
                     if s.get("publish") == "playit":
                         try:

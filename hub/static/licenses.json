@@ -185,6 +185,11 @@
   "use": "マイクラ"
  },
  {
+  "name": "Chunky",
+  "license": "GPL-3.0",
+  "use": "マイクラ(ワールドの事前生成。Modrinth から手を加えずに取得)"
+ },
+ {
   "name": "playit.gg エージェント",
   "license": "BSD-2-Clause",
   "use": "マイクラ"

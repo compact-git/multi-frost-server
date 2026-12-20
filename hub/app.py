@@ -63,7 +63,7 @@ SETTING_KEYS = {
                   "mail_preset", "smtp_host", "smtp_port", "mail_user", "mail_pass", "mail_to"},
     "minecraft": {"eula", "version", "memory", "motd", "difficulty", "gamemode", "view_distance", "sim_distance",
                   "max_players", "bedrock", "publish", "playit_key", "playit_geyser", "addr_java", "addr_bedrock", "public_name",
-                  "backup_daily", "backup_keep", "via"},
+                  "backup_daily", "backup_keep", "via", "pregen", "pregen_radius", "border"},
 }
 
 
@@ -708,6 +708,9 @@ class Handler(BaseHTTPRequestHandler):
                     if "memory" in data:   # GB の整数だけ(範囲外は直す)
                         data["memory"] = minecraft.clean_memory(data["memory"])
                     mc_before = (minecraft.nxs_token(cfg), (s.get("playit_key") or "").strip())
+                    if "pregen_radius" in data and str(data["pregen_radius"]) != str(s.get("pregen_radius", "")):
+                        import mcpregen
+                        mcpregen.reset_grow()     # 半径を決め直したら、作り足しの記録は消す(作ってある範囲はそのまま)
                 for k, v in data.items():
                     if k in SETTING_KEYS.get(mid, set()) and v != "********":
                         if k == "hosts_json":     # Cloudflare Tunnel の公開ホスト名の一覧

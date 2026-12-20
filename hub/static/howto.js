@@ -23,7 +23,7 @@ howto_minecraft:`<p><b>はじめに(playit.gg を使う場合)</b>:自宅の IP 
 <li>困った人は、参加中の一覧から「キック」「BAN」できます。荒らされた建物は、おすすめプラグインの CoreProtect で巻き戻せます(コンソールで <code>co inspect</code>、<code>co rollback u:名前 t:1h</code> など)。</li>
 <li>自分を管理者にするには、コンソールで <code>op 自分の名前</code> を実行します。</li></ol>
 <p><b>プラグインを入れる</b>:「プラグイン」で、おすすめの追加ボタン、Modrinth の検索、または .jar の追加ができます(サーバーの版に合うものだけ入ります)。追加・削除の後は「再起動」を押します。統合版用の Geyser と Floodgate は自動で入り、起動のたびに最新になります。</p>
-<p><b>バックアップ</b>:毎朝 5 時に自動で取ります(設定で変えられます)。保存先は「保存先」で選んだ場所の <code>minecraft-backups</code> です。ワールドは SD カードより USB の SSD に置くと軽く動きます。</p>`,
+<p><b>バックアップ</b>:毎朝 5 時に自動で取ります(設定で変えられます)。保存先は「保存先」で選んだ場所の <code>minecraft-backups</code> です。ワールドは SD カードより USB の SSD に置くと軽く動きます。</p><p><b>固まるとき</b>:描画距離 6・処理距離 4 がおすすめです(初期値)。さらに「ワールドを前もって作っておく(事前生成)」が ON なら、人がいないあいだにワールドを作っておきます(カードに進み具合。初回は数時間)。作り終わるまでは、遠くへ行くと重くなりやすいです。メモリを増やしすぎると、Pi のほかの機能のメモリが足りなくなって、かえって止まることがあります。</p>`,
 
 howto_vpn:`<p class="affects"><b>影響するもの</b>:自分や家族の端末から、家の中にいるのと同じように、すべての機能を使えるようにします(ルーターのポート開放が必要です。家の名前を知らせるダイナミック DNS は VPN Frost SE が受け持ちます)。</p>
 <p>VPN は、別のキット「VPN Frost SE」(SoftEther VPN + IKEv2)で動かします。ここからは、入れる・止める・取り外すと、状態の表示ができます。ユーザーの追加や証明書などの VPN の設定は、VPN Frost SE の管理画面で行います。</p>
@@ -235,7 +235,7 @@ howto_minecraft:`<ol><li>Create a free account at <a href="https://playit.gg/" t
 <li>In Settings accept the EULA, choose playit.gg, paste the key, save and turn ON.</li>
 <li>In playit.gg create a "Minecraft Java" tunnel to 127.0.0.1:25565 and a "Minecraft Bedrock" tunnel (choose "With Geyser", the NetherNet option; RakNet no longer works with current Bedrock) to 127.0.0.1:19132. On that tunnel open Configuration help → Geyser → Copy and paste it into "Bedrock: playit.gg Geyser settings". Bedrock players join with the tunnel address and port 19132.</li>
 <li>Add players to the whitelist, or use Recruit during a stream. Run <code>op YOURNAME</code> in the console to become admin.</li>
-<li>Add plugins from Recommended, Modrinth search or a .jar, then Restart.</li></ol>`,
+<li>Add plugins from Recommended, Modrinth search or a .jar, then Restart.</li></ol><p><b>If it freezes</b>: view 6 / simulation 4 are recommended (default). With pre-generation ON, the world is built ahead while nobody is online (progress on the card; the first run takes hours).</p>`,
 howto_vpn:`<p>VPN runs in the separate "VPN Frost SE" kit (SoftEther VPN + IKEv2). From here you can install, stop and remove it and see its status; users and certificates are managed in VPN Frost SE's admin page.</p>
 <ol><li>Turn the switch ON to install (about 10 minutes on a Pi 5).</li>
 <li>The card then shows the address to open and a setup code (yellow box). Open it on a device at home and enter the code.</li>

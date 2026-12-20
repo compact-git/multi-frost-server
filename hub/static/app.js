@@ -831,11 +831,15 @@ function mcSettings(m) {
       <label>${t("mc_max")}<input data-k="max_players" type="number" min="1" max="50" value="${esc(v("max_players", 10))}"></label>
       <label>${t("mc_mode")}<select data-k="gamemode">${opt("gamemode", [["survival", t("mc_survival")], ["creative", t("mc_creative")], ["adventure", t("mc_adventure")]], "survival")}</select></label>
       <label>${t("mc_diff")}<select data-k="difficulty">${opt("difficulty", [["peaceful", t("mc_peaceful")], ["easy", t("mc_easy")], ["normal", t("mc_normal")], ["hard", t("mc_hard")]], "normal")}</select></label>
-      <label>${t("mc_view")}<input data-k="view_distance" type="number" min="3" max="32" value="${esc(v("view_distance", 8))}"></label>
-      <label>${t("mc_sim")}<input data-k="sim_distance" type="number" min="3" max="32" value="${esc(v("sim_distance", 6))}"></label>
+      <label>${t("mc_view")}<input data-k="view_distance" type="number" min="3" max="32" value="${esc(v("view_distance", 6))}"></label>
+      <label>${t("mc_sim")}<input data-k="sim_distance" type="number" min="3" max="32" value="${esc(v("sim_distance", 4))}"></label>
       <label>${t("mc_keep")}<input data-k="backup_keep" type="number" min="1" max="60" value="${esc(v("backup_keep", 7))}"></label>
     </div>
     <p class="muted">${t("mc_dist_note")}</p>
+    <label class="chk"><input type="checkbox" data-k="pregen" ${chk("pregen", true)}><span>${t("mc_pregen")}</span></label>
+    <label>${t("mc_pregen_r")}<select data-k="pregen_radius">${opt("pregen_radius", [2000, 3000, 4000, 6000, 8000].map(r => [r, t("mc_pregen_rv").replace("{r}", r.toLocaleString()).replace("{w}", (r * 2).toLocaleString())]), 4000)}</select></label>
+    <label class="chk"><input type="checkbox" data-k="border" ${chk("border", false)}><span>${t("mc_border")}</span></label>
+    <p class="muted">${t("mc_pregen_d")}</p>
     <label class="chk"><input type="checkbox" data-k="backup_daily" ${chk("backup_daily", true)}><span>${t("mc_daily")}</span></label>
     <div class="row"><button data-act="save">${t("save")}</button>${m.enabled ? `<button data-act="mc-apply">${t("mc_apply")}</button>` : ""}</div>
     <p class="muted">${t("mc_set_note")}</p></details>`;
@@ -863,6 +867,18 @@ function mcBody(m) {
       ${S.publish !== "lan" && !a.public_java ? `<tr><td>${t("mc_pub_java")}</td><td colspan="2"><span class="muted">${esc(pubJ)}</span></td></tr>` : ""}
       ${addr(t("mc_pub_java"), a.public_java)}${addr(t("mc_pub_bedrock"), a.public_bedrock, a.public_bedrock_port)}
       ${addr(t("mc_lan_java"), a.lan_java)}${(S.bedrock === undefined || S.bedrock) ? addr(t("mc_lan_bedrock"), a.lan_bedrock, a.lan_bedrock_port) : ""}</table>`;
+  // 事前生成
+  const pg = mc.pregen;
+  if (pg && pg.on) {
+    const ph = pg.phase || "todo";
+    let txt = t("mc_pg_" + ph);
+    if (ph === "running") txt += ` ${Number(pg.pct || 0).toFixed(1)}%${pg.eta ? ` · ${t("mc_pg_eta")} ${esc(pg.eta)}` : ""}`;
+    if (ph === "done") txt = t("mc_pg_done").replace("{r}", Number(pg.done_radius || pg.radius).toLocaleString());
+    h += `<div class="row"><b>${t("mc_pg")}</b><span class="chip ${ph === "done" ? "ok" : ph === "no_plugin" ? "warn" : ""}">${txt}</span>
+      <span class="muted">${t("mc_pg_r").replace("{r}", Number(pg.want || pg.radius).toLocaleString())}${pg.border ? " · " + t("mc_pg_border") : ""}</span></div>`;
+    if (pg.outside) h += `<p class="muted">⚠ ${t("mc_pg_outside").replace("{far}", Number(pg.outside.far || 0).toLocaleString()).replace("{r}", Number(pg.outside.grow_to || 0).toLocaleString())}</p>`;
+    if (pg.beyond_max) h += `<p class="muted">⚠ ${t("mc_pg_beyond").replace("{max}", Number(pg.max_radius).toLocaleString())}</p>`;
+  }
   // 参加者受付
   h += `<div class="mc-recruit ${r.open ? "on" : ""}">
     <div class="row"><b>${t("mc_recruit")}</b><span class="chip ${r.open ? "warn" : ""}">${r.open ? t("mc_rec_open") : t("mc_rec_closed")}</span>
