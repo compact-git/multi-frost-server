@@ -5,7 +5,9 @@ Patrol Frost Server の公開しているソース(versions.lock の PATROL_TAG 
 画面は 8585 番だけ(個人用 / と管理者 /admin)。判定エンジン(rspamd・Unbound・Valkey)は Docker の内部だけ。
 """
 import io
+import json
 import os
+import re
 import shutil
 import tarfile
 import threading
@@ -26,8 +28,55 @@ def repo():
     return VERSIONS.get("PATROL_REPO", "compact-git/patrol-frost-server")
 
 
+LATEST = os.path.join(DIR, "latest.json")   # GitHub で見つけた最新の版(6 時間ごとに確かめる)
+CHECK_EVERY = 6 * 3600
+FALLBACK = "v1.0.0"
+
+
+def _vt(t):
+    m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", t or "")
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def _read_latest():
+    try:
+        with open(LATEST, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def latest_tag(refresh=False):
+    """compact-git/patrol-frost-server のタグ(vX.Y.Z)のうち一番新しいもの。取れないときは前に見つけた版。"""
+    d = _read_latest()
+    if not refresh and d.get("tag") and time.time() - float(d.get("checked") or 0) < CHECK_EVERY:
+        return d["tag"]
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo()}/tags?per_page=100",
+                                     headers={"User-Agent": "multi-frost-server", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            names = [t.get("name", "") for t in json.load(r)]
+        best = max((n for n in names if _vt(n)), key=_vt, default="")
+        if best:
+            d = {"tag": best, "checked": time.time()}
+            os.makedirs(DIR, exist_ok=True)
+            with open(LATEST + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            os.replace(LATEST + ".tmp", LATEST)
+    except Exception:  # noqa: BLE001
+        d["error_at"] = time.time()
+    return d.get("tag") or src_tag() or FALLBACK
+
+
+def follow():
+    """versions.lock の PATROL_TAG が latest(既定)なら、GitHub の最新の版を自動で追う。"""
+    return VERSIONS.get("PATROL_TAG", "latest").strip().lower() in ("", "latest")
+
+
 def tag():
-    return VERSIONS.get("PATROL_TAG", "v1.0.0")
+    if follow():
+        return latest_tag()
+    return VERSIONS.get("PATROL_TAG", FALLBACK)
 
 
 def settings(cfg=None):
@@ -127,6 +176,7 @@ def env(cfg):
         "PFS_PROFILE": p,
         "PFS_APP_MEM": mem[0], "PFS_FILTER_MEM": mem[1], "PFS_VALKEY_MEM": mem[2],
         "PFS_IMAGE_TAG": tag(),
+        "PFS_UPDATER": "none",              # 更新は Multi Frost Server がまとめて行う(管理者画面の更新係は使わない)
     }
 
 
@@ -211,7 +261,8 @@ def apply(job, cfg):
 
 def status(cfg=None):
     cfg = cfg or load_config()
-    return {"tag": tag(), "installed_tag": src_tag(), "profile": profile(cfg), "port": PORT,
+    d = _read_latest()
+    return {"tag": tag(), "installed_tag": src_tag(), "follow": follow(), "checked": d.get("checked"), "profile": profile(cfg), "port": PORT,
             "trust_proxy": tunnel_published(cfg)}
 
 
@@ -223,8 +274,10 @@ def start():
             try:
                 cfg = load_config()
                 if module_cfg(cfg, "patrol")["enabled"] and src_tag():
-                    if src_tag() != tag():
-                        apply(None, cfg)
+                    if src_tag() != tag():        # 新しい版が出た(最新を追う)・versions.lock で版が変わった
+                        old = _vt(src_tag())
+                        if not old or not _vt(tag()) or _vt(tag()) > old or not follow():
+                            apply(None, cfg)
                     else:   # Cloudflare Tunnel で公開した・やめたときは、ログイン失敗の数え方を合わせる
                         import modules
                         want = str(env(cfg)["PFS_TRUST_PROXY"])

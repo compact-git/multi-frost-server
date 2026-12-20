@@ -3,7 +3,7 @@
 # 実機検証が済んだ版をここに固定し、同じ版を mirror ワークフローで GHCR / Releases に保全する。
 # 「要確認」のついた行は、Pi 5 実機で動作を確認したら確定させる。
 
-KIT_VERSION=0.9.98
+KIT_VERSION=0.9.99
 KIT_REPO=compact-git/multi-frost-server
 
 # ---- 地デジ ----
@@ -29,9 +29,9 @@ JELLYFIN_IMAGE=jellyfin/jellyfin:latest
 MUSIC_ASSISTANT_IMAGE=ghcr.io/music-assistant/server:latest
 # YouTube Music の PO Token サーバー。版は Music Assistant が入れた部品(bgutil-ytdlp-pot-provider)に自動で合わせる(分からないときは latest)
 POT_IMAGE_REPO=brainicism/bgutil-ytdlp-pot-provider
-# 迷惑メール監視:Patrol Frost Server(compact、MIT)。この版のソースを取り、Pi の上でコンテナを組み立てる
+# 迷惑メール監視:Patrol Frost Server(compact、MIT)。PATROL_TAG=latest で GitHub の最新のタグ(vX.Y.Z)を 6 時間ごとに確かめて自動で追う(版を固定するときは vX.Y.Z)
 PATROL_REPO=compact-git/patrol-frost-server
-PATROL_TAG=v1.0.0
+PATROL_TAG=latest
 # IRL 配信の中継:MediaMTX(MIT)。ffmpeg 入り(届いた映像を always-available の受け口へ写すのに使う)
 MEDIAMTX_IMAGE=bluenviron/mediamtx:1.22.1-ffmpeg
 # SRTLA の受け口(AGPL-3.0)。arm64 の配布イメージがないので、使うときだけ Pi の上でこの版のソースから作る

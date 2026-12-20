@@ -338,7 +338,7 @@ function patrolBody(m) {
     ${m.enabled ? `<div class="row"><a class="btnlink" href="${esc(base)}/" target="_blank" rel="noopener">${t("pt_user")} ↗</a>
       <a class="btnlink" href="${esc(base)}/admin" target="_blank" rel="noopener">${t("pt_admin")} ↗</a></div>
       <p class="muted">${t("pt_first")}</p>
-      <div class="row"><span class="chip">${t("pt_ver")}: ${esc(st.installed_tag || "—")}</span><span class="chip">${t("pt_mem")}: ${esc(t("pt_prof_" + (st.profile || "standard")))}</span>${st.trust_proxy ? `<span class="chip ok">${t("pt_tunnel")}</span>` : ""}</div>` : ""}
+      <div class="row"><span class="chip">${t("pt_ver")}: ${esc(st.installed_tag || "—")}</span>${st.follow ? `<span class="chip ok">${t("pt_follow")}</span>` : ""}${st.tag && st.installed_tag && st.tag !== st.installed_tag ? `<span class="chip warn">${t("pt_newver").replace("{v}", esc(st.tag))}</span>` : ""}<span class="chip">${t("pt_mem")}: ${esc(t("pt_prof_" + (st.profile || "standard")))}</span>${st.trust_proxy ? `<span class="chip ok">${t("pt_tunnel")}</span>` : ""}</div>` : ""}
     <details><summary>${t("pt_set")}</summary>
       <label>${t("pt_dns")}<input data-k="dns_forward" value="${esc(S.dns_forward || "")}" placeholder="${t("pt_dns_ph")}"></label>
       <p class="muted">${t("pt_dns_d")}</p>
