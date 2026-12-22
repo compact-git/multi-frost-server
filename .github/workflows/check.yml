@@ -47,11 +47,24 @@ jobs:
       - name: docker compose config
         run: |
           set -e
-          export MFS_STATE=/tmp/mfs MFS_DATA=/tmp/mfs-data MEDIAMTX_IMAGE=bluenviron/mediamtx:1.22.1-ffmpeg \
-                 SRTLA_IMAGE=mfs-srtla:test SRTLA_PORT=5000 SRT_PORT=8890
-          for f in modules/irl/compose.yml modules/irl/srtla.yml modules/minecraft/compose.yml; do
-            echo "== $f"; docker compose -f "$f" config -q
+          # 管理画面が書くのと同じ値(.env)を作って確かめる
+          st=$(mktemp -d)
+          MFS_STATE_DIR=$st MFS_KIT_DIR=$PWD python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "hub")
+          import core, modules, irl, minecraft
+          cfg = core.load_config()
+          cfg["modules"].setdefault("minecraft", {"enabled": True, "settings": {}})["settings"].update(eula=True, rcon_password="x")
+          cfg["modules"].setdefault("irl", {"enabled": True, "settings": {}})["settings"].update(srtla=True)
+          for mid, env in (("irl", irl.env(cfg)), ("minecraft", minecraft.env_values(cfg))):
+              env = {**modules.common_env(cfg, mid), **env}
+              with open(f"/tmp/{mid}.env", "w") as f:
+                  f.write("".join(f"{k}={v}\n" for k, v in env.items()))
+          PY
+          for f in modules/irl/compose.yml modules/irl/srtla.yml; do
+            echo "== $f"; docker compose --env-file /tmp/irl.env -f "$f" config -q
           done
+          echo "== modules/minecraft/compose.yml"; docker compose --env-file /tmp/minecraft.env -f modules/minecraft/compose.yml config -q
   install:
     strategy:
       fail-fast: false
