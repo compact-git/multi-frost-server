@@ -1,5 +1,6 @@
 # versions.lock の KIT_VERSION が変わったら、タグ v<版> とリリースを自動で作る。
-# SD カード準備ツールの zip をリリースに添付する。
+# Multi・IRL・MC・Patrol の SD カード準備ツールの zip を、それぞれ版番号付きで添付する。
+# Linux 版(単独キット)の一行のコマンドは、リリースの説明に書く。
 name: release
 on:
   push:
@@ -13,15 +14,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: version check
+      - name: version check and build
         run: |
           set -e
           ver=$(grep -E '^KIT_VERSION=' versions.lock | cut -d= -f2)
           tag="v$ver"
           echo "TAG=$tag" >> "$GITHUB_ENV"
-          # 準備ツールが参照する版がそろっているか確認(ずれていたら止める)
-          grep -q "^\$Tag = '$tag'" <(tr -d '\r' < sd-setup/mfs-sd-setup.ps1) || { echo "mfs-sd-setup.ps1 の版が $tag ではありません"; exit 1; }
-          grep -q "^TAG=$tag\$" sd-setup/mfs-sd-setup.sh || { echo "mfs-sd-setup.sh の版が $tag ではありません"; exit 1; }
+          # 準備ツール・install.sh の版がそろっているか確かめて、全キットの zip を作る(ずれていたら止める)
+          python3 tools/build-sd-zips.py dist
+          ls -l dist
       - name: tag and release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -30,7 +31,27 @@ jobs:
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
             echo "$TAG は作成済みです"; exit 0
           fi
-          (cd sd-setup && zip -q "../multi-frost-server-sd-setup-$TAG.zip" MFS-SD-Setup.bat mfs-sd-setup.ps1 mfs-sd-setup.sh snippet-*.txt)
+          R="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/$TAG/install.sh"
+          cat > notes.md <<NOTES
+          ## Raspberry Pi(SD カード準備ツール)
+          Raspberry Pi Imager で書き込んだあと、使うキットの zip を展開して準備ツールを実行します。
+
+          | キット | 準備ツール |
+          |---|---|
+          | Multi Frost Server(全部入り) | multi-frost-server-sd-setup-$TAG.zip |
+          | IRL Frost Server(IRL 配信の中継) | irl-frost-server-sd-setup-$TAG.zip |
+          | MC Frost Server(マイクラサーバー) | mc-frost-server-sd-setup-$TAG.zip |
+          | Patrol Frost Server(迷惑メール監視) | patrol-frost-server-sd-setup-$TAG.zip |
+
+          ## Linux 版(Ubuntu 22.04 以降・Debian 12 以降、x86_64 / arm64)
+          一行のコマンドで入れます。そのあとは管理画面だけで操作します。
+
+          - IRL Frost Server: \`curl -fsSL $R | sudo bash -s -- --tag $TAG --edition irl\`
+          - MC Frost Server: \`curl -fsSL $R | sudo bash -s -- --tag $TAG --edition mc\`
+          - Patrol Frost Server: \`curl -fsSL $R | sudo bash -s -- --tag $TAG --edition patrol\`
+
+          入れたあとの更新は、管理画面の「設定 → キットの更新」から行います(入れたキットの種類のまま更新されます)。
+          NOTES
+          sed -i 's/^          //' notes.md
           gh release create "$TAG" --target "$GITHUB_SHA" --title "Multi Frost Server $TAG" \
-            --notes "SD カード準備ツールは添付の zip を使ってください。手順は README を参照。" \
-            "multi-frost-server-sd-setup-$TAG.zip"
+            --notes-file notes.md dist/*.zip

@@ -37,6 +37,13 @@ MODULES = [
 MODULE_IDS = [m["id"] for m in MODULES]
 
 
+def visible_ids():
+    """このキットの種類で画面に出すカード(Multi は全部、単独キットはその機能だけ)。"""
+    import core
+    keep = core.edition_modules()
+    return list(MODULE_IDS) if keep is None else [i for i in MODULE_IDS if i in keep]
+
+
 def mdef(mid):
     for m in MODULES:
         if m["id"] == mid:

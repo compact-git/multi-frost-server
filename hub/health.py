@@ -118,6 +118,9 @@ def resolve_top(x):
 
 
 def apply():
+    import core
+    if core.platform() != "pi":   # Linux 版:OS の起動設定・watchdog・カーネルの設定には手を出さない
+        return
     try:
         ensure_memory_cgroup()
     except Exception:  # noqa: BLE001

@@ -124,6 +124,16 @@ class Handler(BaseHTTPRequestHandler):
             html = html.replace('<script src="/static/theme.js"></script>', "<script>" + theme + "</script>")
         except OSError:
             pass
+        # キットの種類:名前を差し替え、その種類で使わない欄(data-ed)・Pi 専用の欄(data-plat="pi")を隠す
+        ed, plat = core.edition(), core.platform()
+        b1, b2 = core.EDITIONS[ed]["brand"]
+        html = html.replace("<title>Multi Frost Server</title>", f"<title>{core.kit_name()}</title>")
+        html = html.replace("<span>Multi Frost <b>Server</b></span>", f"<span>{b1} <b>{b2}</b></span>")
+        css = f'[data-ed]:not([data-ed~="{ed}"]){{display:none!important}}'
+        if plat != "pi":
+            css += '[data-plat="pi"]{display:none!important}'
+        html = html.replace("</head>", f'<style>{css}</style><script>window.MFS_ED="{ed}";window.MFS_PLAT="{plat}";'
+                                       f'window.MFS_NAME="{core.kit_name()}";</script></head>', 1)
         v = re.sub(r"[^\w.-]", "", str(core.VERSIONS.get("KIT_VERSION") or "0"))
         html = re.sub(r'((?:src|href)="/static/[^"?]+\.(?:js|css))"', rf'\1?v={v}"', html)
         body = html.encode("utf-8")
@@ -338,6 +348,7 @@ class Handler(BaseHTTPRequestHandler):
                 cfg = load_config()
                 return self.send_json({"setup": cfg["admin"] is None, "logged_in": self.authed(),
                                        "lang": cfg.get("lang", "auto"), "kit": core.VERSIONS.get("KIT_VERSION"),
+                                       "edition": core.edition(), "platform": core.platform(), "kit_name": core.kit_name(),
                                        "net_pending": netcfg.pending_public()})
             if not self.authed():
                 return self.err("login required", 401)
@@ -354,7 +365,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = load_config()
         if p == "/api/status":
             return self.send_json({"system": core.system_status(), "data_root": core.data_root(cfg),
-                                   "modules": [modules.status(m, cfg) for m in modules.MODULE_IDS],
+                                   "modules": [modules.status(m, cfg) for m in modules.visible_ids()],
                                    "ui": cfg.get("ui") or {}, "health": health.home()})
         m = re.fullmatch(r"/api/module/(\w+)/logs", p)
         if m and m.group(1) in modules.MODULE_IDS:
@@ -492,9 +503,10 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 return self.err(f"確認できませんでした: {e}", 502)
             cur = "v" + core.VERSIONS.get("KIT_VERSION", "0")
-            return self.send_json({"current": cur, "latest": latest,
-                                   "newer": bool(latest) and core._vkey(latest) > core._vkey(cur),
-                                   "docker": modules.docker_ready()})
+            newer = bool(latest) and core._vkey(latest) > core._vkey(cur)
+            aff = core.latest_affects(cur, latest) if newer and core.edition() != "multi" else None
+            return self.send_json({"current": cur, "latest": latest, "newer": newer, "affects": aff,
+                                   "kit_name": core.kit_name(), "docker": modules.docker_ready()})
         return self.err("not found", 404)
 
     def stream_live(self, sid, fmt, timefree=False):
@@ -1106,35 +1118,52 @@ ALT_PORT = int(os.environ.get("MFS_ALT_PORT", "8090"))
 
 
 def main():
-    core.ensure_ssh_group()
-    threading.Thread(target=cloud.migrate, daemon=True).start()   # v0.2.11 の外部 WebDAV から移行
-    cloud.watch()   # 詰まったクラウドのマウントをつなぎ直す
-    import vpn
-    vpn.watch()     # VPN の端末の通信を Docker に落とされないよう、DOCKER-USER を合わせる
-    threading.Thread(target=wifi.ensure_guard, daemon=True).start()   # VPN Frost SE があれば Wi-Fi の見張りは必ずオン
-    wifi.fallback_watch()   # 予備の DNS は、ふだんの DNS で引けないあいだだけ
-    radio.start()
-    ddns.start()
-    try:
-        adblock.ensure_host_dns()   # 広告ブロックを使っているとき、Pi 自身の名前解決を Pi-hole → 1.1.1.1 に
-    except Exception:  # noqa: BLE001
-        pass
+    ed, plat = core.edition(), core.platform()
+    multi = ed == "multi"
+    print(f"{core.kit_name()} ({ed}/{plat}) v{core.VERSIONS.get('KIT_VERSION')}", file=sys.stderr)
+    if multi:
+        core.ensure_ssh_group()
+        threading.Thread(target=cloud.migrate, daemon=True).start()   # v0.2.11 の外部 WebDAV から移行
+        cloud.watch()   # 詰まったクラウドのマウントをつなぎ直す
+    if plat == "pi":
+        import vpn
+        vpn.watch()     # VPN の端末の通信を Docker に落とされないよう、DOCKER-USER を合わせる
+        threading.Thread(target=wifi.ensure_guard, daemon=True).start()   # VPN Frost SE があれば Wi-Fi の見張りは必ずオン
+        wifi.fallback_watch()   # 予備の DNS は、ふだんの DNS で引けないあいだだけ
+    if multi:
+        radio.start()
+    if ed in ("multi", "mc"):
+        ddns.start()
+    if multi:
+        try:
+            adblock.ensure_host_dns()   # 広告ブロックを使っているとき、Pi 自身の名前解決を Pi-hole → 1.1.1.1 に
+        except Exception:  # noqa: BLE001
+            pass
     try:
         core.write_container_resolv()   # ホストのネットワークで動くコンテナ用の DNS(起動中のコンテナにも反映)
     except Exception:  # noqa: BLE001
         pass
-    nccloud.start()
-    minecraft.start()
-    modules.tv_start()
+    if multi:
+        nccloud.start()
+    if ed in ("multi", "mc"):
+        minecraft.start()
+    if multi:
+        modules.tv_start()
     modules.compose_refresh()
-    patrol.start()       # 迷惑メール監視:Patrol Frost Server の版が上がったら入れ直す
-    irl.start()          # IRL 配信:受信の見張りと OBS の場面の自動切り替え
-    music.pot_watch()   # YouTube Music の PO Token サーバーの版を、Music Assistant の部品に合わせる
-    assistant.start()
+    if ed in ("multi", "patrol"):
+        patrol.start()       # 迷惑メール監視:Patrol Frost Server の版が上がったら入れ直す
+    if ed in ("multi", "irl"):
+        irl.start()          # IRL 配信:受信の見張りと OBS の場面の自動切り替え
+    if multi:
+        music.pot_watch()   # YouTube Music の PO Token サーバーの版を、Music Assistant の部品に合わせる
+        assistant.start()
     modules.PORT80["release"] = release_main
     modules.PORT80["reclaim"] = lambda: serve(MAIN_PORT)
     serve(MAIN_PORT)
     serve(ALT_PORT)   # 予備(OMV 導入中や 80 番が使えないとき用)
+    if not multi:
+        while True:
+            time.sleep(3600)
     # OMV の画面が 80 番を使っていたら(ポート移動の失敗)、8080 番へ移して管理画面が 80 番を取り直す
     if modules.omv_needs_fix():
         start_job("nas:port-fix", lambda job: modules.omv_set_port(job, 8080))

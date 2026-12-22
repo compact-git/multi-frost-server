@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.99
+# Multi Frost Server v0.9.100
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -28,6 +28,20 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 
 - **Docker**:Docker のコンテナで動く機能(広告ブロック・地デジ・メディアサーバー・オンラインストレージ・マイクラサーバー・Cloudflare Tunnel)。OFF にするとコンテナを止めます。データは残ります。
 - **System**:Pi に直接入る機能(VPN・NAS・ラジオ・レトロゲーム)。OS や管理画面の一部として動きます。
+
+### キットの種類
+
+このリポジトリからは、全部入りの Multi Frost Server と、機能を 1 つだけ入れる単独キットを配っています。版の番号は全キット共通です。
+
+| キット | 中身 | Raspberry Pi | Linux(Ubuntu・Debian、x86_64・arm64) | 説明 |
+|---|---|---|---|---|
+| Multi Frost Server | 上の全部 | ○(このページ) | — | このページ |
+| IRL Frost Server | IRL 配信の中継 | ○ | ○ | [docs/irl-frost-server.md](docs/irl-frost-server.md) |
+| MC Frost Server | マイクラサーバー | ○ | ○ | [docs/mc-frost-server.md](docs/mc-frost-server.md) |
+| Patrol Frost Server | 迷惑メール監視 | ○ | ○ | [docs/patrol-frost-server.md](docs/patrol-frost-server.md) |
+
+- Raspberry Pi には、キットごとの SD 準備ツール(リリースの `<キット>-sd-setup-v<版>.zip`)で入れます。Linux には 1 行のコマンド(`install.sh --edition irl|mc|patrol`)で入れます
+- 種類は `/var/lib/multi-frost-server/edition` に保存し、管理画面からの更新でも保ちます。置き場所・サービス名・コンテナ名は Multi と同じなので、Pi の単独キットは `install.sh --edition multi` で設定とデータを残したまま Multi Frost Server になります(Multi から単独キットへ、Linux 版から Multi へは切り替えません)
 
 ---
 
@@ -62,12 +76,12 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 | `gave up: no network` | 15分待ってもつながらなかった。表示されるコマンドで後から導入できます |
 | `install FAILED` | 導入に失敗。記録を確認 |
 
-### すでにある Linux に入れる(上級者向け・自己責任)
+### すでにある Raspberry Pi OS に入れる(上級者向け・自己責任)
 
-Raspberry Pi OS Lite 64bit に新しく入れるのが前提です。64bit の ARM(aarch64)で Debian 13 trixie なら、既存の環境にも次の 1 行で入れられますが、動作は確かめておらず自己責任です(元に戻す手順はないので、先にバックアップを)。x86_64 には対応しません。
+Raspberry Pi OS Lite 64bit に新しく入れるのが前提です。Raspberry Pi で 64bit の Raspberry Pi OS(Debian 13 trixie)なら、既存の環境にも次の 1 行で入れられますが、動作は確かめておらず自己責任です(元に戻す手順はないので、先にバックアップを)。Multi Frost Server は Raspberry Pi 専用です(ふつうのパソコンには、単独キットの Linux 版を使います)。
 
 ```
-curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.99/install.sh | sudo bash -s -- --tag v0.9.99
+curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.100/install.sh | sudo bash -s -- --tag v0.9.100 --edition multi
 ```
 
 - 80 番(管理画面)を使い、広告ブロックを ON にすると 53 番(Pi-hole)を使います(systemd-resolved の受け口を止め、Pi 自身の名前の引き方も変えます)
@@ -548,10 +562,15 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 
 ## 6. 配布者(compact)が一度だけやること
 
-1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、準備ツールの zip を添付します。準備ツール(ps1 / sh)の版がずれていると止まります。
+1. リポジトリ `compact-git/multi-frost-server` は作成済みです。`versions.lock` の `KIT_VERSION` を上げたコミットを main に送ると、GitHub Actions(`.github/workflows/release.yml`)がタグ `v<版>` とリリースを自動で作り、Multi・IRL・MC・Patrol の準備ツールの zip(`tools/build-sd-zips.py` で作る)を添付し、Linux 版の 1 行のコマンドをリリースの説明に書きます。準備ツール(ps1 / sh)と `install.sh` の `DEFAULT_TAG` の版がずれていると止まります。
+   - 版上げで書き換えるのは `versions.lock`・`install.sh`(DEFAULT_TAG)・`sd-setup/mfs-sd-setup.sh`・`sd-setup/mfs-sd-setup.ps1`・README の版の 4 か所(+README)です。
+   - `.github/workflows/check.yml` が、push のたびに次を自動で確かめます:種類(multi・irl・mc・patrol)× 置き場所(pi・linux)ごとに管理画面のプログラムが読み込めるか、IRL・マイクラの compose、Ubuntu 24.04(x86_64・arm64)で `install.sh --edition irl|mc|patrol` が最後まで通って管理画面が答えるか・更新で種類が保たれるか・Linux 版が Multi に切り替わらないか。準備ツールの zip も成果物(artifact)として残します。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.99 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.100 時点で未検証)
+
+- [ ] 単独キット(Pi 版):IRL・MC・Patrol の SD 準備ツールで Pi に入れ、その機能のカードだけが出るか・ネットワークの設定が使えるか。単独キットの上で `install.sh --edition multi` を実行し、設定とデータを残したまま Multi になるか
+- [ ] 単独キット(Linux 版):実機の Ubuntu / Debian で入れて使えるか(自動の確認は GitHub の Ubuntu 24.04 だけ)。更新の「このキットに関係する変更」の表示
 
 この版は、手元の Linux 環境で管理画面の動作、生成する設定ファイルの形式、Mac / Linux 版準備ツールでの user-data 追記(3つの書式)だけを確認しています。Pi 5 の実機では、次の項目を確認してください。
 
@@ -618,13 +637,14 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 ## 9. ファイル構成
 
 ```
-install.sh              導入スクリプト(cloud-init から実行)
+install.sh              導入スクリプト(cloud-init から実行。--edition multi|irl|mc|patrol、Linux 版の 1 行のコマンドも)
+docs/                   単独キット(IRL・MC・Patrol)の説明
 versions.lock           版の固定とミラー先
 hub/                    管理画面(Python 標準ライブラリのみ。外部パッケージ不要)
   app.py core.py modules.py radio.py hlspull.py ddns.py wifi.py cloud.py adblock.py storage.py netcfg.py netlink.py game.py nccloud.py minecraft.py term.py assistant.py assistant_core.py wakeword.py wakeword_store.py yamlmerge.py audio.py music.py pitv.py family.py vpn.py static/
 modules/<機能>/compose.yml   各機能の Docker 定義(地デジは Dockerfile も)
 systemd/                管理画面の自動起動
-sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品
+sd-setup/               SD カード準備ツール(Windows / Mac / Linux)と追記する行の部品(キットごとの zip は tools/build-sd-zips.py で作る)
 tools/mfs-wifi-guard    Wi-Fi の見張り
 tools/mfs-health        フリーズの見張り(使えない状態が続いたら、録画などを待って再起動)
 tools/mfs-game-run      レトロゲームの起動(映像の出し方を順に試す)

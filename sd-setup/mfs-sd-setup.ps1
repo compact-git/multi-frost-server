@@ -1,14 +1,17 @@
-﻿# Multi Frost Server — SD カード(SSD)準備ツール(Windows)
+﻿# Multi Frost Server(と単独キット)— SD カード(SSD)準備ツール(Windows)
 # Raspberry Pi Imager で書き込んだ直後の bootfs にある user-data へ、自動セットアップを追記する。
 # Imager で設定したユーザー名・Wi-Fi・SSH などはそのまま残る。
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
-$Tag = 'v0.9.99'
+$Tag = 'v0.9.100'
+# キットの種類(リリースのときに、キットごとの zip で書き換える)
+$Edition = 'multi'
+$KitName = 'Multi Frost Server'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 function Read-Snip([string]$name) {
-  ([IO.File]::ReadAllText((Join-Path $here $name))).Trim() -replace '__TAG__', $Tag
+  ([IO.File]::ReadAllText((Join-Path $here $name))).Trim() -replace '__TAG__', $Tag -replace '__ED__', $Edition
 }
 
 function Add-Items([string]$text, [string]$key, [string[]]$items) {
@@ -71,12 +74,12 @@ function Confirm-HostName([string]$text) {
   $msg = "ホスト名「$hn」は $($hn.Length) 文字です。`n$HostMax 文字を超えると、NAS(openmediavault)で Windows のファイル共有(SMB/CIFS)を有効にできません。`n管理画面のアドレス(http://ホスト名.local/)も、この名前になります。`n`n$HostMax 文字以内の名前を入力してください(半角の英小文字・数字・ハイフン)。`n「-」だけを入力すると、今の名前のまま続けます。"
   $def = Get-ShortName $hn
   while ($true) {
-    $ans = [Microsoft.VisualBasic.Interaction]::InputBox($msg, 'Multi Frost Server — ホスト名', $def)
+    $ans = [Microsoft.VisualBasic.Interaction]::InputBox($msg, ($KitName + ' — ホスト名'), $def)
     if ($ans -eq '') { return $null }          # キャンセル
     $ans = $ans.Trim().ToLower()
     if ($ans -eq '-') { return $text }
     if (Test-HostName $ans) { return (Rename-InUserData $text $hn $ans) }
-    [Windows.Forms.MessageBox]::Show("使えるのは $HostMax 文字以内の半角の英小文字・数字・ハイフン(先頭と末尾以外)です。", 'Multi Frost Server', 'OK', 'Warning') | Out-Null
+    [Windows.Forms.MessageBox]::Show("使えるのは $HostMax 文字以内の半角の英小文字・数字・ハイフン(先頭と末尾以外)です。", $KitName, 'OK', 'Warning') | Out-Null
     $def = $ans
   }
 }
@@ -89,7 +92,7 @@ function Find-Boot {
 
 # ---- 画面
 $form = New-Object Windows.Forms.Form
-$form.Text = "Multi Frost Server — SD カード準備 ($Tag)"
+$form.Text = "$KitName — SD カード準備 ($Tag)"
 $form.Size = New-Object Drawing.Size(560, 360)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
@@ -98,7 +101,7 @@ $font = New-Object Drawing.Font('Yu Gothic UI', 10)
 $form.Font = $font
 
 $lbl = New-Object Windows.Forms.Label
-$lbl.Text = "Raspberry Pi Imager で書き込んだ SD カード(または SSD)を選んでください。`n初回起動時に Multi Frost Server が自動で導入されます。"
+$lbl.Text = "Raspberry Pi Imager で書き込んだ SD カード(または SSD)を選んでください。`n初回起動時に $KitName が自動で導入されます。"
 $lbl.Location = New-Object Drawing.Point(16, 14); $lbl.Size = New-Object Drawing.Size(520, 44)
 $form.Controls.Add($lbl)
 
@@ -146,16 +149,19 @@ $go.Add_Click({
     $root = [string]$combo.SelectedItem
     $ud = Join-Path $root 'user-data'
     if (-not (Test-Path $ud)) {
-      [Windows.Forms.MessageBox]::Show("user-data が見つかりません。`nRaspberry Pi Imager で「OS のカスタマイズ」(ユーザー名・Wi-Fi など)を設定して書き込み直してください。", 'Multi Frost Server', 'OK', 'Warning') | Out-Null
+      [Windows.Forms.MessageBox]::Show("user-data が見つかりません。`nRaspberry Pi Imager で「OS のカスタマイズ」(ユーザー名・Wi-Fi など)を設定して書き込み直してください。", $KitName, 'OK', 'Warning') | Out-Null
       return
     }
     $text = [IO.File]::ReadAllText($ud) -replace "`r`n", "`n"
     if ($text -match 'mfs-install\.sh') {
-      [Windows.Forms.MessageBox]::Show("この SD カードには設定済みです。`n設定を変える場合は、Imager で書き込み直してから実行してください。", 'Multi Frost Server', 'OK', 'Information') | Out-Null
+      [Windows.Forms.MessageBox]::Show("この SD カードには設定済みです。`n設定を変える場合は、Imager で書き込み直してから実行してください。", $KitName, 'OK', 'Information') | Out-Null
       return
     }
-    $text = Confirm-HostName $text
-    if ($null -eq $text) { return }
+    # ホスト名の長さは NAS(Windows のファイル共有)のためなので、Multi のときだけ確かめる
+    if ($Edition -eq 'multi') {
+      $text = Confirm-HostName $text
+      if ($null -eq $text) { return }
+    }
     $text = Add-Items $text 'bootcmd' @(Read-Snip 'snippet-bootcmd-powersave.txt')
     # Wi-Fi 部品の対策は cmdline.txt に書く(最初の起動からドライバがこの設定で読み込まれる)
     if ($chk.Checked) {
@@ -167,10 +173,10 @@ $go.Add_Click({
     }
     $text = Add-Items $text 'runcmd' @(Read-Snip 'snippet-runcmd.txt')
     [IO.File]::WriteAllText($ud, $text, (New-Object System.Text.UTF8Encoding($false)))
-    [Windows.Forms.MessageBox]::Show("書き込みました。`nSD カードを安全に取り外して Pi に挿し、電源を入れてください。`n`n10〜20 分ほどで http://<Pi の名前>.local/ に管理画面が出ます。", 'Multi Frost Server', 'OK', 'Information') | Out-Null
+    [Windows.Forms.MessageBox]::Show("書き込みました。`nSD カードを安全に取り外して Pi に挿し、電源を入れてください。`n`n10〜20 分ほどで http://<Pi の名前>.local/ に管理画面が出ます。", $KitName, 'OK', 'Information') | Out-Null
     $form.Close()
   } catch {
-    [Windows.Forms.MessageBox]::Show("失敗しました: $($_.Exception.Message)", 'Multi Frost Server', 'OK', 'Error') | Out-Null
+    [Windows.Forms.MessageBox]::Show("失敗しました: $($_.Exception.Message)", $KitName, 'OK', 'Error') | Out-Null
   }
 })
 

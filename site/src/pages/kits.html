@@ -1,0 +1,65 @@
+<!-- desc: Multi Frost Server の機能のうち、IRL 配信の中継・マイクラサーバー・迷惑メール監視を、それぞれ単独で使うキット(Raspberry Pi 版・Linux 版)の入れ方 -->
+<section class="hero">
+  <h1>単独キット</h1>
+  <p>Multi Frost Server の機能のうち 3 つは、それだけを入れる<b>単独キット</b>としても使えます。Raspberry Pi に SD 準備ツールで入れる <b>Pi 版</b> と、Ubuntu・Debian のパソコンやサーバーに 1 行のコマンドで入れる <b>Linux 版</b> があります。入れたあとは、どちらも管理画面だけで操作します。</p>
+</section>
+
+<div class="grid">
+  <a class="feat" href="#irl"><div class="ic">📡</div><b>IRL Frost Server</b><span>外のスマホ(PRISM Live など)の映像を家の OBS へ。電波が切れたら OBS の場面を自動で切り替え</span></a>
+  <a class="feat" href="#mc"><div class="ic">⛏</div><b>MC Frost Server</b><span>友だちと遊ぶマイクラサーバー(Java 版・統合版の両方から参加)</span></a>
+  <a class="feat" href="#patrol"><div class="ic">📮</div><b>Patrol Frost Server</b><span>家族それぞれのメールボックスを見回って、迷惑メールを片付ける</span></a>
+</div>
+
+<h2 id="which">Pi 版と Linux 版</h2>
+<div class="tbl"><table>
+  <tr><th></th><th>Pi 版</th><th>Linux 版</th></tr>
+  <tr><td>動く機械</td><td>Raspberry Pi 4 / 5(64bit の Raspberry Pi OS Lite・Debian 13)</td><td>Ubuntu 22.04 以降・Debian 12 以降のパソコン・サーバー(x86_64・arm64)</td></tr>
+  <tr><td>入れ方</td><td>Raspberry Pi Imager で書き込み、キットの SD 準備ツールを実行(Multi Frost Server と同じ。<a href="setup.html">導入する</a>)</td><td>ターミナルで 1 行のコマンド(下)</td></tr>
+  <tr><td>ネットワーク</td><td>管理画面で有線・Wi-Fi の切り替え、Wi-Fi が切れたときの立て直し</td><td>OS の設定のまま(キットでは扱いません)</td></tr>
+  <tr><td>管理画面</td><td><code>http://&lt;Pi の名前&gt;.local/</code></td><td><code>http://&lt;機械のアドレス&gt;/</code>(80 番が使われていれば 8088 番)</td></tr>
+</table></div>
+<div class="glass">
+  <p><b>Pi 版の準備ツール</b>は、<a href="{{RELEASES}}" data-dl>ダウンロード</a>のページに、キットごとの zip があります(<code>irl-frost-server-sd-setup-<span data-ver>{{VERSION}}</span>.zip</code> など)。Windows は zip の中の <code>IRL-SD-Setup.bat</code>(MC は <code>MC-SD-Setup.bat</code>、Patrol は <code>Patrol-SD-Setup.bat</code>)をダブルクリックします。</p>
+  <p><b>更新</b>は、どちらも管理画面の「設定 → キットの更新」から。入れたキットの種類のまま更新されます。更新の内容にそのキットに関係する変更がないときは、そう表示します。</p>
+  <p class="muted">Pi 版の単独キットは、あとから Multi Frost Server に切り替えられます(設定とデータはそのまま)。Linux 版は Multi Frost Server にはできません。Multi Frost Server から単独キットへ戻す機能はありません。</p>
+</div>
+
+<h2 id="irl">📡 IRL Frost Server(IRL 配信の中継)</h2>
+<p>スマホ → このキット → 家の OBS(字幕・効果を重ねる)→ 配信サイト、の順に流れます。RTMP・SRT・SRTLA で受け、電波が弱い・切れたときは OBS の場面を「IRL LIVE / IRL LOW / IRL BRB」に自動で切り替えます(NOALBS と同じ働き。Cast Frost Web などへの知らせも)。使い方は <a href="features.html#irl">機能の説明 → IRL 配信の中継</a> と同じです。</p>
+<p>Linux 版を入れるコマンド:</p>
+<pre><code id="cmd-irl">curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/<span data-ver>{{VERSION}}</span>/install.sh | sudo bash -s -- --tag <span data-ver>{{VERSION}}</span> --edition irl</code></pre>
+<div class="btns"><button class="btn" type="button" data-copy="cmd-irl">コマンドをコピー</button><span class="muted" data-copied hidden>コピーしました</span></div>
+<div class="glass">
+  <p><b>外のスマホから送るには</b>:ルーターでポートを転送します。PRISM Live など RTMP だけなら <b>TCP 1935</b>、SRT を使うなら <b>UDP 8890</b>、SRTLA を使うなら <b>UDP 5000</b>。転送先は、このキットを入れた機械のアドレスです。VPN でつなぐなら転送は要りません(ただし回線の切り替えに弱いので、外では直接送るのがおすすめ)。</p>
+  <p class="muted">外向きのアドレスは、ダイナミック DNS の名前など、カードの設定「外からのアドレス」に入れたものを使います。</p>
+</div>
+
+<h2 id="mc">⛏ MC Frost Server(マイクラサーバー)</h2>
+<p>Paper(プラグイン対応)に Geyser / Floodgate を入れて、Java 版と統合版(スマホ・Switch など)の両方から参加できます。ホワイトリスト、参加者受付、毎朝のバックアップ、固まりにくくするための事前生成も、Multi Frost Server と同じです(<a href="features.html#minecraft">機能の説明 → マイクラサーバー</a>)。</p>
+<p>Linux 版を入れるコマンド:</p>
+<pre><code id="cmd-mc">curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/<span data-ver>{{VERSION}}</span>/install.sh | sudo bash -s -- --tag <span data-ver>{{VERSION}}</span> --edition mc</code></pre>
+<div class="btns"><button class="btn" type="button" data-copy="cmd-mc">コマンドをコピー</button><span class="muted" data-copied hidden>コピーしました</span></div>
+<div class="glass">
+  <p><b>家の外の友だちと遊ぶには</b>:<b>playit.gg の中継</b>をおすすめします(自宅の IP アドレスを出さず、ルーターの設定も要りません)。ポート開放とダイナミック DNS でも公開できますが、自宅の IP アドレスが参加者に知られるため、おすすめしません。</p>
+  <p class="muted">バックアップは、キットを入れた機械のディスク(保存先で選んだ場所)に作ります。</p>
+</div>
+
+<h2 id="patrol">📮 Patrol Frost Server(迷惑メール監視)</h2>
+<p>家族それぞれが、自分のメールアドレスとパスワードで個人用画面に入り、迷惑メールの扱いとルールを決めます。メールソフトやスマホの設定は変えずに使えます(IMAP・POP・Gmail のアプリパスワード。Microsoft のアカウントには対応していません)。画面は <code>http://&lt;機械のアドレス&gt;:8585/</code>、管理者は <code>/admin</code>。ON にしたら、すぐに管理者画面で管理パスワードを決めてください。</p>
+<p>Linux 版を入れるコマンド:</p>
+<pre><code id="cmd-patrol">curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/<span data-ver>{{VERSION}}</span>/install.sh | sudo bash -s -- --tag <span data-ver>{{VERSION}}</span> --edition patrol</code></pre>
+<div class="btns"><button class="btn" type="button" data-copy="cmd-patrol">コマンドをコピー</button><span class="muted" data-copied hidden>コピーしました</span></div>
+<div class="glass">
+  <p><b>家の外から使うには</b>:VPN でつなぐのが安心です。インターネットに出す場合は、メールのパスワードを受け取る画面なので、必ず https(Cloudflare Tunnel など)を通してください。</p>
+  <p class="muted">Patrol Frost Server の新しい版は、キットが自動で追って入れ直します(データはそのまま)。</p>
+</div>
+
+<h2 id="linux-note">Linux 版の注意</h2>
+<div class="glass warn">
+  <ul>
+    <li>Docker を入れます(入っていればそれを使います)。キットは root で動き、<code>/opt/multi-frost-server</code>・<code>/var/lib/multi-frost-server</code>・<code>/srv/multi-frost-server</code> を使います。</li>
+    <li>管理画面は 80 番で待ち受けます。ほかのソフトが 80 番を使っていれば 8088 番にします(<code>--port 番号</code> で決めることもできます)。予備として 8090 番でも開けます。</li>
+    <li>ネットワーク・ファイアウォールの設定は変えません。ファイアウォール(ufw など)を使っているときは、管理画面と各機能のポートを自分で開けてください。</li>
+    <li>動作の確認は、GitHub の自動の確認(Ubuntu 24.04、x86_64・arm64)で行っています。</li>
+  </ul>
+</div>

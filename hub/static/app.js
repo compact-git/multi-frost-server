@@ -47,7 +47,7 @@ async function boot() {
   const me = await api("/api/me");
   pickLang(me.lang);
   if (!new URLSearchParams(location.search).get("netconfirm")) showNetBar(me.net_pending);
-  $("#ver").textContent = "Multi Frost Server v" + (me.kit || "?") + " — © compact";
+  $("#ver").textContent = (me.kit_name || window.MFS_NAME || "Multi Frost Server") + " v" + (me.kit || "?") + " — © compact";
   BOOT_KIT = BOOT_KIT || me.kit;
   if (me.logged_in) {
     $("#auth").classList.add("hidden"); $("#main").classList.remove("hidden"); $("#tabs").classList.remove("hidden"); $("#hd-family").classList.remove("hidden");
@@ -100,8 +100,9 @@ async function freshTab(name) {
 document.querySelectorAll("#tabs button[data-tab]").forEach(b => b.onclick = async () => {
   showPage(b.dataset.tab);
   if (!(await freshTab(b.dataset.tab))) return;
-  if (b.dataset.tab === "storage") { loadMigrate(); loadStorageFeatures(); loadStorage(); loadCloud(); }
-  if (b.dataset.tab === "settings") { loadLink(); loadIp(); loadDns(); loadWifi(); loadUpdate(); loadFamilySet(); loadHealth(); if (!window._conInit) { window._conInit = true; initTerm(); } }
+  const PI = (window.MFS_PLAT || "pi") === "pi", MULTI = (window.MFS_ED || "multi") === "multi";
+  if (b.dataset.tab === "storage") { if (PI) loadMigrate(); loadStorageFeatures(); loadStorage(); if (MULTI) loadCloud(); }
+  if (b.dataset.tab === "settings") { if (PI) { loadLink(); loadIp(); loadDns(); loadWifi(); loadHealth(); } loadUpdate(); if (MULTI) loadFamilySet(); if (!window._conInit) { window._conInit = true; initTerm(); } }
 });
 
 // ------------------------------------------------------------ ジョブ
@@ -1936,6 +1937,8 @@ async function loadUpdate() {
     <table><tr><td>${t("upd_cur")}</td><td>${esc(u.current)}</td></tr><tr><td>${t("upd_latest")}</td><td>${esc(u.latest || "—")}</td></tr></table>
     ${u.docker ? "" : `<p class="err">⚠ ${t("upd_nodocker")}</p>`}
     ${u.newer ? "" : `<p class="muted">${t("upd_none")}</p>`}
+    ${u.newer && u.affects === false ? `<p class="muted">${t("upd_noaffect").replace("{name}", esc(u.kit_name || ""))}</p>` : ""}
+    ${u.newer && u.affects === true ? `<p class="muted">${t("upd_affect").replace("{name}", esc(u.kit_name || ""))}</p>` : ""}
     <button id="upd-go">${u.newer ? t("upd_btn") : t("upd_redo")}</button>`;
   $("#upd-go").onclick = async () => {
     if (!confirm(t("upd_confirm"))) return;

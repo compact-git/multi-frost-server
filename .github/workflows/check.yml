@@ -1,0 +1,85 @@
+# 1 か所の修正が Multi と単独キット(IRL・MC・Patrol の Pi 版・Linux 版)のすべてに効くので、最低限の確認を自動で行う。
+#  - 種類ごとに、管理画面のプログラムが読み込みエラーなく起動の準備ができるか
+#  - IRL・マイクラの compose が通るか
+#  - Linux 版の install.sh --edition irl / mc / patrol が Ubuntu で最後まで通り、管理画面が答えるか(x86_64・arm64)
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: compile and import per edition
+        run: |
+          set -e
+          python3 -m py_compile hub/*.py tools/build-sd-zips.py
+          for ed in multi irl mc patrol; do
+            for plat in pi linux; do
+              st=$(mktemp -d)
+              MFS_STATE_DIR=$st MFS_KIT_DIR=$PWD MFS_EDITION=$ed MFS_PLATFORM=$plat python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "hub")
+          import app, core, modules
+          ids = modules.visible_ids()
+          assert ids, "カードがありません"
+          assert all(i in modules.MODULE_IDS for i in ids)
+          cfg = core.load_config()
+          for m in ids:
+              modules.status(m, cfg)
+          print(core.edition(), core.platform(), core.kit_name(), ids)
+          PY
+            done
+          done
+      - name: sd setup zips
+        run: python3 tools/build-sd-zips.py dist && ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sd-setup-zips
+          path: dist/*.zip
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config
+        run: |
+          set -e
+          export MFS_STATE=/tmp/mfs MFS_DATA=/tmp/mfs-data MEDIAMTX_IMAGE=bluenviron/mediamtx:1.22.1-ffmpeg \
+                 SRTLA_IMAGE=mfs-srtla:test SRTLA_PORT=5000 SRT_PORT=8890
+          for f in modules/irl/compose.yml modules/irl/srtla.yml modules/minecraft/compose.yml; do
+            echo "== $f"; docker compose -f "$f" config -q
+          done
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        edition: [irl, mc, patrol]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.sh --edition ${{ matrix.edition }}
+        run: sudo bash install.sh --edition ${{ matrix.edition }}
+      - name: hub answers
+        run: |
+          set -e
+          for i in $(seq 1 30); do
+            out=$(curl -fsS http://127.0.0.1:${PORT:-80}/api/me 2>/dev/null || curl -fsS http://127.0.0.1:8088/api/me 2>/dev/null || true)
+            [ -n "$out" ] && break; sleep 2
+          done
+          echo "$out"
+          echo "$out" | grep -q '"edition": "${{ matrix.edition }}"'
+          echo "$out" | grep -q '"platform": "linux"'
+      - name: update keeps edition
+        run: |
+          set -e
+          sudo bash install.sh
+          test "$(sudo cat /var/lib/multi-frost-server/edition)" = "${{ matrix.edition }}"
+          # Linux 版から Multi へは切り替えない
+          if sudo bash install.sh --edition multi; then echo "multi に切り替わってしまいました"; exit 1; fi
+      - name: logs
+        if: failure()
+        run: sudo journalctl -u multi-frost-server-hub --no-pager | tail -50; sudo tail -50 /var/lib/multi-frost-server/logs/install.log

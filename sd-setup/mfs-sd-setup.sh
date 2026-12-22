@@ -1,11 +1,14 @@
 #!/bin/sh
-# Multi Frost Server — SD カード(SSD)準備ツール(Mac / Linux)
+# Multi Frost Server(と単独キット)— SD カード(SSD)準備ツール(Mac / Linux)
 # 使い方: sh mfs-sd-setup.sh <bootfs のフォルダ> [--wifi-fix]
 #   --wifi-fix … Wi-Fi 部品の認証タイムアウト対策を入れる(通常は不要。入れずにつながらない場合だけ)
 #   Mac の例:   sh mfs-sd-setup.sh /Volumes/bootfs
 #   Linux の例: sh mfs-sd-setup.sh /media/$USER/bootfs
 set -e
-TAG=v0.9.99
+TAG=v0.9.100
+# キットの種類(リリースのときに、キットごとの zip で書き換える)
+ED=multi
+KNAME="Multi Frost Server"
 HERE=$(cd "$(dirname "$0")" && pwd)
 BOOT="$1"; FIX=0
 [ "$2" = "--wifi-fix" ] && FIX=1
@@ -14,7 +17,7 @@ UD="$BOOT/user-data"
 [ -f "$UD" ] || { echo "user-data がありません。Imager で「OS のカスタマイズ」を設定して書き込み直してください"; exit 1; }
 grep -q 'mfs-install\.sh' "$UD" && { echo "設定済みです"; exit 0; }
 
-snip() { sed "s/__TAG__/$TAG/g" "$HERE/$1"; }
+snip() { sed "s/__TAG__/$TAG/g; s/__ED__/$ED/g" "$HERE/$1"; }
 
 # ---- ホスト名の長さの確認
 # 15 文字を超えると、NAS(openmediavault)で Windows のファイル共有(SMB/CIFS)を有効にできない
@@ -50,7 +53,8 @@ rename_in_ud() {
   cat "$UD.mfs.tmp" > "$UD"; rm -f "$UD.mfs.tmp"
 }
 HN=$(sed -n 's/^hostname:[[:space:]]*["'"'"']\{0,1\}\([^"'"'"'[:space:]#]*\).*/\1/p' "$UD" | head -n 1 | tr -d '\r')
-if [ -n "$HN" ] && [ ${#HN} -gt $HMAX ]; then
+# (ホスト名の長さは NAS のためなので、Multi のときだけ確かめる)
+if [ "$ED" = multi ] && [ -n "$HN" ] && [ ${#HN} -gt $HMAX ]; then
   SUG=$(suggest_name "$HN")
   echo "【注意】ホスト名「$HN」は ${#HN} 文字です。"
   echo "  ${HMAX} 文字を超えると、NAS(openmediavault)で Windows のファイル共有(SMB/CIFS)を有効にできません。"
@@ -109,4 +113,4 @@ snip snippet-runcmd.txt > "$T"
 add_items runcmd "$T"
 rm -f "$T"
 sync
-echo "書き込みました。取り外して Pi に挿し、電源を入れてください。"
+echo "書き込みました。取り外して Pi に挿し、電源を入れてください($KNAME が自動で導入されます)。"

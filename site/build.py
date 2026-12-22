@@ -21,6 +21,7 @@ PAGES = [  # (ファイル, 帯の名前)
     ("features.html", "機能の説明"),
     ("outside.html", "家の外から使う"),
     ("family.html", "家族で使う"),
+    ("kits.html", "単独キット"),
     ("trouble.html", "困ったとき"),
 ]
 RELEASES = "https://github.com/compact-git/multi-frost-server/releases/latest"

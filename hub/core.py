@@ -41,6 +41,58 @@ def read_versions():
 VERSIONS = read_versions()
 
 
+# ---------------------------------------------------------------- キットの種類(エディション)
+# 1 つのリポジトリから、Multi と単独キット(IRL・MC・Patrol)を出し分ける。種類と置き場所は install.sh が
+# 状態フォルダに書く(2 回目以降の更新でも同じ種類を保つ)。置き場所・名前・コンテナ名は Multi と同じなので、
+# Pi の単独キットの上で install.sh --edition multi をすれば、設定とデータを残したまま Multi になる。
+EDITIONS = {
+    "multi":  {"name": "Multi Frost Server",  "brand": ("Multi Frost", "Server"), "modules": None},
+    "irl":    {"name": "IRL Frost Server",    "brand": ("IRL Frost", "Server"),   "modules": ["irl"]},
+    "mc":     {"name": "MC Frost Server",     "brand": ("MC Frost", "Server"),    "modules": ["minecraft"]},
+    "patrol": {"name": "Patrol Frost Server", "brand": ("Patrol Frost", "Server"), "modules": ["patrol"]},
+}
+EDITION_FILE = os.path.join(STATE_DIR, "edition")
+PLATFORM_FILE = os.path.join(STATE_DIR, "platform")
+
+
+def _read_word(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def edition():
+    e = os.environ.get("MFS_EDITION") or _read_word(EDITION_FILE)
+    return e if e in EDITIONS else "multi"
+
+
+def is_pi_hw():
+    try:
+        with open("/proc/device-tree/model", encoding="utf-8", errors="ignore") as f:
+            return "raspberry pi" in f.read().lower()
+    except OSError:
+        return False
+
+
+def platform():
+    """pi(Raspberry Pi OS、SD 準備ツールから)か linux(Ubuntu / Debian のパソコン・サーバー、一行コマンドから)。"""
+    p = os.environ.get("MFS_PLATFORM") or _read_word(PLATFORM_FILE)
+    if p in ("pi", "linux"):
+        return p
+    return "pi" if is_pi_hw() else "linux"
+
+
+def kit_name():
+    return EDITIONS[edition()]["name"]
+
+
+def edition_modules():
+    """この種類で出すカード(None は全部)。"""
+    return EDITIONS[edition()]["modules"]
+
+
 # ---------------------------------------------------------------- config
 DEFAULT_CONFIG = {
     "admin": None,              # {"salt":..., "hash":...}
@@ -229,7 +281,13 @@ def pi_model():
         with open("/proc/device-tree/model", encoding="utf-8", errors="ignore") as f:
             return f.read().strip("\x00\n ")
     except FileNotFoundError:
-        return sh("uname -m")
+        pass
+    # Pi 以外(Linux 版):機種名(DMI)と CPU の種類
+    name = (_read_word("/sys/devices/virtual/dmi/id/product_name") or "").strip()
+    if name.lower() in ("", "to be filled by o.e.m.", "system product name", "default string"):
+        name = ""
+    arch = sh("uname -m")
+    return f"{name} ({arch})" if name else arch
 
 
 def is_pi5():
@@ -237,7 +295,8 @@ def is_pi5():
 
 
 def system_status():
-    st = {"model": pi_model(), "hostname": sh("hostname"), "kit": VERSIONS.get("KIT_VERSION", "?")}
+    st = {"model": pi_model(), "hostname": sh("hostname"), "kit": VERSIONS.get("KIT_VERSION", "?"),
+          "edition": edition(), "platform": platform(), "kit_name": kit_name()}
     try:
         with open("/sys/class/thermal/thermal_zone0/temp") as f:
             st["temp"] = round(int(f.read()) / 1000, 1)
@@ -262,11 +321,11 @@ def system_status():
     du = shutil.disk_usage(probe)
     st["disk_path"] = probe
     st["disk_total"], st["disk_used"] = du.total, du.used
-    th = sh("vcgencmd get_throttled")
+    th = sh("vcgencmd get_throttled") if platform() == "pi" else ""
     st["throttled"] = th.split("=")[-1] if "=" in th else None
     st["ips"] = sh("hostname -I").split()
     root_src = sh("findmnt -no SOURCE /")
-    st["boot_sd"] = "mmcblk" in root_src
+    st["boot_sd"] = "mmcblk" in root_src and platform() == "pi"
     return st
 
 
@@ -334,6 +393,54 @@ def latest_tag():
     with urllib.request.urlopen(req, timeout=20) as r:
         tags = [t["name"] for t in json.loads(r.read()) if re.fullmatch(r"v?\d+\.\d+\.\d+", t["name"])]
     return max(tags, key=_vkey) if tags else None
+
+
+# 単独キットの「新しい版があります」に添える、そのキットに関係する変更かどうかの判定(変わったファイルで見る)
+COMMON_PATHS = ["install.sh", "systemd/", "hub/app.py", "hub/core.py", "hub/modules.py", "hub/health.py",
+                "hub/storage.py", "hub/term.py", "hub/boost.py", "hub/uninstall.py", "hub/static/app.js",
+                "hub/static/index.html", "hub/static/style.css", "hub/static/theme.js", "hub/static/i18n.js",
+                "hub/static/term/", "tools/mfs-health"]
+PI_PATHS = ["hub/netcfg.py", "hub/netlink.py", "hub/wifi.py", "hub/vpn.py", "hub/migrate.py",
+            "tools/mfs-wifi-guard", "tools/mfs-docker-vpn"]
+EDITION_PATHS = {
+    "irl": ["hub/irl.py", "modules/irl/", "hub/static/cards2.js", "hub/static/howto.js"],
+    "mc": ["hub/minecraft.py", "hub/mcpregen.py", "hub/ddns.py", "modules/minecraft/", "hub/static/howto.js"],
+    "patrol": ["hub/patrol.py", "hub/static/cards2.js", "hub/static/howto.js"],
+}
+
+
+def affects(files, ed=None, plat=None):
+    """files: [{"filename", "patch"}](GitHub の compare)。この種類に関係する変更があれば True。"""
+    ed = ed or edition()
+    plat = plat or platform()
+    if ed == "multi":
+        return True
+    paths = COMMON_PATHS + EDITION_PATHS.get(ed, []) + (PI_PATHS if plat == "pi" else [])
+    for f in files:
+        name = f.get("filename", "")
+        if name == "versions.lock":   # 版の番号(KIT_VERSION)だけの変更は数えない
+            changed = [ln for ln in (f.get("patch") or "").splitlines()
+                       if ln[:1] in "+-" and not ln.startswith(("+++", "---")) and "KIT_VERSION=" not in ln]
+            if changed:
+                return True
+            continue
+        if any(name == p or (p.endswith("/") and name.startswith(p)) for p in paths):
+            return True
+    return False
+
+
+def latest_affects(cur, latest):
+    """cur → latest で、このキットに関係する変更があるか(調べられなければ None)。"""
+    import urllib.request
+    repo = VERSIONS.get("KIT_REPO", "compact-git/multi-frost-server")
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/compare/{cur}...{latest}",
+                                     headers={"User-Agent": "MultiFrostServer", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            files = json.loads(r.read()).get("files") or []
+    except Exception:  # noqa: BLE001
+        return None
+    return affects(files)
 
 
 def start_update(tag):
