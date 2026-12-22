@@ -3,11 +3,17 @@
 // ここが動かなくても(GitHub に届かない・回数の上限など)最新版にはたどり着ける。
 (function () {
   var REPO = "compact-git/multi-frost-server";
-  var KEY = "mfs-latest-release";
+  var KEY = "mfs-latest-release-v2";
+  // data-dl の値でキットを選ぶ(空は Multi)。リリースには Multi・IRL・MC・Patrol の準備ツールが並ぶ
+  var PREFIX = { "": "multi-frost-server", multi: "multi-frost-server", irl: "irl-frost-server",
+    mc: "mc-frost-server", patrol: "patrol-frost-server" };
 
   function apply(r) {
-    if (!r || !r.tag) return;
-    document.querySelectorAll("[data-dl]").forEach(function (a) { if (r.url) a.href = r.url; });
+    if (!r || !r.tag || !r.urls) return;
+    document.querySelectorAll("[data-dl]").forEach(function (a) {
+      var u = r.urls[PREFIX[a.getAttribute("data-dl") || ""] || "multi-frost-server"];
+      if (u) a.href = u;
+    });
     document.querySelectorAll("[data-ver]").forEach(function (e) { e.textContent = r.tag; });
     document.querySelectorAll("[data-dlinfo]").forEach(function (e) {
       e.textContent = "最新版 " + r.tag;
@@ -22,9 +28,12 @@
   fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
     .then(function (res) { if (!res.ok) throw new Error(res.status); return res.json(); })
     .then(function (j) {
-      var asset = (j.assets || []).filter(function (a) { return /sd-setup.*\.zip$/i.test(a.name); })[0];
-      var r = { tag: j.tag_name, date: j.published_at, url: asset ? asset.browser_download_url : "",
-        name: asset ? asset.name : "", t: Date.now() };
+      var urls = {};
+      (j.assets || []).forEach(function (a) {
+        var m = /^([a-z]+-frost-server)-sd-setup.*\.zip$/i.exec(a.name);
+        if (m) urls[m[1].toLowerCase()] = a.browser_download_url;
+      });
+      var r = { tag: j.tag_name, date: j.published_at, urls: urls, t: Date.now() };
       try { localStorage.setItem(KEY, JSON.stringify(r)); } catch (e) { /* 保存できなくてもよい */ }
       apply(r);
     })

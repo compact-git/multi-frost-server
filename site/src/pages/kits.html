@@ -19,14 +19,15 @@
   <tr><td>管理画面</td><td><code>http://&lt;Pi の名前&gt;.local/</code></td><td><code>http://&lt;機械のアドレス&gt;/</code>(80 番が使われていれば 8088 番)</td></tr>
 </table></div>
 <div class="glass">
-  <p><b>Pi 版の準備ツール</b>は、<a href="{{RELEASES}}" data-dl>ダウンロード</a>のページに、キットごとの zip があります(<code>irl-frost-server-sd-setup-<span data-ver>{{VERSION}}</span>.zip</code> など)。Windows は zip の中の <code>IRL-SD-Setup.bat</code>(MC は <code>MC-SD-Setup.bat</code>、Patrol は <code>Patrol-SD-Setup.bat</code>)をダブルクリックします。</p>
+  <p><b>Pi 版の準備ツール</b>は、各キットの「Pi 版の準備ツールをダウンロード」か、<a href="{{RELEASES}}">ダウンロードのページ</a>に、キットごとの zip があります(<code>irl-frost-server-sd-setup-<span data-ver>{{VERSION}}</span>.zip</code> など)。Windows は zip の中の <code>IRL-SD-Setup.bat</code>(MC は <code>MC-SD-Setup.bat</code>、Patrol は <code>Patrol-SD-Setup.bat</code>)をダブルクリックします。</p>
   <p><b>更新</b>は、どちらも管理画面の「設定 → キットの更新」から。入れたキットの種類のまま更新されます。更新の内容にそのキットに関係する変更がないときは、そう表示します。</p>
   <p class="muted">Pi 版の単独キットは、あとから Multi Frost Server に切り替えられます(設定とデータはそのまま)。Linux 版は Multi Frost Server にはできません。Multi Frost Server から単独キットへ戻す機能はありません。</p>
 </div>
 
 <h2 id="irl">📡 IRL Frost Server(IRL 配信の中継)</h2>
 <p>スマホ → このキット → 家の OBS(字幕・効果を重ねる)→ 配信サイト、の順に流れます。RTMP・SRT・SRTLA で受け、電波が弱い・切れたときは OBS の場面を「IRL LIVE / IRL LOW / IRL BRB」に自動で切り替えます(NOALBS と同じ働き。Cast Frost Web などへの知らせも)。使い方は <a href="features.html#irl">機能の説明 → IRL 配信の中継</a> と同じです。</p>
-<p>Linux 版を入れるコマンド:</p>
+<div class="btns"><a class="btn" href="{{RELEASES}}" data-dl="irl">Pi 版の準備ツール(<span data-ver>{{VERSION}}</span>)をダウンロード</a></div>
+<p>Linux 版を入れるコマンド(Linux 追加セットアップ):</p>
 <pre><code id="cmd-irl">curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/<span data-ver>{{VERSION}}</span>/install.sh | sudo bash -s -- --tag <span data-ver>{{VERSION}}</span> --edition irl</code></pre>
 <div class="btns"><button class="btn" type="button" data-copy="cmd-irl">コマンドをコピー</button><span class="muted" data-copied hidden>コピーしました</span></div>
 <div class="glass">
@@ -36,7 +37,8 @@
 
 <h2 id="mc">⛏ MC Frost Server(マイクラサーバー)</h2>
 <p>Paper(プラグイン対応)に Geyser / Floodgate を入れて、Java 版と統合版(スマホ・Switch など)の両方から参加できます。ホワイトリスト、参加者受付、毎朝のバックアップ、固まりにくくするための事前生成も、Multi Frost Server と同じです(<a href="features.html#minecraft">機能の説明 → マイクラサーバー</a>)。</p>
-<p>Linux 版を入れるコマンド:</p>
+<div class="btns"><a class="btn" href="{{RELEASES}}" data-dl="mc">Pi 版の準備ツール(<span data-ver>{{VERSION}}</span>)をダウンロード</a></div>
+<p>Linux 版を入れるコマンド(Linux 追加セットアップ):</p>
 <pre><code id="cmd-mc">curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/<span data-ver>{{VERSION}}</span>/install.sh | sudo bash -s -- --tag <span data-ver>{{VERSION}}</span> --edition mc</code></pre>
 <div class="btns"><button class="btn" type="button" data-copy="cmd-mc">コマンドをコピー</button><span class="muted" data-copied hidden>コピーしました</span></div>
 <div class="glass">
@@ -46,7 +48,8 @@
 
 <h2 id="patrol">📮 Patrol Frost Server(迷惑メール監視)</h2>
 <p>家族それぞれが、自分のメールアドレスとパスワードで個人用画面に入り、迷惑メールの扱いとルールを決めます。メールソフトやスマホの設定は変えずに使えます(IMAP・POP・Gmail のアプリパスワード。Microsoft のアカウントには対応していません)。画面は <code>http://&lt;機械のアドレス&gt;:8585/</code>、管理者は <code>/admin</code>。ON にしたら、すぐに管理者画面で管理パスワードを決めてください。</p>
-<p>Linux 版を入れるコマンド:</p>
+<div class="btns"><a class="btn" href="{{RELEASES}}" data-dl="patrol">Pi 版の準備ツール(<span data-ver>{{VERSION}}</span>)をダウンロード</a></div>
+<p>Linux 版を入れるコマンド(Linux 追加セットアップ):</p>
 <pre><code id="cmd-patrol">curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/<span data-ver>{{VERSION}}</span>/install.sh | sudo bash -s -- --tag <span data-ver>{{VERSION}}</span> --edition patrol</code></pre>
 <div class="btns"><button class="btn" type="button" data-copy="cmd-patrol">コマンドをコピー</button><span class="muted" data-copied hidden>コピーしました</span></div>
 <div class="glass">
