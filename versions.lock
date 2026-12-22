@@ -3,7 +3,7 @@
 # 実機検証が済んだ版をここに固定し、同じ版を mirror ワークフローで GHCR / Releases に保全する。
 # 「要確認」のついた行は、Pi 5 実機で動作を確認したら確定させる。
 
-KIT_VERSION=0.9.100
+KIT_VERSION=0.9.101
 KIT_REPO=compact-git/multi-frost-server
 
 # ---- 地デジ ----
@@ -29,6 +29,10 @@ JELLYFIN_IMAGE=jellyfin/jellyfin:latest
 MUSIC_ASSISTANT_IMAGE=ghcr.io/music-assistant/server:latest
 # YouTube Music の PO Token サーバー。版は Music Assistant が入れた部品(bgutil-ytdlp-pot-provider)に自動で合わせる(分からないときは latest)
 POT_IMAGE_REPO=brainicism/bgutil-ytdlp-pot-provider
+# 写真・動画のバックアップ:Immich(AGPL-3.0)。公式の docker-compose.yml の v2.7.5 にそろえる(データベースと Valkey は公式の digest のまま)
+IMMICH_VERSION=v2.7.5
+IMMICH_DB_IMAGE=ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+IMMICH_REDIS_IMAGE=docker.io/valkey/valkey:9@sha256:3b55fbaa0cd93cf0d9d961f405e4dfcc70efe325e2d84da207a0a8e6d8fde4f9
 # 迷惑メール監視:Patrol Frost Server(compact、MIT)。PATROL_TAG=latest で GitHub の最新のタグ(vX.Y.Z)を 6 時間ごとに確かめて自動で追う(版を固定するときは vX.Y.Z)
 PATROL_REPO=compact-git/patrol-frost-server
 PATROL_TAG=latest

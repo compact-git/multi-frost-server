@@ -3,7 +3,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtBytes = n => { if (n == null) return "-"; const u = ["B","KB","MB","GB","TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + u[i]; };
 const host = location.hostname;
-const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", audio:"🔊", music:"🎵", irl:"📡", patrol:"📮", assistant:"🤖", minecraft:"⛏", tunnel:"🌐", ddns:"🔁"};
+const ICONS = {vpn:"🛡", adblock:"🚫", nas:"🗄", tv:"📺", media:"🎞", cloud:"☁", radio:"📻", game:"🎮", audio:"🔊", music:"🎵", irl:"📡", patrol:"📮", immich:"🖼", assistant:"🤖", minecraft:"⛏", tunnel:"🌐", ddns:"🔁"};
 let STATUS = null;
 
 async function api(path, opt = {}) {
@@ -102,7 +102,7 @@ document.querySelectorAll("#tabs button[data-tab]").forEach(b => b.onclick = asy
   if (!(await freshTab(b.dataset.tab))) return;
   const PI = (window.MFS_PLAT || "pi") === "pi", MULTI = (window.MFS_ED || "multi") === "multi";
   if (b.dataset.tab === "storage") { if (PI) loadMigrate(); loadStorageFeatures(); loadStorage(); if (MULTI) loadCloud(); }
-  if (b.dataset.tab === "settings") { if (PI) { loadLink(); loadIp(); loadDns(); loadWifi(); loadHealth(); } loadUpdate(); if (MULTI) loadFamilySet(); if (!window._conInit) { window._conInit = true; initTerm(); } }
+  if (b.dataset.tab === "settings") { if (PI) { loadLink(); loadIp(); loadDns(); loadWifi(); loadHealth(); } loadUpdate(); if (MULTI) { loadFamilySet(); loadOutside(); } if (!window._conInit) { window._conInit = true; initTerm(); } }
 });
 
 // ------------------------------------------------------------ ジョブ
@@ -148,9 +148,12 @@ async function refresh() {
     if (c.querySelector(".dirtybar")) keep[c.dataset.id] = c;
     else opens[c.dataset.id] = [...c.querySelectorAll("details")].map(d => d.open);
   });
-  $("#mods").innerHTML = mods.map(cardHtml).join("");
+  const items = layoutItems(REORDER);
+  $("#mods").innerHTML = items.map((x, i) => isHead(x) ? headHtml(x, i)
+    : cardHtml(STATUS.modules.find(m => m.id === x)).replace('class="panel card ', `data-pos="${i}" class="panel card `)).join("");
+  if (REORDER) document.querySelectorAll("#mods .grp-h").forEach(bindHead);
   mods.forEach(m => {
-    if (keep[m.id]) { $("#card-" + m.id).replaceWith(keep[m.id]); return; }
+    if (keep[m.id]) { keep[m.id].dataset.pos = $("#card-" + m.id).dataset.pos; $("#card-" + m.id).replaceWith(keep[m.id]); return; }
     bindCard(m);
     const o = opens[m.id], ds = [...$("#card-" + m.id).querySelectorAll("details")];
     if (o && o.length === ds.length) ds.forEach((d, i) => { if (o[i] && !d.open) d.open = true; });
@@ -199,10 +202,28 @@ function openLinks(m) {
 let UI = {packed: true, fold_off: false, order: []};
 let REORDER = false;
 const UNFOLD = new Set();   // たたんだカードのうち、一時的に開いたもの
-function sortedModules() {
+// 見出し(グループ)つきの初期の並び。"h:@キー" は決まった見出し(言語に合わせて出す)、"h:文字" は利用者が付けた見出し
+const DEFAULT_LAYOUT = ["h:@g_storage", "nas", "vpn",
+  "h:@g_enjoy", "music", "media", "immich", "cloud",
+  "h:@g_broadcast", "radio", "tv",
+  "h:@g_protect", "adblock", "patrol",
+  "h:@g_play", "game", "minecraft", "irl",
+  "h:@g_addon", "audio", "assistant",
+  "h:@g_backstage", "tunnel"];
+const isHead = x => typeof x === "string" && x.startsWith("h:");
+const headText = x => x.startsWith("h:@") ? t(x.slice(3)) : x.slice(2);
+// 並び(カードと見出し)。並べ替えていなければ、Multi は見出しつきの初期の並び
+function layoutItems(all) {
   const ids = STATUS.modules.map(m => m.id);
-  const order = (UI.order || []).filter(id => ids.includes(id)).concat(ids.filter(id => !(UI.order || []).includes(id)));
-  return order.map(id => STATUS.modules.find(m => m.id === id));
+  let base = (UI.order && UI.order.length) ? UI.order : ((window.MFS_ED || "multi") === "multi" ? DEFAULT_LAYOUT : []);
+  base = base.filter(x => isHead(x) || ids.includes(x));
+  const items = base.concat(ids.filter(id => !base.includes(id)));
+  if (all) return items;
+  // 並べ替えのとき以外は、下にカードがない見出しを出さない
+  return items.filter((x, i) => !isHead(x) || (i + 1 < items.length && !isHead(items[i + 1])));
+}
+function sortedModules() {
+  return layoutItems(true).filter(x => !isHead(x)).map(id => STATUS.modules.find(m => m.id === id));
 }
 function saveUi(part) { Object.assign(UI, part); post("/api/ui", part).catch(e => toast(e.message)); }
 function cardFolded(m) { return REORDER || (UI.fold_off && !m.enabled && !UNFOLD.has(m.id)); }
@@ -221,35 +242,119 @@ function applyCardLayout() {
 function layoutCards() {
   const box = $("#mods");
   LAST_COLS = colCount();
-  const cards = [...box.querySelectorAll(".card")];
-  box.querySelectorAll(".mcol").forEach(c => c.remove());
-  cards.forEach(c => box.appendChild(c));
-  const packed = UI.packed && !REORDER;
+  // 並び順どおり(見出しとカード)に平らに並べ直してから、詰めるときは見出しごとに列を作る
+  const items = [...box.querySelectorAll(".card, .grp-h")].sort((a, b) => (+a.dataset.pos) - (+b.dataset.pos));
+  box.querySelectorAll(".mseg").forEach(c => c.remove());
+  items.forEach(c => box.appendChild(c));
+  const packed = UI.packed && !REORDER && LAST_COLS > 1;
   box.classList.toggle("packed", packed);
   if (!packed) return;
   const n = LAST_COLS;
-  if (n === 1) { box.classList.remove("packed"); return; }
-  const cols = Array.from({length: n}, () => { const d = document.createElement("div"); d.className = "mcol"; box.appendChild(d); return d; });
-  cards.forEach(c => { cols.reduce((a, b) => (b.offsetHeight < a.offsetHeight ? b : a)).appendChild(c); });
+  let cols = null;
+  items.forEach(el => {
+    if (el.classList.contains("grp-h")) { box.appendChild(el); cols = null; return; }
+    if (!cols) {
+      const seg = document.createElement("div"); seg.className = "mseg"; box.appendChild(seg);
+      cols = Array.from({length: n}, () => { const d = document.createElement("div"); d.className = "mcol"; seg.appendChild(d); return d; });
+    }
+    cols.reduce((a, b) => (b.offsetHeight < a.offsetHeight ? b : a)).appendChild(el);
+  });
 }
 let layoutTimer = null;
 // 幅が変わって列の数が変わるときだけ並べ直す(スマホでキーボードが出たときなどは並べ直さない)
 const colCount = () => Math.max(1, Math.floor(($("#mods").clientWidth + 16) / (320 + 16)));
 let LAST_COLS = 0;
 window.addEventListener("resize", () => { clearTimeout(layoutTimer); layoutTimer = setTimeout(() => { if (colCount() !== LAST_COLS) applyCardLayout(); }, 200); });
-function moveCard(id, delta) {
-  const order = sortedModules().map(m => m.id);
-  const i = order.indexOf(id), j = i + delta;
-  if (j < 0 || j >= order.length) return;
+// カードも見出しも、並びの中の 1 つとして動かす(見出しをまたぐと、となりのグループに移る)
+function moveItem(key, delta) {
+  const order = layoutItems(true);
+  const i = order.indexOf(key), j = i + delta;
+  if (i < 0 || j < 0 || j >= order.length) return;
   [order[i], order[j]] = [order[j], order[i]];
   saveUi({order}); redrawCards();
 }
+const moveCard = moveItem;
+// 外から使うことの多い機能で、外から使う道(VPN・Cloudflare Tunnel)がまだないとき、案内を 1 行出す
+function outsideHint(m) {
+  const o = m.outside;
+  if (!o || !m.enabled || o.vpn || (o.tunnel || []).length) return "";
+  return `<p class="outside-hint">🌐 ${t("oh_line")} <a href="#" data-goto="vpn">VPN</a>(${t("oh_rec")}) / <a href="#" data-goto="tunnel">Cloudflare Tunnel</a></p>`;
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-goto]");
+  if (!a) return;
+  e.preventDefault();
+  const id = a.dataset.goto;
+  if (id === "outside") { document.querySelector('#tabs button[data-tab="settings"]').click(); setTimeout(() => $("#outside-panel").scrollIntoView({behavior: "smooth"}), 100); return; }
+  document.querySelector('#tabs button[data-tab="home"]').click();
+  const c = $("#card-" + id);
+  if (c) { c.scrollIntoView({behavior: "smooth", block: "start"}); c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 1600); }
+});
+// 設定タブの「家の外から使う」:VPN・Cloudflare Tunnel・公開しているもの をまとめて見せる
+function loadOutside() {
+  const box = $("#outside");
+  if (!box || !STATUS) return;
+  const get = id => STATUS.modules.find(m => m.id === id) || {};
+  const vpn = get("vpn"), tun = get("tunnel"), mc = get("minecraft");
+  const hosts = ((tun.settings || {}).hosts || []);
+  const row = (ok, name, desc, goto) => `<tr><td>${ok ? "✅" : "—"}</td><td><a href="#" data-goto="${goto}">${name}</a></td><td class="muted">${desc}</td></tr>`;
+  box.innerHTML = `<p class="muted">${t("os_main")}</p>
+    <table class="ostable"><tr><th></th><th>${t("os_way")}</th><th>${t("os_what")}</th></tr>
+    ${row(vpn.enabled, "VPN(VPN Frost SE)", t("os_vpn"), "vpn")}
+    ${row(tun.enabled, "Cloudflare Tunnel", tun.enabled && hosts.length ? t("os_tun_on").replace("{h}", hosts.map(h => esc(h.host)).join("、")) : t("os_tun"), "tunnel")}
+    ${mc.id ? row(mc.enabled && ((mc.settings || {}).publish || "playit") !== "lan", t("os_mc"), t("os_mc_d"), "minecraft") : ""}</table>
+    <p class="muted">${t("os_more")}</p>`;
+}
+function headHtml(h, pos) {
+  const ctl = REORDER ? `<span class="reorder"><span class="grip" title="${t("ui_drag")}">⠿</span>
+      <button data-hmv="-1" title="${t("ui_prev")}">◀</button><button data-hmv="1" title="${t("ui_next")}">▶</button>
+      <button data-hren title="${t("ui_h_rename")}">✎</button><button data-hdel title="${t("ui_h_del")}">✕</button></span>` : "";
+  return `<div class="grp-h ${REORDER ? "reordering" : ""}" data-pos="${pos}" data-key="${esc(h)}" ${REORDER ? 'draggable="true"' : ""}><span>${esc(headText(h))}</span>${ctl}</div>`;
+}
 function redrawCards() {
-  const mods = sortedModules();
-  $("#mods").innerHTML = mods.map(cardHtml).join("");
-  mods.forEach(bindCard);
+  const items = layoutItems(REORDER);
+  $("#mods").innerHTML = items.map((x, i) => isHead(x) ? headHtml(x, i)
+    : cardHtml(STATUS.modules.find(m => m.id === x)).replace('class="panel card ', `data-pos="${i}" class="panel card `)).join("");
+  items.forEach(x => { if (!isHead(x)) bindCard(STATUS.modules.find(m => m.id === x)); });
+  if (REORDER) document.querySelectorAll("#mods .grp-h").forEach(bindHead);
+  $("#ui-h-tools").classList.toggle("hidden", !REORDER);
   applyCardLayout();
 }
+function dropTo(fromKey, toKey) {
+  const cur = layoutItems(true);
+  const from = cur.indexOf(fromKey), to = cur.indexOf(toKey);
+  if (from < 0 || to < 0 || from === to) return;
+  const order = cur.filter(x => x !== fromKey);
+  order.splice(order.indexOf(toKey) + (from < to ? 1 : 0), 0, fromKey);
+  saveUi({order}); redrawCards();
+}
+function bindHead(el) {
+  const key = el.dataset.key;
+  el.querySelectorAll("[data-hmv]").forEach(b => b.onclick = () => moveItem(key, +b.dataset.hmv));
+  el.querySelector("[data-hren]").onclick = () => {
+    const v = prompt(t("ui_h_rename_q"), headText(key));
+    if (v === null || !v.trim()) return;
+    const order = layoutItems(true).map(x => x === key ? "h:" + v.trim().slice(0, 40) : x);
+    saveUi({order}); redrawCards();
+  };
+  el.querySelector("[data-hdel]").onclick = () => {
+    saveUi({order: layoutItems(true).filter(x => x !== key)}); redrawCards();
+  };
+  el.ondragstart = e => { DRAG_ID = key; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", key); };
+  el.ondragend = () => { el.classList.remove("dragging"); document.querySelectorAll(".dropto").forEach(c => c.classList.remove("dropto")); };
+  el.ondragover = e => { if (DRAG_ID && DRAG_ID !== key) { e.preventDefault(); el.classList.add("dropto"); } };
+  el.ondragleave = () => el.classList.remove("dropto");
+  el.ondrop = e => { e.preventDefault(); const f = DRAG_ID; DRAG_ID = null; dropTo(f, key); };
+}
+$("#ui-h-add").onclick = () => {
+  const v = prompt(t("ui_h_add_q"), "");
+  if (v === null || !v.trim()) return;
+  saveUi({order: ["h:" + v.trim().slice(0, 40)].concat(layoutItems(true))}); redrawCards();
+};
+$("#ui-h-reset").onclick = () => {
+  if (!confirm(t("ui_h_reset_q"))) return;
+  saveUi({order: []}); redrawCards();
+};
 $("#ui-packed").onchange = e => { saveUi({packed: e.target.checked}); applyCardLayout(); };
 $("#ui-fold").onchange = e => { UNFOLD.clear(); saveUi({fold_off: e.target.checked}); redrawCards(); };
 $("#ui-order").onclick = () => {
@@ -334,7 +439,7 @@ function cardHtml(m) {
     <div class="head"><div class="ico">${ICONS[m.id]}</div>
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
       ${REORDER ? ctl : `${ctl}${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label>`}</div>
-    <div class="body"><div class="bin">${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${["tunnel", "vpn", "minecraft"].includes(m.id) ? mcExplain() : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}<details class="uninst"><summary>🗑 ${t("un_title")}</summary><div data-uninst></div></details></div></div>
+    <div class="body"><div class="bin">${outsideHint(m)}${t("howto_" + m.id) !== "howto_" + m.id ? `<details class="howto"><summary>${t("howto")}</summary><div>${t("howto_" + m.id)}</div></details>` : ""}${["tunnel", "vpn", "minecraft"].includes(m.id) ? mcExplain() : ""}${cardBody(m)}${m.data_root ? `<p class="muted" style="margin:6px 0 0">${t("sf_label")}: <code>${esc(m.data_root)}</code>${m.data_custom ? "" : " (" + t("sf_common") + ")"}</p>` : ""}<details class="uninst"><summary>🗑 ${t("un_title")}</summary><div data-uninst></div></details></div></div>
     <button class="more hidden" data-more></button>
     <div class="row">${open}${m.kind === "compose" && m.enabled ? `<span style="flex:1"></span><button data-act="clogs" class="${total && running < total ? "warn" : ""}">${t("c_logs")}</button>` : ""}</div>
     <pre data-clogs class="hidden clogs"></pre></div>`;
@@ -428,6 +533,7 @@ function cardBody(m) {
   case "audio": return audioBody(m);
   case "music": return musicBody(m);
   case "patrol": return patrolBody(m);
+  case "immich": return immichBody(m);
   case "irl": return irlBody(m);
   case "game": return gameBody(m);
   case "assistant": return aiBody(m);
@@ -497,17 +603,10 @@ function bindCard(m) {
   if (REORDER) {
     card.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => moveCard(m.id, +b.dataset.mv));
     card.ondragstart = e => { DRAG_ID = m.id; card.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", m.id); };
-    card.ondragend = () => { card.classList.remove("dragging"); document.querySelectorAll(".card.dropto").forEach(c => c.classList.remove("dropto")); };
+    card.ondragend = () => { card.classList.remove("dragging"); document.querySelectorAll(".dropto").forEach(c => c.classList.remove("dropto")); };
     card.ondragover = e => { if (DRAG_ID && DRAG_ID !== m.id) { e.preventDefault(); card.classList.add("dropto"); } };
     card.ondragleave = () => card.classList.remove("dropto");
-    card.ondrop = e => {
-      e.preventDefault();
-      const cur = sortedModules().map(x => x.id);
-      const from = cur.indexOf(DRAG_ID), to = cur.indexOf(m.id);
-      const order = cur.filter(id => id !== DRAG_ID);
-      order.splice(order.indexOf(m.id) + (from < to ? 1 : 0), 0, DRAG_ID);
-      DRAG_ID = null; saveUi({order}); redrawCards();
-    };
+    card.ondrop = e => { e.preventDefault(); const f = DRAG_ID; DRAG_ID = null; dropTo(f, m.id); };
     return;
   }
   const cl = card.querySelector('[data-act="clogs"]');

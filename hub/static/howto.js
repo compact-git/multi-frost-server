@@ -197,6 +197,16 @@ howto_patrol:`<p>家族それぞれのメールボックスを Pi が数分お�
 <li>家の外から使うなら VPN で。インターネットに出すときは、Cloudflare Tunnel の公開ホスト名で「迷惑メール監視(個人用画面)」を選びます(メールのパスワードを受け取る画面なので、必ず https で)。</li>
 <li>メモリは標準で、監視 256MB・判定 640MB までに抑えています。メモリが 1.5GB 未満の Pi では自動で節約の設定になります。</li></ul>
 <p class="muted">使うポートは 8585 番だけです(判定エンジンは Docker の中だけで動き、Pi-hole の 53 番ともぶつかりません)。データ(アカウント・暗号化の鍵・学習データ)は <code>/var/lib/multi-frost-server/patrol/data</code> にあります。アンインストールすると消えます。</p>`,
+howto_immich:`<p>スマホの写真・動画を自動でこのサーバーにバックアップし、Google フォトのように見る・探すための機能です(Immich)。書類などのファイルの同期・共有は「オンラインストレージ(Nextcloud)」が向いています。写真は Immich、書類は Nextcloud、と分けて使うのがおすすめです。</p>
+<ol>
+<li><b>ON にする</b>:Immich を入れて起動します(はじめはイメージの取得に数分〜十数分)。写真・動画は「保存先」の <code>immich</code> フォルダ(NAS の HDD などに変えられます)、データベースは Pi の中に置きます。</li>
+<li><b>管理者のアカウントを作る</b>:カードの「開く」(<code>http://&lt;Pi&gt;:2283/</code>)をブラウザで開き、はじめに出る画面で管理者のメールアドレス・パスワードを決めます。</li>
+<li><b>家族のアカウントを作る</b>:Immich の「管理 → ユーザー」で、家族それぞれのアカウントを作ります(写真は人ごとに分かれます。パートナー共有やアルバムの共有もできます)。</li>
+<li><b>スマホにアプリを入れる</b>:App Store / Google Play の「Immich」。サーバーのアドレスにカードのアドレスを入れてログインし、「バックアップ」で写真を選ぶフォルダ(カメラなど)を選ぶと、自動でバックアップします。</li></ol>
+<p><b>AI(顔の見分け・言葉での検索・似た写真)</b>:メモリ 4GB 以上の Pi では初期値で使います。4GB 未満の Pi では、ほかの機能が動かなくならないよう初期値で使いません(設定で変えられます)。はじめにたくさん取り込むと、AI の処理に数時間〜数日かかり、そのあいだ Pi が重くなります。</p>
+<p><b>NAS にすでにある写真</b>:設定の「外部ライブラリ」にフォルダを入れると、コピーせずに Immich に見せられます(読むだけ)。入れたあと、Immich の「管理 → 外部ライブラリ」で <code>/external</code> を足します。</p>
+<p><b>家の外から</b>:VPN でつなぐのがおすすめです(外でもそのままバックアップできます)。Cloudflare Tunnel でも見られますが、無料の範囲では 1 回に送れる大きさが 100MB までなので、長い動画のバックアップは失敗します。</p>
+<p class="muted">ポートは 2283。家族向けのページにも「写真のバックアップ」のボタンが出ます。アンインストールで消すのは Immich の設定とデータベースで、写真・動画のファイルは選んだときだけ消します。</p>`,
 howto_game:`<ol>
 <li><b>入れる</b>:スイッチを ON にすると、RetroArch と、この OS で使える各機種のエミュレーター(コア)を自動で入れます。NINTENDO64・PCエンジン・プレイステーション・NEOGEO・MAME(アーケード)のコアは、OS に無いので libretro の配布元から自動で取ってきます。コアは自分で追加する必要はありません。「ROM」の機種一覧で「エミュレーターなし」と出る機種は、「ROM」の「追加のコアを取得・更新」を押すと使えるようになることがあります。</li>
 <li><b>ROM を用意する</b>:ご自身が持っているソフトから、吸い出し機器(カートリッジ用の吸い出し器など)やパソコンのドライブで吸い出したファイルを使います。ディスクのソフトは <code>.cue</code> と <code>.bin</code>、または <code>.chd</code> にします。</li>
@@ -323,6 +333,14 @@ howto_patrol:`<p>The Pi checks each family member's mailbox every few minutes an
 <li>Even the admin cannot see users' mail, history, rules or passwords.</li>
 <li>From outside, use the VPN. To publish it, choose "Spam monitor (personal page)" for a Cloudflare Tunnel host name (always https, since it receives mail passwords).</li></ul>
 <p class="muted">Only port 8585 is used. Data lives in <code>/var/lib/multi-frost-server/patrol/data</code> and is removed on uninstall.</p>`,
+howto_immich:`<p>Back up phone photos and videos to this server automatically and browse or search them like Google Photos (Immich). For documents, Cloud storage (Nextcloud) fits better: photos in Immich, documents in Nextcloud.</p>
+<ol><li><b>Turn ON</b>: Immich is installed (a few minutes for the first download). Photos go to the <code>immich</code> folder in the storage location; the database stays on the Pi.</li>
+<li><b>Create the admin account</b> by opening <code>http://&lt;Pi&gt;:2283/</code>.</li>
+<li><b>Create family accounts</b> under Administration → Users.</li>
+<li><b>Install the Immich app</b>, enter the address on the card as the server, log in, and choose albums to back up.</li></ol>
+<p><b>AI</b> (faces, search by words, similar photos) is on by default with 4 GB of memory or more, off below that. A big first import keeps it busy for hours or days.</p>
+<p><b>Existing photos on the NAS</b>: set "External library" and add <code>/external</code> under Administration → External Libraries (read-only, no copying).</p>
+<p><b>From outside</b>: VPN is recommended. Cloudflare Tunnel works for viewing, but uploads over 100 MB (long videos) fail on the free plan.</p>`,
 howto_game:`<ol><li>Turning ON installs RetroArch and the available emulator cores automatically. N64, PC Engine, PlayStation, NEOGEO and MAME (arcade) cores are downloaded from libretro (button "Get / update extra cores" under ROMs). NEOGEO needs <code>neogeo.zip</code> in the NEOGEO ROM folder; MAME uses MAME 2003-Plus (0.78) ROM sets.</li>
 <li>Use ROMs dumped from software you own; upload them under ROMs (zip is OK).</li>
 <li>BIOS (dumped from your own console): PlayStation <code>scph5500/5501/5502.bin</code> (required), PC Engine CD <code>syscard3.pce</code>, Disk System <code>disksys.rom</code>, optional GBA <code>gba_bios.bin</code>, DS <code>bios7.bin</code> <code>bios9.bin</code> <code>firmware.bin</code>.</li>

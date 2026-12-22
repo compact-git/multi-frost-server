@@ -153,7 +153,7 @@ function tvPitvSection(m) {
 }
 
 // 家族向けのページの設定(設定タブ)
-const FAMILY_FEATURES = ["tv", "media", "radio", "music", "speaker", "game", "adblock", "cloud", "nas", "mail"];
+const FAMILY_FEATURES = ["tv", "media", "radio", "music", "photos", "speaker", "game", "adblock", "cloud", "nas", "mail"];
 async function loadFamilySet() {
   const box = document.getElementById("family-set");
   if (!box) return;
@@ -286,7 +286,7 @@ function procName(n, mod) {
     "vpnserver.service": "m_vpn", "strongswan.service": "m_vpn", "strongswan-starter.service": "m_vpn"};
   const ctr = {"mfs-nextcloud": "pn_nc_app", "mfs-nc-db": "pn_nc_db", "mfs-nc-redis": "pn_nc_redis", "mfs-nc-cron": "pn_nc_cron",
     "mfs-pihole": "pn_pihole", "mfs-jellyfin": "pn_jellyfin", "mfs-minecraft": "pn_mc", "mfs-cloudflared": "pn_cloudflared",
-    "mfs-music-assistant": "pn_ma", "mfs-mirakurun": "pn_mirakurun", "mfs-music-pot": "pn_pot", "mfs-irl-mediamtx": "pn_mediamtx", "mfs-irl-srtla": "pn_srtla", "mfs-patrol-app": "pn_patrol_app", "mfs-patrol-filter": "pn_patrol_filter"};
+    "mfs-music-assistant": "pn_ma", "mfs-mirakurun": "pn_mirakurun", "mfs-music-pot": "pn_pot", "mfs-irl-mediamtx": "pn_mediamtx", "mfs-irl-srtla": "pn_srtla", "mfs-patrol-app": "pn_patrol_app", "mfs-patrol-filter": "pn_patrol_filter", "mfs-immich-server": "pn_im_server", "mfs-immich-ml": "pn_im_ml", "mfs-immich-postgres": "pn_im_db", "mfs-immich-redis": "pn_im_redis"};
   if (n.startsWith("docker:")) {
     const c = n.slice(7);
     const what = ctr[c] ? t(ctr[c]) : c;
@@ -329,6 +329,26 @@ async function loadHealth() {
   };
 }
 
+
+// 写真・動画のバックアップ(Immich)
+function immichBody(m) {
+  const st = m.immich || {}, S = m.settings || {};
+  const url = `http://${location.hostname}:${st.port || 2283}/`;
+  const mlNow = st.ml ? t("im_ml_on") : t("im_ml_off");
+  return `<p class="muted">${t("im_main")}</p>
+    ${m.enabled ? `<p>${t("im_app")}<br><code>${esc(url)}</code></p>
+      <p class="muted">${t("im_first")}</p>` : ""}
+    <div class="row"><span class="chip ${st.ml ? "ok" : ""}">AI: ${mlNow}</span><span class="chip">${t("im_mem").replace("{gb}", ((st.mem_mb || 0) / 1024).toFixed(1))}</span>${st.version ? `<span class="chip">${esc(st.version)}</span>` : ""}</div>
+    ${!st.ml && !st.ml_default && S.ml !== "on" ? `<p class="muted">${t("im_ml_small")}</p>` : ""}
+    <details><summary>${t("pt_set")}</summary>
+      <label>${t("im_ml")}<select data-k="ml">${[["", t("im_ml_auto").replace("{d}", st.ml_default ? t("im_ml_on") : t("im_ml_off"))], ["on", t("im_ml_on")], ["off", t("im_ml_off")]].map(([v, l]) => `<option value="${v}" ${(S.ml || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+      <p class="muted">${t("im_ml_d")}</p>
+      <label>${t("im_ext")}<input data-k="external" value="${esc(S.external || "")}" placeholder="/srv/dev-disk-by-uuid-…/写真"></label>
+      <p class="muted">${t("im_ext_d")}</p>
+      <button data-act="save">${t("save")}</button>
+    </details>
+    <p class="muted">${t("im_where").replace("{p}", esc(st.upload || ""))}</p>`;
+}
 
 // 迷惑メール監視(Patrol Frost Server)
 function patrolBody(m) {

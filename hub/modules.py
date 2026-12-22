@@ -25,6 +25,7 @@ MODULES = [
     {"id": "music",  "kind": "compose",  "port": 8095},
     {"id": "irl",    "kind": "compose",  "port": None},
     {"id": "patrol", "kind": "compose",  "port": 8585},
+    {"id": "immich", "kind": "compose",  "port": 2283},
     {"id": "cloud",  "kind": "compose",  "port": 8081},
     {"id": "radio",  "kind": "internal", "port": None},
     {"id": "game",   "kind": "internal", "port": None},
@@ -112,6 +113,9 @@ def compose(job, mid, *args):
     if mid == "patrol":         # Patrol Frost Server のソースに入っている compose.yml をそのまま使う
         import patrol
         files = [patrol.compose_file()]
+    if mid == "immich":         # AI(顔・言葉での検索)は使うときだけ足す
+        import immich
+        files = immich.compose_files(os.path.join(KIT_DIR, "modules", "immich"))
     base = compose_cmd() + ["--env-file", env_path(mid)]
     for f in files:
         base += ["-f", f]
@@ -139,7 +143,7 @@ def tunnel_token(text):
                        "(またはそれを含むコマンド全体)を、途中で切れないようにコピーして貼り付けてください")
 
 
-TUNNEL_TARGETS = {"dash": 80, "cloud": 8081, "patrol": 8585, "media": 8096, "tv": 8888, "other": None}
+TUNNEL_TARGETS = {"dash": 80, "cloud": 8081, "immich": 2283, "patrol": 8585, "media": 8096, "tv": 8888, "other": None}
 
 
 def tunnel_hosts(value):
@@ -160,6 +164,10 @@ def tunnel_hosts(value):
         if h not in [x["host"] for x in res]:
             res.append({"host": h, "target": tg})
     return res
+
+
+# 外から使うことの多い機能(カードの ID → Cloudflare Tunnel の公開先の名前)
+OUTSIDE_TARGETS = {"immich": "immich", "cloud": "cloud", "media": "media", "patrol": "patrol"}
 
 
 def tunnel_host_list(cfg, target=None):
@@ -936,6 +944,10 @@ def enable(job, mid):
         import audio
         audio.install(job)
 
+    elif mid == "immich":
+        import immich
+        immich.apply(job, cfg)
+
     elif mid == "patrol":
         import patrol
         patrol.apply(job, cfg)
@@ -1070,6 +1082,13 @@ def status(mid, cfg):
     if mid == "patrol":
         import patrol
         st["patrol"] = patrol.status(cfg)
+    if mid == "immich":
+        import immich
+        st["immich"] = immich.status(cfg)
+    if mid in OUTSIDE_TARGETS:   # 家の外から使う道(VPN・Cloudflare Tunnel)があるか(カードに案内を出すため)
+        tun = module_cfg(cfg, "tunnel")
+        st["outside"] = {"vpn": bool(module_cfg(cfg, "vpn")["enabled"]),
+                         "tunnel": tunnel_host_list(cfg, OUTSIDE_TARGETS[mid]) if tun["enabled"] else []}
     if mid == "media" and m["enabled"]:
         import pitv
         st["shim"] = pitv.shim_status()

@@ -11,6 +11,7 @@
 <div class="tbl"><table>
   <tr><th>家の外からやりたいこと</th><th>使う機能</th><th>必要な準備</th></tr>
   <tr><td>管理画面を開いて、設定を変えたい</td><td><b>VPN</b>(VPN を使わないときは Cloudflare Tunnel)</td><td>VPN と同じ(Cloudflare Tunnel なら Cloudflare のアカウントと自分のドメイン)</td></tr>
+  <tr><td>スマホの写真を Immich にバックアップしたい・外で見たい</td><td><b>VPN</b>(見るだけなら Cloudflare Tunnel でも)</td><td>Cloudflare Tunnel(無料)は 1 回 100MB までなので、長い動画のバックアップは VPN か家の Wi-Fi で</td></tr>
   <tr><td>スマホの写真を Nextcloud にバックアップしたい</td><td><b>VPN</b>(VPN を使わないときは Cloudflare Tunnel)</td><td>同上。Cloudflare Tunnel で動画をたくさん送るのは避け、家の Wi-Fi か VPN で</td></tr>
   <tr><td>家の地デジを見たい・録画した番組を見たい・録画予約をしたい</td><td><b>VPN</b></td><td>ルーターで UDP 500・4500 を開放</td></tr>
   <tr><td>家にある動画(メディアサーバー)を見たい</td><td><b>VPN</b></td><td>同上</td></tr>
@@ -81,7 +82,7 @@
 <ul>
   <li>使うには、Cloudflare のアカウントと、Cloudflare で管理している自分のドメインが要ります。</li>
   <li>Cloudflare の画面でトンネルを作り、表示されたトークンを管理画面の Cloudflare Tunnel のカードに貼り付けます。</li>
-  <li>カードの「公開ホスト名」に、外に出したい名前と行き先(管理画面・Nextcloud)を登録します。地デジ・メディアサーバーは、動画を見る画面と分けられないので行き先にしません。Cloudflare 側に入れる行き先も、カードに出ます。</li>
+  <li>カードの「公開ホスト名」に、外に出したい名前と行き先(管理画面・Nextcloud・Immich・迷惑メール監視)を登録します。地デジ・メディアサーバーは、動画を見る画面と分けられないので行き先にしません。Cloudflare 側に入れる行き先も、カードに出ます。</li>
 </ul>
 <div class="glass warn">
   <p><b>Cloudflare Tunnel にできないこと</b></p>

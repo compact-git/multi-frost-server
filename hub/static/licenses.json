@@ -253,5 +253,20 @@
   "name": "Valkey",
   "license": "BSD-3-Clause",
   "use": "迷惑メール監視(学習データ)"
+ },
+ {
+  "name": "Immich",
+  "license": "AGPL-3.0",
+  "use": "写真・動画のバックアップ(公式のコンテナを手を加えずに使用)"
+ },
+ {
+  "name": "PostgreSQL + VectorChord(Immich 用)",
+  "license": "PostgreSQL License(本体)・VectorChord(AGPL-3.0 / ELv2)・pgvecto.rs(Apache-2.0)",
+  "use": "写真・動画のバックアップ(Immich のデータベース。公式のコンテナ)"
+ },
+ {
+  "name": "Valkey(Immich 用)",
+  "license": "BSD-3-Clause",
+  "use": "写真・動画のバックアップ(キャッシュ)"
  }
 ]

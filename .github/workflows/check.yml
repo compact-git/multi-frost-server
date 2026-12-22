@@ -56,7 +56,9 @@ jobs:
           cfg = core.load_config()
           cfg["modules"].setdefault("minecraft", {"enabled": True, "settings": {}})["settings"].update(eula=True, rcon_password="x")
           cfg["modules"].setdefault("irl", {"enabled": True, "settings": {}})["settings"].update(srtla=True)
-          for mid, env in (("irl", irl.env(cfg)), ("minecraft", minecraft.env_values(cfg))):
+          import immich
+          cfg["modules"].setdefault("immich", {"enabled": True, "settings": {}})["settings"].update(db_password="x", ml="on")
+          for mid, env in (("irl", irl.env(cfg)), ("minecraft", minecraft.env_values(cfg)), ("immich", immich.env(cfg))):
               env = {**modules.common_env(cfg, mid), **env}
               with open(f"/tmp/{mid}.env", "w") as f:
                   f.write("".join(f"{k}={v}\n" for k, v in env.items()))
@@ -65,6 +67,7 @@ jobs:
             echo "== $f"; docker compose --env-file /tmp/irl.env -f "$f" config -q
           done
           echo "== modules/minecraft/compose.yml"; docker compose --env-file /tmp/minecraft.env -f modules/minecraft/compose.yml config -q
+          echo "== modules/immich"; docker compose --env-file /tmp/immich.env -f modules/immich/compose.yml -f modules/immich/ml.yml config -q
   install:
     strategy:
       fail-fast: false

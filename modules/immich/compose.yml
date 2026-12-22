@@ -1,0 +1,54 @@
+# 写真・動画のバックアップ: Immich(スマホの写真を自動でバックアップし、Google フォトのように見る・探す)
+# 公式の docker-compose.yml(versions.lock の IMMICH_VERSION の版)を、キット用に書き直したもの。
+# AI(顔の見分け・言葉での検索)は ml.yml。使うときだけ足す。
+services:
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION}
+    container_name: mfs-immich-server
+    environment:
+      TZ: ${TZ}
+      DB_PASSWORD: ${IMMICH_DB_PASSWORD}
+      DB_USERNAME: postgres
+      DB_DATABASE_NAME: immich
+      DB_HOSTNAME: database
+      REDIS_HOSTNAME: redis
+      IMMICH_MACHINE_LEARNING_ENABLED: ${IMMICH_ML}
+      IMMICH_MACHINE_LEARNING_URL: http://immich-machine-learning:3003
+    volumes:
+      - ${IMMICH_UPLOAD}:/data                         # 写真・動画(保存先の immich フォルダ)
+      - ${IMMICH_EXTERNAL}:/external:ro                # 外部ライブラリ(NAS にすでにある写真。読むだけ)
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "2283:2283"
+    depends_on:
+      - redis
+      - database
+    mem_limit: ${IMMICH_SERVER_MEM}
+    restart: unless-stopped
+    healthcheck:
+      disable: false
+
+  redis:
+    image: ${IMMICH_REDIS_IMAGE}
+    container_name: mfs-immich-redis
+    mem_limit: 128m
+    healthcheck:
+      test: redis-cli ping || exit 1
+    restart: unless-stopped
+
+  database:
+    image: ${IMMICH_DB_IMAGE}
+    container_name: mfs-immich-postgres
+    environment:
+      POSTGRES_PASSWORD: ${IMMICH_DB_PASSWORD}
+      POSTGRES_USER: postgres
+      POSTGRES_DB: immich
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+      DB_STORAGE_TYPE: ${IMMICH_DB_STORAGE}
+    volumes:
+      - ${MFS_STATE}/immich/postgres:/var/lib/postgresql/data   # データベースは Pi の中(NAS・クラウドには置けない)
+    shm_size: 128mb
+    mem_limit: 512m
+    restart: unless-stopped
+    healthcheck:
+      disable: false

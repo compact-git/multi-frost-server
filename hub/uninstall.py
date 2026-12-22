@@ -28,6 +28,7 @@ def state_paths(mid, cfg):
         "music": [os.path.join(STATE_DIR, "music")],
         "irl": [os.path.join(STATE_DIR, "irl")],
         "patrol": [os.path.join(STATE_DIR, "patrol")],
+        "immich": [os.path.join(STATE_DIR, "immich")],
         "minecraft": [os.path.join(STATE_DIR, "minecraft")],
         "radio": [os.path.join(STATE_DIR, "radio")],
         "game": [os.path.join(STATE_DIR, "game"), "/var/lib/mfs-game"],
@@ -51,7 +52,7 @@ def data_paths(mid, cfg):
         import game
         p = [game.game_root(cfg)]
     else:
-        p = {"cloud": ["cloud"], "tv": ["tv"], "media": ["media"], "minecraft": ["minecraft"],
+        p = {"cloud": ["cloud"], "immich": ["immich"], "tv": ["tv"], "media": ["media"], "minecraft": ["minecraft"],
              "assistant": ["assistant"]}.get(mid)
         p = [os.path.join(root, x) for x in p] if p else []
     return [x for x in p if os.path.exists(x)]
@@ -91,7 +92,7 @@ def impacts(mid, cfg=None):
 
     if mid == "tunnel":
         rows = module_cfg(cfg, "tunnel")["settings"].get("hosts") or []
-        tmap = {"dash": "", "cloud": "cloud", "patrol": "patrol", "media": "media", "tv": "tv"}
+        tmap = {"dash": "", "cloud": "cloud", "immich": "immich", "patrol": "patrol", "media": "media", "tv": "tv"}
         for r in rows:
             tg = r.get("target")
             add("ui_imp_tunnel_host", tmap.get(tg, ""), r.get("host", "") + (f" → {tg}" if tg == "other" else ""))
@@ -101,7 +102,7 @@ def impacts(mid, cfg=None):
             add("ui_imp_tunnel_none")
     elif mid == "vpn":
         add("ui_imp_vpn_outside")
-        lan_only = [m for m in ("nas", "tv", "media", "music", "irl", "patrol", "radio", "cloud", "game", "assistant", "adblock")
+        lan_only = [m for m in ("nas", "tv", "media", "music", "irl", "patrol", "immich", "radio", "cloud", "game", "assistant", "adblock")
                     if m in on]
         for m in lan_only:
             add("ui_imp_vpn_mod", m)
@@ -137,7 +138,7 @@ def impacts(mid, cfg=None):
             add("ui_imp_cloud_tunnel", "tunnel", r.get("host", ""))
     elif mid == "assistant":
         pass
-    if mid in ("tv", "media", "music", "radio", "cloud", "game"):
+    if mid in ("tv", "media", "music", "radio", "cloud", "game", "immich"):
         add("ui_imp_family", mid)
     return out
 

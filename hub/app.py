@@ -54,6 +54,7 @@ SETTING_KEYS = {
     "audio": {"device", "name", "airplay", "bluetooth", "tv_audio"},
     "music": {"dirs"},
     "patrol": {"dns_forward", "profile"},
+    "immich": {"ml", "external"},
     "irl": {"srtla", "obs_host", "obs_port", "obs_password", "auto_switch", "only_streaming", "scene_live", "scene_low",
             "scene_brb", "low_kbps", "low_sec", "brb_sec", "back_sec", "media_source", "public_host"},
     "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
@@ -745,6 +746,9 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"ok": True, "job": start_job("irl:apply", lambda job: irl.apply(job, load_config())).id})
                     else:
                         irl.write_conf(cfg)
+                if mid == "immich" and module_cfg(cfg, "immich")["enabled"]:   # AI の ON/OFF・外部ライブラリをコンテナへ
+                    import immich
+                    return self.send_json({"ok": True, "job": start_job("immich:apply", lambda job: immich.apply(job, load_config())).id})
                 if mid == "patrol" and module_cfg(cfg, "patrol")["enabled"]:   # DNS の転送先・メモリの設定をコンテナへ
                     return self.send_json({"ok": True, "job": start_job("patrol:apply", lambda job: patrol.apply(job, load_config())).id})
                 if mid == "audio" and module_cfg(cfg, "audio")["enabled"]:   # 出し先・名前・AirPlay・Bluetooth を反映
@@ -763,7 +767,9 @@ class Handler(BaseHTTPRequestHandler):
             cfg = load_config()
             ui = dict(cfg.get("ui") or {})
             if isinstance(d.get("order"), list):
-                ui["order"] = [x for x in d["order"] if x in modules.MODULE_IDS]
+                # カードの ID と、見出し("h:@決まった見出し" / "h:利用者が付けた見出し"、40 文字まで)
+                ui["order"] = [x for x in d["order"] if isinstance(x, str)
+                               and (x in modules.MODULE_IDS or (x.startswith("h:") and 2 < len(x) <= 42))][:80]
             for k in ("packed", "fold_off"):
                 if k in d:
                     ui[k] = bool(d[k])

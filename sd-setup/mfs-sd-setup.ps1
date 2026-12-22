@@ -4,7 +4,7 @@
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
-$Tag = 'v0.9.100'
+$Tag = 'v0.9.101'
 # キットの種類(リリースのときに、キットごとの zip で書き換える)
 $Edition = 'multi'
 $KitName = 'Multi Frost Server'

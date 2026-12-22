@@ -32,6 +32,9 @@ const W = {
   music: ["音楽", "Music"], music_d: ["NAS の曲を聴きます(Music Assistant)。画面の下で、聴く場所(この端末 / {pi}のスピーカー)を選べます。",
     "Listen to music from the NAS (Music Assistant). Choose where to play (this device / {pi}'s speaker) at the bottom of its screen."],
   music_open: ["Music Assistant を開く", "Open Music Assistant"],
+  photos: ["写真のバックアップ", "Photo backup"], photos_d: ["スマホの写真・動画を自動でバックアップして、Google フォトのように見たり探したりできます(Immich)。スマホには Immich のアプリを入れ、サーバーのアドレスにこのページの下のアドレスを入れます。はじめは管理者に自分のアカウントを作ってもらいます。",
+    "Back up your phone's photos and videos automatically and browse or search them like Google Photos (Immich). Install the Immich app and enter the address below as the server. Ask the admin to create your account first."],
+  photos_open: ["Immich を開く", "Open Immich"],
   mail: ["迷惑メール監視", "Spam monitor"], mail_d: ["自分のメールアドレスとパスワードで入ると、数分おきにメールボックスを監視して迷惑メールを片付けます。メールソフトやスマホの設定は変えなくてかまいません。Gmail はアプリパスワードで入ります(作り方は画面に出ます)。",
     "Sign in with your own mail address and password; your mailbox is checked every few minutes and spam is cleaned up. No changes to your mail apps are needed. Gmail uses an app password (instructions on screen)."],
   mail_open: ["迷惑メール監視の画面を開く", "Open spam monitor"],
@@ -87,7 +90,7 @@ async function post(u, body) {
 }
 function copy(s) { try { navigator.clipboard.writeText(s); } catch (e) { /* 古いブラウザ */ } toast(t("copied")); }
 
-const ICO = {tv: "📺", media: "🎞", radio: "📻", music: "🎵", speaker: "🔊", game: "🎮", adblock: "🚫", cloud: "☁", nas: "🗄", mail: "📮"};
+const ICO = {tv: "📺", media: "🎞", radio: "📻", music: "🎵", speaker: "🔊", game: "🎮", adblock: "🚫", cloud: "☁", nas: "🗄", mail: "📮", photos: "🖼"};
 // テレビ(HDMI)を何が使っているかと、それを止めるボタン
 function busyHtml(b) {
   if (!b) return "";
@@ -110,6 +113,9 @@ async function load() {
       <a href="https://jellyfin.org/downloads/" target="_blank" rel="noopener">${t("app_dl")}</a></div>
     ${by.media.shim ? `<p class="muted">📺 ${t("media_shim", esc(STATE.name))}</p>` : ""}`);
   if (by.radio) h += card("radio", t("radio"), `<div id="radio">…</div>`);
+  if (by.photos) h += card("photos", t("photos"), `<p class="muted">${t("photos_d")}</p>
+    <p><code>${esc(by.photos.url)}</code></p>
+    <div class="fbtns"><a class="primary" href="${esc(by.photos.url)}" target="_blank" rel="noopener">${t("photos_open")}</a></div>`);
   if (by.mail) h += card("mail", t("mail"), `<p class="muted">${t("mail_d")}</p>
     <div class="fbtns"><a class="primary" href="${esc(by.mail.url)}" target="_blank" rel="noopener">${t("mail_open")}</a></div>`);
   if (by.music) h += card("music", t("music"), `<p class="muted">${t("music_d")}</p>

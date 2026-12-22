@@ -3,7 +3,7 @@
 <p class="lead">どの機能も、管理画面のカードのスイッチで ON / OFF します。OFF にしても、保存したデータは残ります。くわしい設定のしかたは、各カードの「📖 使い方」にも出ます。</p>
 <ul class="toc">
   <li><a href="#storage">保存先</a></li><li><a href="#nas">NAS</a></li><li><a href="#tv">地デジ</a></li><li><a href="#media">動画</a></li>
-  <li><a href="#music">音楽</a></li><li><a href="#irl">IRL 配信の中継</a></li><li><a href="#patrol">迷惑メール監視</a></li><li><a href="#audio">Pi の音声出力</a></li><li><a href="#cloud">写真・ファイル</a></li>
+  <li><a href="#music">音楽</a></li><li><a href="#immich">写真・動画のバックアップ</a></li><li><a href="#irl">IRL 配信の中継</a></li><li><a href="#patrol">迷惑メール監視</a></li><li><a href="#audio">Pi の音声出力</a></li><li><a href="#cloud">写真・ファイル</a></li>
   <li><a href="#clouds">クラウドストレージ</a></li><li><a href="#adblock">広告ブロック</a></li><li><a href="#radio">ラジオ</a></li>
   <li><a href="#game">レトロゲーム</a></li><li><a href="#minecraft">マイクラ</a></li><li><a href="#assistant">AI アシスタント</a></li>
   <li><a href="#tools">保守の道具</a></li>
@@ -132,8 +132,22 @@
   <li>動画をテレビに映しているときの音を、テレビから出すか、標準の出し先から出すかも選べます。</li>
 </ul>
 
-<h2 id="cloud">☁ 写真・ファイル(Nextcloud)</h2>
-<p>自分専用のオンラインストレージです(<code>http://&lt;Pi&gt;:8081</code>)。スマホの写真・動画の自動バックアップに使えます。</p>
+<h2 id="immich">🖼 写真・動画のバックアップ(Immich)</h2>
+<p>Google フォトのように、スマホの写真・動画を自動でバックアップして、見る・探すための機能です(<code>http://&lt;Pi&gt;:2283</code>)。人の顔や「海」「犬」などの言葉で写真を探せます。家族はそれぞれ自分のアカウントで使います。</p>
+<ol class="steps">
+  <li>カードを ON にして、カードの「開く」から管理者のアカウントを作ります。</li>
+  <li>Immich の「管理 → ユーザー」で、家族のアカウントを作ります。</li>
+  <li>スマホに Immich のアプリを入れ、サーバーのアドレスにカードのアドレスを入れてログインし、「バックアップ」で写真のフォルダを選びます。</li>
+</ol>
+<ul>
+  <li><b>AI(顔の見分け・言葉での検索)</b>は、メモリ 4GB 以上の Pi では最初から使います。4GB 未満の Pi では、ほかの機能が動かなくならないよう最初は使いません(カードの設定で変えられます)。はじめにたくさん取り込むと、AI の処理に数時間〜数日かかります。</li>
+  <li>写真・動画は「保存先」(NAS の HDD などに変えられます)、データベースは Pi の中に置きます。NAS にすでにある写真のフォルダは、コピーせずに見せられます(外部ライブラリ)。</li>
+  <li>家の外からは VPN がおすすめです。Cloudflare Tunnel でも見られますが、無料の範囲では 1 回に送れるのが 100MB までなので、長い動画のバックアップは失敗します。</li>
+  <li><b>Nextcloud との使い分け</b>:写真・動画は Immich、書類などのファイルは Nextcloud がおすすめです。</li>
+</ul>
+
+<h2 id="cloud">☁ ファイルの同期・共有(Nextcloud)</h2>
+<p>Google ドライブのような、自分専用のオンラインストレージです(<code>http://&lt;Pi&gt;:8081</code>)。書類などのファイルを、パソコン・スマホで同期・共有できます(写真の自動バックアップもできますが、写真は Immich のほうが向いています)。</p>
 <ol class="steps">
   <li>カードの「設定」で管理者のユーザー名とパスワードを決めて、ON にします。</li>
   <li>スマホに Nextcloud アプリを入れ、カードの「ログイン用 QR」を読み取るとログインできます(この QR は人に見せないでください)。</li>

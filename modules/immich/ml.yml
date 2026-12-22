@@ -1,0 +1,14 @@
+# Immich の AI(顔の見分け・言葉での写真検索・似た写真)。メモリ 4GB 以上の Pi では初期値で入れる
+services:
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION}
+    container_name: mfs-immich-ml
+    environment:
+      TZ: ${TZ}
+      MACHINE_LEARNING_MODEL_TTL: "300"     # 使っていない AI のモデルは 5 分でメモリから下ろす
+    volumes:
+      - ${MFS_STATE}/immich/model-cache:/cache
+    mem_limit: ${IMMICH_ML_MEM}
+    restart: unless-stopped
+    healthcheck:
+      disable: false
