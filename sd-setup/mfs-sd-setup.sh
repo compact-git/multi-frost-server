@@ -5,7 +5,7 @@
 #   Mac の例:   sh mfs-sd-setup.sh /Volumes/bootfs
 #   Linux の例: sh mfs-sd-setup.sh /media/$USER/bootfs
 set -e
-TAG=v0.9.101
+TAG=v0.9.102
 # キットの種類(リリースのときに、キットごとの zip で書き換える)
 ED=multi
 KNAME="Multi Frost Server"

@@ -354,3 +354,10 @@ details.uninst ul code{word-break:break-all}
 .outside-hint{margin:0 0 8px;padding:6px 10px;border-radius:8px;background:rgba(127,211,255,.07);font-size:13px}
 .card.flash{outline:2px solid var(--accent);transition:outline .3s}
 .ostable{width:100%;border-collapse:collapse;font-size:13px}.ostable td,.ostable th{padding:6px 8px;vertical-align:top;text-align:left;border-bottom:1px solid var(--line)}.ostable td:first-child{width:2em}.ostable td:nth-child(2){white-space:nowrap}
+
+/* 隠したカード・見出し(並べ替えのときだけ薄く出す) */
+#mods .is-hidden{opacity:.38}
+#mods .is-hidden:hover{opacity:.65}
+.reorder button.hideon{border-color:var(--accent);color:var(--accent)}
+#ui-hidden{background:none;border:1px dashed var(--line);color:var(--muted);font-size:12px;padding:4px 10px}
+#ui-hidden:hover{color:var(--text);border-color:var(--accent)}

@@ -770,6 +770,10 @@ class Handler(BaseHTTPRequestHandler):
                 # カードの ID と、見出し("h:@決まった見出し" / "h:利用者が付けた見出し"、40 文字まで)
                 ui["order"] = [x for x in d["order"] if isinstance(x, str)
                                and (x in modules.MODULE_IDS or (x.startswith("h:") and 2 < len(x) <= 42))][:80]
+            if isinstance(d.get("hidden"), list):
+                # 隠したカード・見出し(並びの中の場所は order が覚えている)
+                ui["hidden"] = [x for x in d["hidden"] if isinstance(x, str)
+                                and (x in modules.MODULE_IDS or (x.startswith("h:") and 2 < len(x) <= 42))][:80]
             for k in ("packed", "fold_off"):
                 if k in d:
                     ui[k] = bool(d[k])
@@ -1178,6 +1182,8 @@ def main():
         def coexist():
             try:
                 modules.omv_coexist()
+                time.sleep(120)   # 起動の直後に nginx が止まった場合に備えて、少し待ってもう一度見る
+                modules._logdir_dropins()
             except Exception as e:  # noqa: BLE001
                 print("omv_coexist:", e, file=sys.stderr)
         threading.Thread(target=coexist, daemon=True).start()

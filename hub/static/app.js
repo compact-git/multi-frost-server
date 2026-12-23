@@ -140,7 +140,7 @@ async function refresh() {
     <div><span>${t("sys_ip")}</span><b style="font-size:14px">${esc((s.ips || []).slice(0, 2).join(" "))}</b></div>
     ${s.boot_sd ? `<div style="grid-column:1/-1" class="muted">⚠ ${t("sd_warn")} <a href="#" data-gomig>${t("mg_go")}</a></div>` : ""}
     ${healthNote(STATUS.health)}`;
-  UI = Object.assign({packed: true, fold_off: false, order: []}, STATUS.ui || {});
+  UI = Object.assign({packed: true, fold_off: false, order: [], hidden: []}, STATUS.ui || {});
   const mods = sortedModules();
   // 描き直しても、保存していない変更があるカードはそのまま残し、ほかのカードは開いていた欄を開いたままにする
   const keep = {}, opens = {};
@@ -152,7 +152,9 @@ async function refresh() {
   $("#mods").innerHTML = items.map((x, i) => isHead(x) ? headHtml(x, i)
     : cardHtml(STATUS.modules.find(m => m.id === x)).replace('class="panel card ', `data-pos="${i}" class="panel card `)).join("");
   if (REORDER) document.querySelectorAll("#mods .grp-h").forEach(bindHead);
+  updateHiddenCount();
   mods.forEach(m => {
+    if (!$("#card-" + m.id)) return;   // 隠しているカード
     if (keep[m.id]) { keep[m.id].dataset.pos = $("#card-" + m.id).dataset.pos; $("#card-" + m.id).replaceWith(keep[m.id]); return; }
     bindCard(m);
     const o = opens[m.id], ds = [...$("#card-" + m.id).querySelectorAll("details")];
@@ -199,7 +201,7 @@ function openLinks(m) {
 }
 
 // ------------------------------------------------------------ カードの並び順・詰め方
-let UI = {packed: true, fold_off: false, order: []};
+let UI = {packed: true, fold_off: false, order: [], hidden: []};
 let REORDER = false;
 const UNFOLD = new Set();   // たたんだカードのうち、一時的に開いたもの
 // 見出し(グループ)つきの初期の並び。"h:@キー" は決まった見出し(言語に合わせて出す)、"h:文字" は利用者が付けた見出し
@@ -219,9 +221,29 @@ function layoutItems(all) {
   base = base.filter(x => isHead(x) || ids.includes(x));
   const items = base.concat(ids.filter(id => !base.includes(id)));
   if (all) return items;
-  // 並べ替えのとき以外は、下にカードがない見出しを出さない
-  return items.filter((x, i) => !isHead(x) || (i + 1 < items.length && !isHead(items[i + 1])));
+  // 並べ替えのとき以外は、隠したカード・見出しを出さず、下にカードがない見出しも出さない
+  const vis = items.filter(x => !isHidden(x));
+  return vis.filter((x, i) => !isHead(x) || (i + 1 < vis.length && !isHead(vis[i + 1])));
 }
+// 隠す:並びの中の場所は覚えたまま、ホームに出さない(機能は止めない)。並べ替えのときは薄く出して、また表示できる
+const isHidden = x => (UI.hidden || []).includes(x);
+function setHidden(key, on) {
+  const h = (UI.hidden || []).filter(x => x !== key);
+  if (on) h.push(key);
+  // 初期の並びのままでも、隠したものの場所を覚えるため、いまの並びを保存する
+  saveUi({hidden: h, order: layoutItems(true)}); redrawCards();
+}
+function hiddenCounts() {
+  const items = layoutItems(true);
+  return {cards: items.filter(x => !isHead(x) && isHidden(x)).length, heads: items.filter(x => isHead(x) && isHidden(x)).length};
+}
+function updateHiddenCount() {
+  const el = $("#ui-hidden"); if (!el) return;
+  const c = hiddenCounts();
+  el.classList.toggle("hidden", REORDER || !(c.cards + c.heads));
+  el.textContent = t("ui_hidden_n").replace("{n}", c.cards) + (c.heads ? t("ui_hidden_h").replace("{n}", c.heads) : "");
+}
+const hideBtn = key => `<button data-hide title="${t(isHidden(key) ? "ui_show" : "ui_hide")}" class="${isHidden(key) ? "hideon" : ""}">${isHidden(key) ? t("ui_show_b") : t("ui_hide_b")}</button>`;
 function sortedModules() {
   return layoutItems(true).filter(x => !isHead(x)).map(id => STATUS.modules.find(m => m.id === id));
 }
@@ -288,6 +310,7 @@ document.addEventListener("click", e => {
   if (id === "outside") { document.querySelector('#tabs button[data-tab="settings"]').click(); setTimeout(() => $("#outside-panel").scrollIntoView({behavior: "smooth"}), 100); return; }
   document.querySelector('#tabs button[data-tab="home"]').click();
   const c = $("#card-" + id);
+  if (!c) { toast(t("ui_goto_hidden")); return; }
   if (c) { c.scrollIntoView({behavior: "smooth", block: "start"}); c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 1600); }
 });
 // 設定タブの「家の外から使う」:VPN・Cloudflare Tunnel・公開しているもの をまとめて見せる
@@ -308,8 +331,8 @@ function loadOutside() {
 function headHtml(h, pos) {
   const ctl = REORDER ? `<span class="reorder"><span class="grip" title="${t("ui_drag")}">⠿</span>
       <button data-hmv="-1" title="${t("ui_prev")}">◀</button><button data-hmv="1" title="${t("ui_next")}">▶</button>
-      <button data-hren title="${t("ui_h_rename")}">✎</button><button data-hdel title="${t("ui_h_del")}">✕</button></span>` : "";
-  return `<div class="grp-h ${REORDER ? "reordering" : ""}" data-pos="${pos}" data-key="${esc(h)}" ${REORDER ? 'draggable="true"' : ""}><span>${esc(headText(h))}</span>${ctl}</div>`;
+      <button data-hren title="${t("ui_h_rename")}">✎</button>${hideBtn(h)}<button data-hdel title="${t("ui_h_del")}">✕</button></span>` : "";
+  return `<div class="grp-h ${REORDER ? "reordering" : ""} ${REORDER && isHidden(h) ? "is-hidden" : ""}" data-pos="${pos}" data-key="${esc(h)}" ${REORDER ? 'draggable="true"' : ""}><span>${esc(headText(h))}</span>${ctl}</div>`;
 }
 function redrawCards() {
   const items = layoutItems(REORDER);
@@ -318,6 +341,7 @@ function redrawCards() {
   items.forEach(x => { if (!isHead(x)) bindCard(STATUS.modules.find(m => m.id === x)); });
   if (REORDER) document.querySelectorAll("#mods .grp-h").forEach(bindHead);
   $("#ui-h-tools").classList.toggle("hidden", !REORDER);
+  updateHiddenCount();
   applyCardLayout();
 }
 function dropTo(fromKey, toKey) {
@@ -334,12 +358,14 @@ function bindHead(el) {
   el.querySelector("[data-hren]").onclick = () => {
     const v = prompt(t("ui_h_rename_q"), headText(key));
     if (v === null || !v.trim()) return;
-    const order = layoutItems(true).map(x => x === key ? "h:" + v.trim().slice(0, 40) : x);
-    saveUi({order}); redrawCards();
+    const nk = "h:" + v.trim().slice(0, 40);
+    const order = layoutItems(true).map(x => x === key ? nk : x);
+    saveUi({order, hidden: (UI.hidden || []).map(x => x === key ? nk : x)}); redrawCards();
   };
   el.querySelector("[data-hdel]").onclick = () => {
-    saveUi({order: layoutItems(true).filter(x => x !== key)}); redrawCards();
+    saveUi({order: layoutItems(true).filter(x => x !== key), hidden: (UI.hidden || []).filter(x => x !== key)}); redrawCards();
   };
+  el.querySelector("[data-hide]").onclick = () => setHidden(key, !isHidden(key));
   el.ondragstart = e => { DRAG_ID = key; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", key); };
   el.ondragend = () => { el.classList.remove("dragging"); document.querySelectorAll(".dropto").forEach(c => c.classList.remove("dropto")); };
   el.ondragover = e => { if (DRAG_ID && DRAG_ID !== key) { e.preventDefault(); el.classList.add("dropto"); } };
@@ -357,6 +383,7 @@ $("#ui-h-reset").onclick = () => {
 };
 $("#ui-packed").onchange = e => { saveUi({packed: e.target.checked}); applyCardLayout(); };
 $("#ui-fold").onchange = e => { UNFOLD.clear(); saveUi({fold_off: e.target.checked}); redrawCards(); };
+$("#ui-hidden").onclick = () => { if (!REORDER) $("#ui-order").click(); };
 $("#ui-order").onclick = () => {
   REORDER = !REORDER;
   $("#ui-order").textContent = t(REORDER ? "ui_order_done" : "ui_order");
@@ -433,9 +460,9 @@ function cardHtml(m) {
     : `<span class="chip kind system" title="${t("kind_system_d")}">System</span>`;
   const folded = cardFolded(m);
   const ctl = REORDER ? `<span class="reorder"><span class="grip" title="${t("ui_drag")}">⠿</span>
-      <button data-mv="-1" title="${t("ui_prev")}">◀</button><button data-mv="1" title="${t("ui_next")}">▶</button></span>`
+      <button data-mv="-1" title="${t("ui_prev")}">◀</button><button data-mv="1" title="${t("ui_next")}">▶</button>${hideBtn(m.id)}</span>`
     : (UI.fold_off && !m.enabled ? `<button class="fold" data-fold title="${t(folded ? "ui_unfold" : "ui_refold")}">${folded ? "▸" : "▾"}</button>` : "");
-  return `<div class="panel card ${folded ? "folded" : ""} ${REORDER ? "reordering" : ""} ${EXPANDED === m.id ? "expanded" : ""}" id="card-${m.id}" data-id="${m.id}" ${REORDER ? 'draggable="true"' : ""}>${kind}
+  return `<div class="panel card ${folded ? "folded" : ""} ${REORDER ? "reordering" : ""} ${REORDER && isHidden(m.id) ? "is-hidden" : ""} ${EXPANDED === m.id ? "expanded" : ""}" id="card-${m.id}" data-id="${m.id}" ${REORDER ? 'draggable="true"' : ""}>${kind}
     <div class="head"><div class="ico">${ICONS[m.id]}</div>
       <div class="title"><b>${t("m_" + m.id)}</b><span>${t("m_" + m.id + "_d")}</span></div>
       ${REORDER ? ctl : `${ctl}${chip}<label class="switch"><input type="checkbox" ${m.enabled ? "checked" : ""}><span></span></label>`}</div>
@@ -602,6 +629,7 @@ function bindCard(m) {
   bindUninstall(card, m);
   if (REORDER) {
     card.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => moveCard(m.id, +b.dataset.mv));
+    card.querySelector("[data-hide]").onclick = () => setHidden(m.id, !isHidden(m.id));
     card.ondragstart = e => { DRAG_ID = m.id; card.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", m.id); };
     card.ondragend = () => { card.classList.remove("dragging"); document.querySelectorAll(".dropto").forEach(c => c.classList.remove("dropto")); };
     card.ondragover = e => { if (DRAG_ID && DRAG_ID !== m.id) { e.preventDefault(); card.classList.add("dropto"); } };

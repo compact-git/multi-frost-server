@@ -728,7 +728,10 @@ TMPFILES = "/etc/tmpfiles.d/mfs-omv.conf"
 OMV_DEFAULT = "/etc/default/openmediavault"
 # WriteCache(/var/log をメモリ上に置く OMV の機能)で、後から作られた記録のフォルダが再起動で消えることがある。
 # FTP(proftpd)は記録のフォルダが無いと起動しないので、起動のたびに作り直す
-TMPFILES_LINES = ["d /var/log/proftpd 0755 root adm -"]
+TMPFILES_LINES = ["d /var/log/proftpd 0755 root adm -", "d /var/log/nginx 0755 root adm -", "d /var/log/samba 0755 root adm -"]
+# nginx(OMV の画面)も記録のフォルダが無いと起動しない。起動の直前に systemd が作るようにする
+# (起動時の tmpfiles より後に WriteCache が /var/log を入れ替えることがあるため、サービスごとに LogsDirectory を付ける)
+LOGDIR_UNITS = {"nginx": "nginx", "proftpd": "proftpd", "smbd": "samba", "nmbd": "samba"}
 
 
 def _write_if_changed(path, text):
@@ -787,6 +790,25 @@ def omv_coexist(job=None):
         run(["systemd-tmpfiles", "--create", TMPFILES], job, check=False)
     if omv_installed():
         _avahi_ifaces(job)
+        _logdir_dropins(job)
+
+
+def _logdir_dropins(job=None):
+    changed = False
+    for unit, d in LOGDIR_UNITS.items():
+        if not os.path.exists(f"/usr/lib/systemd/system/{unit}.service") and not os.path.exists(f"/lib/systemd/system/{unit}.service"):
+            continue
+        changed |= _write_if_changed(f"/etc/systemd/system/{unit}.service.d/mfs-logdir.conf",
+                                     "# Multi Frost Server: WriteCache で消えた記録のフォルダを、起動の直前に作る\n"
+                                     f"[Service]\nLogsDirectory={d}\n")
+    if changed:
+        run("systemctl daemon-reload", job, check=False)
+    # すでに止まっている nginx(OMV の画面)は、フォルダを作って起こす
+    if subprocess.run(["systemctl", "is-failed", "--quiet", "nginx"]).returncode == 0:
+        os.makedirs("/var/log/nginx", exist_ok=True)
+        run("systemctl restart nginx", job, check=False)
+        if job:
+            job.write("止まっていた OMV の画面(nginx)を起動し直しました")
 
 
 # ================================================================ VPN (VPN Frost SE。中身は vpn.py)
