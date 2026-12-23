@@ -17,6 +17,7 @@ services:
     volumes:
       - ${IMMICH_UPLOAD}:/data                         # 写真・動画(保存先の immich フォルダ)
       - ${IMMICH_EXTERNAL}:/external:ro                # 外部ライブラリ(NAS にすでにある写真。読むだけ)
+      - ${MFS_STATE}/immich/cache:/cache               # 取り直せるデータ(地名の逆引きなど。v4 から。速い Pi の中に置く)
       - /etc/localtime:/etc/localtime:ro
     ports:
       - "2283:2283"

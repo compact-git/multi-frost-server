@@ -72,7 +72,7 @@ def env(cfg):
     mem = _mem_mb()
     ext = external_dir(cfg) or os.path.join(DIR, "no-external")
     return {
-        "IMMICH_VERSION": VERSIONS.get("IMMICH_VERSION", "v2"),
+        "IMMICH_VERSION": VERSIONS.get("IMMICH_VERSION", "v4"),
         "IMMICH_DB_IMAGE": VERSIONS.get("IMMICH_DB_IMAGE", ""),
         "IMMICH_REDIS_IMAGE": VERSIONS.get("IMMICH_REDIS_IMAGE", ""),
         "IMMICH_DB_PASSWORD": s.get("db_password", ""),
@@ -90,7 +90,7 @@ def apply(job, cfg):
     import modules
     ensure_password(cfg)
     cfg = load_config()
-    for d in (upload_dir(cfg), os.path.join(DIR, "postgres"), os.path.join(DIR, "model-cache"),
+    for d in (upload_dir(cfg), os.path.join(DIR, "postgres"), os.path.join(DIR, "model-cache"), os.path.join(DIR, "cache"),
               os.path.join(DIR, "no-external")):
         os.makedirs(d, exist_ok=True)
     if not ml_on(cfg):
@@ -108,3 +108,24 @@ def status(cfg=None):
     return {"port": PORT, "ml": ml_on(cfg), "ml_default": ml_default(), "ml_setting": settings(cfg)["ml"],
             "mem_mb": _mem_mb(), "upload": upload_dir(cfg), "external": external_dir(cfg),
             "version": VERSIONS.get("IMMICH_VERSION", "")}
+
+
+def refresh_on_start(cfg):
+    """管理画面の起動時:キットの更新で Immich の版やデータベースのイメージが変わっていたら、作り直す
+    (例: v0.9.103 で v2.7.5 → v4.0.1、Postgres 14 → 19)。"""
+    import modules
+    try:
+        with open(modules.env_path("immich"), encoding="utf-8") as f:
+            have = dict(l.rstrip("\n").split("=", 1) for l in f if "=" in l)
+    except FileNotFoundError:
+        return
+    want = env(cfg)
+    if all(have.get(k) == want.get(k) for k in ("IMMICH_VERSION", "IMMICH_DB_IMAGE", "IMMICH_REDIS_IMAGE")):
+        return
+    from core import start_job
+
+    def run(job):
+        job.write(f"Immich を {have.get('IMMICH_VERSION', '?')} から {want['IMMICH_VERSION']} に更新します。"
+                  "データベースの移し替えがあるときは、数分かかることがあります")
+        apply(job, load_config())
+    start_job("immich:update", run)

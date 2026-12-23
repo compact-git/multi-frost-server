@@ -584,6 +584,12 @@ def compose_refresh():
                         f.write(h + "\n")
             except Exception:  # noqa: BLE001
                 pass
+        try:
+            if module_cfg(cfg, "immich")["enabled"]:
+                import immich
+                immich.refresh_on_start(cfg)
+        except Exception as e:  # noqa: BLE001
+            print("immich refresh:", e, flush=True)
     threading.Thread(target=loop, daemon=True).start()
 
 

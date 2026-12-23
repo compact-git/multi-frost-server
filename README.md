@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.102
+# Multi Frost Server v0.9.103
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -82,7 +82,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 Raspberry Pi OS Lite 64bit に新しく入れるのが前提です。Raspberry Pi で 64bit の Raspberry Pi OS(Debian 13 trixie)なら、既存の環境にも次の 1 行で入れられますが、動作は確かめておらず自己責任です(元に戻す手順はないので、先にバックアップを)。Multi Frost Server は Raspberry Pi 専用です(ふつうのパソコンには、単独キットの Linux 版を使います)。
 
 ```
-curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.102/install.sh | sudo bash -s -- --tag v0.9.102 --edition multi
+curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.103/install.sh | sudo bash -s -- --tag v0.9.103 --edition multi
 ```
 
 - 80 番(管理画面)を使い、広告ブロックを ON にすると 53 番(Pi-hole)を使います(systemd-resolved の受け口を止め、Pi 自身の名前の引き方も変えます)
@@ -575,7 +575,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
    - `.github/workflows/check.yml` が、push のたびに次を自動で確かめます:種類(multi・irl・mc・patrol)× 置き場所(pi・linux)ごとに管理画面のプログラムが読み込めるか、IRL・マイクラの compose、Ubuntu 24.04(x86_64・arm64)で `install.sh --edition irl|mc|patrol` が最後まで通って管理画面が答えるか・更新で種類が保たれるか・Linux 版が Multi に切り替わらないか。準備ツールの zip も成果物(artifact)として残します。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.102 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.103 時点で未検証)
 
 - [ ] 単独キット(Pi 版):IRL・MC・Patrol の SD 準備ツールで Pi に入れ、その機能のカードだけが出るか・ネットワークの設定が使えるか。単独キットの上で `install.sh --edition multi` を実行し、設定とデータを残したまま Multi になるか
 - [ ] 単独キット(Linux 版):実機の Ubuntu / Debian で入れて使えるか(自動の確認は GitHub の Ubuntu 24.04 だけ)。更新の「このキットに関係する変更」の表示
@@ -625,6 +625,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 - [ ] 写真・動画のバックアップ(Immich):arm64 での起動、管理者のアカウント作成、スマホのアプリからのバックアップ、AI の初期値(8GB の Pi は ON・4GB 未満は OFF)と顔・言葉での検索、外部ライブラリ、家族向けのページのボタン
 - [ ] カードの見出し:初期の並び、並べ替えでの見出しの追加・名前の変更・削除・移動、スマホの幅
 - [ ] カード・見出しを隠す:ホームから消える、並べ替えで薄く出て「表示」で戻る、「非表示のカード:N」を押すと並べ替えに入る
+- [ ] Immich v4:新しく入れたとき・v2.7.5(Postgres 14)から更新したとき(管理画面の起動後に自動で作り直し、データベースは 19 へ移る)、スマホの v4 アプリでつながる
 - [ ] OMV の画面:再起動のあとも nginx が起動する(WriteCache で消えた /var/log/nginx を LogsDirectory で作る)
 - [ ] 迷惑メール監視:Pi の上でのコンテナの組み立てと起動(mfs-patrol-app・mfs-patrol-filter)、管理パスワードの設定、個人用画面での登録と監視、家族向けのページのボタン、新しいタグ(v1.2.1 など)を自動で見つけて入れ直すか
 - [ ] IRL 配信の中継:arm64 での MediaMTX(ffmpeg 入り)の起動、SRTLA の受け口の組み立て(Pi の上で docker build)、PRISM Live(RTMP)・Moblin / IRL Pro(SRT・SRTLA)からの受け取り、OBS のメディアソースでの受け(切れても戻ること)、OBS WebSocket でのシーンの自動切り替えとカスタム イベント

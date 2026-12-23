@@ -12,7 +12,7 @@ set -euo pipefail
 
 REPO="compact-git/multi-frost-server"
 # 一行のコマンド(curl … | sudo bash)で入れたときに取る版(版上げのときに書き換える)
-DEFAULT_TAG=v0.9.102
+DEFAULT_TAG=v0.9.103
 TAG=""
 EDITION=""
 PORT=""
