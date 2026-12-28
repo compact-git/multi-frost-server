@@ -177,7 +177,8 @@ def env(cfg):
         "PFS_PROFILE": p,
         "PFS_APP_MEM": mem[0], "PFS_FILTER_MEM": mem[1], "PFS_VALKEY_MEM": mem[2],
         "PFS_IMAGE_TAG": tag(),
-        "PFS_UPDATER": "none",              # 更新は Multi Frost Server がまとめて行う(管理者画面の更新係は使わない)
+        # 管理者画面の「更新」ボタン:Patrol は data/app/update/request に札を置くだけ。Multi が入れ直す(watch_requests)
+        "PFS_UPDATER": "multi",
         # Pi の上の AI(迷惑メールの判定・要約用の Ollama。Patrol v1.3.0 から)。カードで ON にしたときだけ動かす
         "COMPOSE_PROFILES": "ai" if ai_on(cfg) else "",
         "PFS_AI_MEM": "5g" if _mem_mb() >= 7000 else "3g",
@@ -282,6 +283,74 @@ def status(cfg=None):
             "ai_supported": (_vt(src_tag()) or (0,)) >= (1, 3, 0)}
 
 
+UPD = os.path.join(DATA, "app", "update")
+
+
+def _upd_write(name, text, append=False):
+    os.makedirs(UPD, exist_ok=True)
+    p = os.path.join(UPD, name)
+    if append:
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(text)
+    else:
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, p)
+    os.chmod(p, 0o644)
+
+
+def _upd_status(state, frm, to, started, message):
+    d = {"state": state, "from": frm, "to": to, "started": started,
+         "finished": 0 if state == "running" else int(time.time()), "message": message}
+    _upd_write("status.json", json.dumps(d, ensure_ascii=False) + "\n")
+    if state != "running":
+        _upd_write("history.jsonl", json.dumps(d, ensure_ascii=False) + "\n", append=True)
+        try:
+            p = os.path.join(UPD, "history.jsonl")
+            with open(p, encoding="utf-8") as f:
+                lines = f.readlines()[-50:]
+            _upd_write("history.jsonl", "".join(lines))
+        except OSError:
+            pass
+
+
+def handle_request():
+    """Patrol の管理者画面の「更新」ボタン(札)を受けて、最新の版で入れ直す。札の中身は使わない(いつも最新)。"""
+    req = os.path.join(UPD, "request")
+    if not os.path.exists(req):
+        return
+    try:
+        os.remove(req)
+    except OSError:
+        return
+    from core import start_job
+    frm = (src_tag() or "").lstrip("v")
+    started = int(time.time())
+    _upd_status("running", frm, "", started, "更新しています")
+
+    def run(job):
+        try:
+            cfg = load_config()
+            if not module_cfg(cfg, "patrol")["enabled"]:
+                raise RuntimeError("迷惑メール監視が OFF です")
+            latest_tag(refresh=True)
+            want = tag()
+            if want == src_tag():
+                job.write(f"今の版({want})が最新です")
+                _upd_status("done", frm, want, started, "最新の版です(入れ直しはしません)")
+                return
+            job.write(f"Patrol Frost Server を {src_tag() or '?'} から {want} に更新します(Multi Frost Server の設定のまま)")
+            apply(job, cfg)
+            _upd_status("done", frm, want, started, "更新しました")
+        except Exception as e:  # noqa: BLE001
+            job.write(f"失敗しました:{e}")
+            _upd_status("failed", frm, tag(), started, "更新に失敗しました。記録を確かめてください")
+        finally:
+            _upd_write("log.txt", "\n".join(job.log[-200:]) + "\n")
+    start_job("patrol:update", run)
+
+
 def start():
     """管理画面の起動時(迷惑メール監視):キットの更新で PATROL_TAG が上がっていたら、入れ直す(データはそのまま)。"""
     def loop():
@@ -310,3 +379,14 @@ def start():
                 pass
             time.sleep(300)
     threading.Thread(target=loop, daemon=True).start()
+
+    def watch():
+        # Patrol の管理者画面の「更新」ボタン(data/app/update/request)を 10 秒ごとに見る
+        while True:
+            try:
+                if module_cfg(load_config(), "patrol")["enabled"]:
+                    handle_request()
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(10)
+    threading.Thread(target=watch, daemon=True).start()
