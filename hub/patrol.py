@@ -355,6 +355,10 @@ def start():
     """管理画面の起動時(迷惑メール監視):キットの更新で PATROL_TAG が上がっていたら、入れ直す(データはそのまま)。"""
     def loop():
         time.sleep(60)
+        try:
+            latest_tag(refresh=True)      # 起動したら(キットの更新のあとも)、6 時間の覚えを使わずに確かめ直す
+        except Exception:  # noqa: BLE001
+            pass
         while True:
             try:
                 cfg = load_config()
