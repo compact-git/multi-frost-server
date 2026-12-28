@@ -53,7 +53,7 @@ SETTING_KEYS = {
     "tv": {"encode_mp4", "encode_delete_ts"},
     "audio": {"device", "name", "airplay", "bluetooth", "tv_audio"},
     "music": {"dirs"},
-    "patrol": {"dns_forward", "profile"},
+    "patrol": {"dns_forward", "profile", "ai"},
     "immich": {"ml", "external"},
     "irl": {"srtla", "obs_host", "obs_port", "obs_password", "auto_switch", "only_streaming", "scene_live", "scene_low",
             "scene_brb", "low_kbps", "low_sec", "brb_sec", "back_sec", "media_source", "public_host"},

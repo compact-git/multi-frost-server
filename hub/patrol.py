@@ -21,7 +21,8 @@ SRC = os.path.join(DIR, "src")           # 取ってきたソース(compose.yml�
 DATA = os.path.join(DIR, "data")         # アカウント・暗号化の鍵・学習データ
 MARK = os.path.join(SRC, ".mfs-tag")     # 置いてあるソースの版
 PORT = 8585
-DEFAULTS = {"dns_forward": "", "profile": ""}
+DEFAULTS = {"dns_forward": "", "profile": "", "ai": ""}
+AI_MIN_MB = 3000          # Pi の上の AI(Ollama)は、メモリ 4GB 以上の Pi だけ
 
 
 def repo():
@@ -177,7 +178,15 @@ def env(cfg):
         "PFS_APP_MEM": mem[0], "PFS_FILTER_MEM": mem[1], "PFS_VALKEY_MEM": mem[2],
         "PFS_IMAGE_TAG": tag(),
         "PFS_UPDATER": "none",              # 更新は Multi Frost Server がまとめて行う(管理者画面の更新係は使わない)
+        # Pi の上の AI(迷惑メールの判定・要約用の Ollama。Patrol v1.3.0 から)。カードで ON にしたときだけ動かす
+        "COMPOSE_PROFILES": "ai" if ai_on(cfg) else "",
+        "PFS_AI_MEM": "5g" if _mem_mb() >= 7000 else "3g",
+        "PFS_AI_HINT": "multi",
     }
+
+
+def ai_on(cfg=None):
+    return settings(cfg)["ai"] == "on" and _mem_mb() >= AI_MIN_MB and os.uname().machine in ("aarch64", "x86_64")
 
 
 def _port_users():
@@ -254,6 +263,12 @@ def apply(job, cfg):
     modules.write_env("patrol", env(cfg))
     if job:
         job.write("コンテナを作って起動します(はじめては Pi の上で組み立てるため 10 分ほどかかります)")
+    if not ai_on(cfg):
+        import subprocess
+        # AI を OFF にしたときは、AI のコンテナを止めて消す(取得したモデルは data/ai に残る)
+        subprocess.run(["docker", "rm", "-f", "mfs-patrol-ai"], capture_output=True)
+    elif job:
+        job.write("Pi の上の AI(Ollama)も入れます。モデルは、Patrol の管理者画面の「AI」で取得してください")
     rc = modules.compose(job, "patrol", "up", "-d", "--build", "--remove-orphans")
     if rc and rc[0] != 0:
         raise RuntimeError("Patrol Frost Server のコンテナを起動できませんでした(コンテナのログを見てください)")
@@ -263,7 +278,8 @@ def status(cfg=None):
     cfg = cfg or load_config()
     d = _read_latest()
     return {"tag": tag(), "installed_tag": src_tag(), "follow": follow(), "checked": d.get("checked"), "profile": profile(cfg), "port": PORT,
-            "trust_proxy": tunnel_published(cfg)}
+            "trust_proxy": tunnel_published(cfg), "ai": ai_on(cfg), "ai_ok": _mem_mb() >= AI_MIN_MB, "mem_mb": _mem_mb(),
+            "ai_supported": (_vt(src_tag()) or (0,)) >= (1, 3, 0)}
 
 
 def start():

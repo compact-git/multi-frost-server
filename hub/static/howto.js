@@ -166,6 +166,7 @@ howto_irl:`<p>スマホ(外出先のモバイル回線)から送った映像を 
   <ul><li><b>PRISM Live</b>(RTMP だけ):「カスタム RTMP」に<b>サーバー URL</b>と<b>ストリームキー</b>を分けて入れます。</li>
   <li><b>Moblin</b>(iPhone)・<b>IRL Pro</b>・<b>IRLEX</b>(Android):SRT か SRTLA のアドレスを丸ごと入れます。</li>
   <li><b>Larix Broadcaster</b>:SRT のアドレスを入れます(SRTLA は使えません)。</li>
+  <li>映像の形式は H.264 を前提にしています。アプリの設定が HEVC(H.265)になっている場合は、H.264 に変えてください。</li>
   <li>映像の速さ(ビットレート)は <b>2,500〜4,000 kbps</b> くらいに。低すぎる(とくに動きの少ない画面)と、つながっていても「LOW」になり続けます(下の Q&A)。</li></ul>
   パスワードはアドレスに入っています。漏れたら「パスワードを作り直す」で変え、アプリにも入れ直します。外向きのアドレスで試すときは、<b>スマホの Wi-Fi を切ってモバイル回線で</b>(家の Wi-Fi からだと、ルーターが折り返さずにつながらないことがあります)。家の中で試すだけなら「家の中・VPN から」のアドレスを使えば、ポートの転送なしで届きます。</li>
 <li><b>OBS の WebSocket を有効にする</b>:OBS の「ツール → WebSocket サーバー設定」で「WebSocket サーバーを有効にする」に ✓。「接続情報を表示」でパスワードを控えます。</li>
@@ -310,7 +311,7 @@ howto_irl:`<p>The Pi receives video sent from a phone (mobile data, away from ho
 <ol>
 <li><b>Turn ON</b>: installs MediaMTX (a few minutes). For SRTLA, turn on "Use SRTLA" and save (built on the Pi, about 10 minutes the first time).</li>
 <li><b>Forward router ports</b> to the Pi (<b>without this, phones outside cannot connect</b>): RTMP only (PRISM Live): <b>TCP 1935 only</b>. Add <b>UDP 8890</b> for SRT and <b>UDP 5000</b> for SRTLA. OBS at home needs no forwarding. Not needed if you send over VPN.</li>
-<li><b>Set up the phone app</b> with the addresses on the card: <b>PRISM Live</b> takes <b>server URL</b> and <b>stream key</b> separately under custom RTMP; <b>Moblin</b>, <b>IRL Pro</b>, <b>IRLEX</b> take the whole SRT/SRTLA address; <b>Larix</b> takes SRT. Use about <b>2,500–4,000 kbps</b>. Test the outside address on <b>mobile data</b>, not home Wi-Fi (routers often do not loop back); at home, use the "home/VPN" address.</li>
+<li><b>Set up the phone app</b> with the addresses on the card: <b>PRISM Live</b> takes <b>server URL</b> and <b>stream key</b> separately under custom RTMP; <b>Moblin</b>, <b>IRL Pro</b>, <b>IRLEX</b> take the whole SRT/SRTLA address; <b>Larix</b> takes SRT. The video format is assumed to be H.264; if the app is set to HEVC (H.265), change it to H.264. Use about <b>2,500–4,000 kbps</b>. Test the outside address on <b>mobile data</b>, not home Wi-Fi (routers often do not loop back); at home, use the "home/VPN" address.</li>
 <li><b>Enable OBS WebSocket</b>: Tools → WebSocket Server Settings → enable, and note the password ("Show Connect Info").</li>
 <li><b>Create three scenes in OBS</b> with "+" in the Scenes panel: <b>IRL LIVE</b>, <b>IRL LOW</b>, <b>IRL BRB</b>. IRL LIVE: add a <b>Media Source</b>, untick "Local File", paste the card's OBS address (SRT recommended), reconnect delay 1–2 s, tick "Restart playback when source becomes active", and put Cast Frost Web on top. IRL LOW: right-click the media source → Copy, then in IRL LOW right-click → <b>Paste (Reference)</b> and add a "weak signal" text. IRL BRB: a waiting screen.</li>
 <li><b>Connect the kit to OBS</b>: enter the PC address, port (4455) and password in the card settings, save, and press "Test OBS connection" (✅).</li>
