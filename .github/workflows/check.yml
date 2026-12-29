@@ -36,6 +36,14 @@ jobs:
           done
       - name: sd setup zips
         run: python3 tools/build-sd-zips.py dist && ls -l dist
+      - name: tuner firmware sources (firmware-siano / PLEX)
+        run: |
+          docker run --rm debian:trixie bash -c 'sed -i "s/^Components: main$/Components: main non-free-firmware/" /etc/apt/sources.list.d/debian.sources && apt-get update -qq && cd /tmp && apt-get download -qq firmware-siano && dpkg -x firmware-siano_*.deb x && ls -l x/usr/lib/firmware/isdbt_rio.inp* && sha256sum x/usr/lib/firmware/isdbt_rio.inp*'
+          grep '^PXS1UD_DRIVER_URLS=' versions.lock | cut -d= -f2 | tr ',' '\n' | while read -r u; do
+            code=$(curl -sL -o /tmp/px.zip -w '%{http_code}' -A multi-frost-server "$u" || true)
+            echo "PLEX $code $u"
+            if [ "$code" = 200 ] && unzip -l /tmp/px.zip 2>/dev/null | grep -i isdbt_rio.inp; then unzip -p /tmp/px.zip '*isdbt_rio.inp' | sha256sum; fi
+          done
       - name: blocklists reachable (HaGeZi, Adblock format)
         run: |
           cd hub && python3 - <<'PY'

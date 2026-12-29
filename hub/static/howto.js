@@ -61,7 +61,7 @@ OMV の画面では、設定を変えると上に黄色い帯が出ます。帯�
 
 howto_tv:`<ol>
 <li>PX-S1UD(チューナー)と B-CAS カードを挿したカードリーダーを Pi の USB に挿し、アンテナ線をつなぎます。</li>
-<li>「ファームウェア」の「メーカーから取得」を押します(取得できない場合は、PLEX 社のドライバーに入っている <code>isdbt_rio.inp</code> を「ファイルを選んで取り込む」で送ります)。チューナー・ファームウェア・カードリーダーが OK になるのを確認します。</li>
+<li>「ファームウェア」の「自動で取得」を押します。まず OS のパッケージ(<code>firmware-siano</code>)から入れ、だめならメーカー(PLEX)の配布から取り出します。どちらも取れないときは、PLEX の<a href="https://www.plex-net.co.jp/download/olddriver.html" target="_blank" rel="noopener">旧ドライバのページ</a>から「PX-S1UD Windows7/Vista/XP 32bit/64bit ドライバ」の zip を落とし、「ファイルを選んで取り込む」で zip のまま(または中の <code>isdbt_rio.inp</code> を)送ります。チューナー・ファームウェア・カードリーダーが OK になるのを確認します。</li>
 <li>スイッチを ON にします(初回は数分〜十数分かかります)。</li>
 <li>「チャンネルスキャン」を押し、終わるまで待ちます(10分前後)。</li>
 <li>「開く」で EPGStation を開きます。番組表から録画予約ができ、「ライブ」でブラウザから見られます。<br>
@@ -265,7 +265,7 @@ howto_nas:`<p>Turning this ON installs openmediavault (10–20 min). Open it, lo
 <li>Services → SMB/CIFS: enable, then add the shared folder under Shares.</li></ol>
 <p>Open from Windows <code>\\\\PI-IP\\share</code>, Mac <code>smb://PI-IP/share</code>, iPhone Files → Connect to Server, Android an SMB file manager.</p>`,
 howto_tv:`<ol><li>Plug in the PX-S1UD and the B-CAS card reader, connect the antenna.</li>
-<li>Get the firmware (or upload isdbt_rio.inp) and check all items are OK.</li>
+<li>Press "Get automatically" for the firmware (it tries the OS package <code>firmware-siano</code>, then PLEX's download). If both fail, download the PX-S1UD Windows driver zip from PLEX's <a href="https://www.plex-net.co.jp/download/olddriver.html" target="_blank" rel="noopener">old driver page</a> and import the zip (or the isdbt_rio.inp inside). Check all items are OK.</li>
 <li>Turn ON, then run Channel scan (about 10 min).</li>
 <li>Open EPGStation to record from the guide or watch live (720p is smooth on Pi 5).</li></ol>`,
 howto_media:`<ol><li>Turn ON, open Jellyfin and create the admin user.</li>

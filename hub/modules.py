@@ -205,6 +205,13 @@ def common_env(cfg, mid=None):
 # ================================================================ 地デジ
 TV_STATE = os.path.join(STATE_DIR, "tv")
 FIRMWARE = "/lib/firmware/isdbt_rio.inp"
+# OS の配布(Ubuntu の linux-firmware など)は圧縮して置くことがある。カーネルはどれでも読める
+FIRMWARE_ANY = [FIRMWARE, FIRMWARE + ".zst", FIRMWARE + ".xz"]
+OLD_DRIVER_PAGE = "https://www.plex-net.co.jp/download/olddriver.html"   # メーカーの旧ドライバのページ(手で取るとき)
+
+
+def firmware_ok():
+    return any(os.path.exists(p) for p in FIRMWARE_ANY)
 
 
 def tv_check():
@@ -212,7 +219,7 @@ def tv_check():
     return {
         "tuner": "0511:0045" in usb or "PX-S1UD" in usb,
         "dvb": os.path.exists("/dev/dvb/adapter0/frontend0"),
-        "firmware": os.path.exists(FIRMWARE),
+        "firmware": firmware_ok(),
         "reader": bool(re.search(r"(Smart ?Card|SCR3310|NTT|ACR|Reader|CCID|076b:|04e6:)", usb, re.I)),
         "model": "Pi 5" if is_pi5() else "Pi 4 以前",
     }
@@ -246,28 +253,72 @@ def tv_card_test():
 
 
 def install_firmware_bytes(job, blob):
+    if blob[:2] == b"PK":     # メーカーの zip のまま取り込んだとき
+        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            names = [n for n in z.namelist() if n.lower().endswith("isdbt_rio.inp")]
+            if not names:
+                raise RuntimeError("zip の中に isdbt_rio.inp がありません(PX-S1UD のドライバの zip か確かめてください)")
+            blob = z.read(names[0])
+            job.write(f"zip から {names[0]} を取り出しました")
+    if len(blob) < 1024:
+        raise RuntimeError("ファイルが小さすぎます(isdbt_rio.inp ではないようです)")
     with open(FIRMWARE, "wb") as f:
         f.write(blob)
     job.write(f"{FIRMWARE} に配置しました ({len(blob)} bytes)")
     run("modprobe -r smsusb; modprobe smsusb", job, check=False)
 
 
+def _firmware_from_os(job):
+    """1. OS のパッケージから入れる(Debian・Raspberry Pi OS:non-free-firmware の firmware-siano。Ubuntu:linux-firmware)。"""
+    if firmware_ok():
+        return True
+    if shutil.which("apt-get"):
+        job.write("OS のパッケージ(firmware-siano)から入れます")
+        run("DEBIAN_FRONTEND=noninteractive apt-get install -y firmware-siano", job, check=False, timeout=600)
+        if not firmware_ok():
+            job.write("見つからないので、パッケージの一覧を更新してもう一度試します")
+            run("apt-get update", job, check=False, timeout=600)
+            run("DEBIAN_FRONTEND=noninteractive apt-get install -y firmware-siano", job, check=False, timeout=600)
+        if not firmware_ok():
+            run("DEBIAN_FRONTEND=noninteractive apt-get install -y linux-firmware", job, check=False, timeout=900)   # Ubuntu
+    return firmware_ok()
+
+
+def _firmware_from_maker(job):
+    """2. メーカー(PLEX)の配布の zip から取り出す。URL は versions.lock(移ったら足す)。"""
+    urls = [u.strip() for u in (VERSIONS.get("PXS1UD_DRIVER_URLS") or VERSIONS.get("PXS1UD_DRIVER_URL") or "").split(",") if u.strip()]
+    alt = VERSIONS.get("SENSITIVE_MIRROR_URL")
+    if alt and urls:
+        urls.append(alt.rstrip("/") + "/" + os.path.basename(urls[0]))
+    for url in urls:
+        job.write(f"メーカー配布のドライバを取得: {url}")
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "multi-frost-server"})
+            blob = urllib.request.urlopen(req, timeout=60).read()
+            with zipfile.ZipFile(io.BytesIO(blob)) as z:
+                names = [n for n in z.namelist() if n.lower().endswith("isdbt_rio.inp")]
+                if not names:
+                    job.write("  この zip には isdbt_rio.inp がありません")
+                    continue
+                install_firmware_bytes(job, z.read(names[0]))
+                return True
+        except Exception as e:  # noqa: BLE001
+            job.write(f"  取得できませんでした({e})")
+    return False
+
+
 def fetch_firmware(job):
-    url = VERSIONS.get("PXS1UD_DRIVER_URL")
-    job.write(f"メーカー配布のドライバを取得: {url}")
-    try:
-        blob = urllib.request.urlopen(url, timeout=60).read()
-    except Exception as e:  # noqa: BLE001
-        alt = VERSIONS.get("SENSITIVE_MIRROR_URL")
-        if not alt:
-            raise RuntimeError(f"取得失敗 ({e})。メーカーサイトから入手した zip 内の isdbt_rio.inp を「ファイルを選んで取り込む」で入れてください")
-        job.write(f"取得失敗 ({e})。保管先を試します")
-        blob = urllib.request.urlopen(alt.rstrip("/") + "/" + os.path.basename(url), timeout=60).read()
-    with zipfile.ZipFile(io.BytesIO(blob)) as z:
-        names = [n for n in z.namelist() if n.lower().endswith("isdbt_rio.inp")]
-        if not names:
-            raise RuntimeError("zip 内に isdbt_rio.inp が見つかりません")
-        install_firmware_bytes(job, z.read(names[0]))
+    """チューナーのファームウェア(isdbt_rio.inp)を入れる:OS のパッケージ → メーカーの配布 → 手で取り込む案内。"""
+    if _firmware_from_os(job):
+        p = next(p for p in FIRMWARE_ANY if os.path.exists(p))
+        job.write(f"{p} を使います(OS のパッケージ)")
+        run("modprobe -r smsusb; modprobe smsusb", job, check=False)
+        return
+    if _firmware_from_maker(job):
+        return
+    raise RuntimeError("取得できませんでした。メーカーの旧ドライバのページ(" + OLD_DRIVER_PAGE + ")から"
+                       "「PX-S1UD Windows7/Vista/XP 32bit/64bit ドライバ」の zip を落とし、中の isdbt_rio.inp を"
+                       "「ファイルを選んで取り込む」で入れてください(zip のままでも取り込めます)")
 
 
 def tv_presets():

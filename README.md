@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.108
+# Multi Frost Server v0.9.109
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -82,7 +82,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 Raspberry Pi OS Lite 64bit に新しく入れるのが前提です。Raspberry Pi で 64bit の Raspberry Pi OS(Debian 13 trixie)なら、既存の環境にも次の 1 行で入れられますが、動作は確かめておらず自己責任です(元に戻す手順はないので、先にバックアップを)。Multi Frost Server は Raspberry Pi 専用です(ふつうのパソコンには、単独キットの Linux 版を使います)。
 
 ```
-curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.108/install.sh | sudo bash -s -- --tag v0.9.108 --edition multi
+curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.109/install.sh | sudo bash -s -- --tag v0.9.109 --edition multi
 ```
 
 - 80 番(管理画面)を使い、広告ブロックを ON にすると 53 番(Pi-hole)を使います(systemd-resolved の受け口を止め、Pi 自身の名前の引き方も変えます)
@@ -577,7 +577,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
    - `.github/workflows/check.yml` が、push のたびに次を自動で確かめます:種類(multi・irl・mc・patrol)× 置き場所(pi・linux)ごとに管理画面のプログラムが読み込めるか、IRL・マイクラの compose、Ubuntu 24.04(x86_64・arm64)で `install.sh --edition irl|mc|patrol` が最後まで通って管理画面が答えるか・更新で種類が保たれるか・Linux 版が Multi に切り替わらないか。準備ツールの zip も成果物(artifact)として残します。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.108 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.109 時点で未検証)
 
 - [ ] 単独キット(Pi 版):IRL・MC・Patrol の SD 準備ツールで Pi に入れ、その機能のカードだけが出るか・ネットワークの設定が使えるか。単独キットの上で `install.sh --edition multi` を実行し、設定とデータを残したまま Multi になるか
 - [ ] 単独キット(Linux 版):実機の Ubuntu / Debian で入れて使えるか(自動の確認は GitHub の Ubuntu 24.04 だけ)。更新の「このキットに関係する変更」の表示
@@ -607,6 +607,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 - [ ] 広告ブロック(Pi-hole)の起動・リスト登録・ルーターの DNS を向けたときのブロック
 - [ ] クラウドストレージ(各サービス)のマウントと、Jellyfin からの再生(ブラウザでの許可・Filen の API キー取得、Google ドライブの自分のクライアント ID での許可、Nextcloud の外部ストレージへの自動登録と書き込み(gid 33 / umask 0002)、SMB(Synology・QNAP・Windows 共有、共有名なしでの全共有表示)、SMB1(Pi OS のカーネルで vers=1.0 が使えるか)を含む)
 - [ ] PX-S1UD の認識(smsusb ドライバ + `isdbt_rio.inp`)
+- [ ] チューナーのファームウェアの「自動で取得」(v0.9.109 から:OS の firmware-siano → PLEX の配布の順。firmware-siano の isdbt_rio.inp で受信できるか)、zip のままの取り込み
 - [ ] Mirakurun 4.0.0-beta.18 + dvbv5-zap + dvbconf のチャンネル名と、チャンネルスキャンの結果
 - [ ] コンテナ内 pcscd + arib-b25-stream-test による B-CAS での解除
 - [ ] Pi の音声出力(dmix の mfs_out・shairport-sync・bluez-alsa の A2DP の受け手・bt-agent)、Music Assistant と Squeezelite、Jellyfin MPV Shim の DRM 出力とログイン、地デジの Pi のテレビでの再生(mpv)、HDMI の取り合い、家族向けのページ
