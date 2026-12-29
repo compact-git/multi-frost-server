@@ -207,7 +207,7 @@ TV_STATE = os.path.join(STATE_DIR, "tv")
 FIRMWARE = "/lib/firmware/isdbt_rio.inp"
 # OS の配布(Ubuntu の linux-firmware など)は圧縮して置くことがある。カーネルはどれでも読める
 FIRMWARE_ANY = [FIRMWARE, FIRMWARE + ".zst", FIRMWARE + ".xz"]
-OLD_DRIVER_PAGE = "https://www.plex-net.co.jp/download/olddriver.html"   # メーカーの旧ドライバのページ(手で取るとき)
+OLD_DRIVER_PAGE = "https://plex-net.co.jp/old-driver/"   # メーカーの旧ドライバのページ(手で取るとき)
 
 
 def firmware_ok():

@@ -3,7 +3,7 @@
 # 実機検証が済んだ版をここに固定し、同じ版を mirror ワークフローで GHCR / Releases に保全する。
 # 「要確認」のついた行は、Pi 5 実機で動作を確認したら確定させる。
 
-KIT_VERSION=0.9.109
+KIT_VERSION=0.9.110
 KIT_REPO=compact-git/multi-frost-server
 
 # ---- 地デジ ----
@@ -13,8 +13,9 @@ EPGSTATION_IMAGE=l3tnun/epgstation:v2.10.0-debian
 DVBCONF_REPO=https://github.com/Chinachu/dvbconf-for-isdb.git
 DVBCONF_REF=master
 PXS1UD_DRIVER_URL=http://plex-net.co.jp/plex/px-s1ud/PX-S1UD_driver_Ver.1.0.1.zip
-# チューナーのファームウェアを取りに行く順(カンマ区切り)。OS のパッケージ(firmware-siano)で入らないときに使う
-PXS1UD_DRIVER_URLS=https://www.plex-net.co.jp/plex/px-s1ud/PX-S1UD_driver_Ver.1.0.1.zip,http://plex-net.co.jp/plex/px-s1ud/PX-S1UD_driver_Ver.1.0.1.zip,https://plex-net.co.jp/download/linux/ubuntu20.04.2_PX-S1UD_Driver.zip
+# チューナーのファームウェアを取りに行く順(カンマ区切り)。OS のパッケージ(firmware-siano)で入らないときに使う。
+# 2026-11 に PLEX のサイトが移り、旧ドライバは https://plex-net.co.jp/old-driver/ に(wp-content/uploads/2026/11/ 以下)
+PXS1UD_DRIVER_URLS=https://plex-net.co.jp/wp-content/uploads/2026/11/PX-S1UD_driver_Ver.1.0.1.zip,https://plex-net.co.jp/wp-content/uploads/2026/11/Driver_PX-S1UD_V2.zip,https://plex-net.co.jp/wp-content/uploads/2026/12/202612_PX-S1UD_V2_Driver-1.zip,http://plex-net.co.jp/plex/px-s1ud/PX-S1UD_driver_Ver.1.0.1.zip
 
 # ---- 広告ブロック(Pi-hole v6) ----
 PIHOLE_IMAGE=pihole/pihole:2026.11.0
