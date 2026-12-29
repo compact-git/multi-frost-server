@@ -308,13 +308,16 @@ def _firmware_from_maker(job):
 
 
 def fetch_firmware(job):
-    """チューナーのファームウェア(isdbt_rio.inp)を入れる:OS のパッケージ → メーカーの配布 → 手で取り込む案内。"""
+    """チューナーのファームウェア(isdbt_rio.inp)を入れる:メーカーの配布 → OS のパッケージ → 手で取り込む案内。
+    メーカーの Ver.1.0.1(89,812 バイト)が、PX-S1UD で広く使われてきたもの。OS のパッケージ(firmware-siano、85,840 バイト)は
+    中身が違うので、メーカーから取れないときだけ使う。"""
+    if _firmware_from_maker(job):
+        return
+    job.write("メーカーから取れなかったので、OS のパッケージを試します(メーカーの配布と中身が違うため、受信できるか確かめてください)")
     if _firmware_from_os(job):
         p = next(p for p in FIRMWARE_ANY if os.path.exists(p))
         job.write(f"{p} を使います(OS のパッケージ)")
         run("modprobe -r smsusb; modprobe smsusb", job, check=False)
-        return
-    if _firmware_from_maker(job):
         return
     raise RuntimeError("取得できませんでした。メーカーの旧ドライバのページ(" + OLD_DRIVER_PAGE + ")から"
                        "「PX-S1UD Windows7/Vista/XP 32bit/64bit ドライバ」の zip を落とし、中の isdbt_rio.inp を"
