@@ -214,11 +214,38 @@ def firmware_ok():
     return any(os.path.exists(p) for p in FIRMWARE_ANY)
 
 
+TUNER_IDS = ("3275:0080", "0511:0045")     # PX-S1UD V2.0 / 初代
+DVB_DEV = "/dev/dvb/adapter0/frontend0"
+
+
+def tuner_usb():
+    """チューナーの USB の場所(sysfs の名前 3-2.2 など)。見つからなければ None。"""
+    base = "/sys/bus/usb/devices"
+    try:
+        names = os.listdir(base)
+    except OSError:
+        return None
+    for n in names:
+        try:
+            with open(os.path.join(base, n, "idVendor")) as f:
+                v = f.read().strip()
+            with open(os.path.join(base, n, "idProduct")) as f:
+                pr = f.read().strip()
+        except OSError:
+            continue
+        if f"{v}:{pr}" in TUNER_IDS:
+            return n
+    return None
+
+
 def tv_check():
     usb = sh("lsusb")
+    tuner = bool(tuner_usb()) or any(i in usb for i in TUNER_IDS) or "PX-S1UD" in usb
+    dvb = os.path.exists(DVB_DEV)
     return {
-        "tuner": "0511:0045" in usb or "PX-S1UD" in usb,
-        "dvb": os.path.exists("/dev/dvb/adapter0/frontend0"),
+        "tuner": tuner,
+        "dvb": dvb,
+        "stuck": tuner and not dvb,      # USB には見えているのに、使える状態になっていない(つなぎ直しで戻る)
         "firmware": firmware_ok(),
         "reader": bool(re.search(r"(Smart ?Card|SCR3310|NTT|ACR|Reader|CCID|076b:|04e6:)", usb, re.I)),
         "model": "Pi 5" if is_pi5() else "Pi 4 以前",
@@ -262,10 +289,124 @@ def install_firmware_bytes(job, blob):
             job.write(f"zip から {names[0]} を取り出しました")
     if len(blob) < 1024:
         raise RuntimeError("ファイルが小さすぎます(isdbt_rio.inp ではないようです)")
+    try:
+        with open(FIRMWARE, "rb") as f:
+            if f.read() == blob:
+                job.write(f"{FIRMWARE} は同じものが入っています(何もしません)")
+                return
+    except OSError:
+        pass
     with open(FIRMWARE, "wb") as f:
         f.write(blob)
     job.write(f"{FIRMWARE} に配置しました ({len(blob)} bytes)")
-    run("modprobe -r smsusb; modprobe smsusb", job, check=False)
+    _after_firmware(job)
+
+
+def _after_firmware(job):
+    """ファームウェアを置いたあと:チューナーがもう使える状態なら何もしない(ドライバだけを入れ直すと、
+    PX-S1UD は応答しなくなり、抜き差しが要る)。使えない状態なら、つなぎ直しを試す。"""
+    if os.path.exists(DVB_DEV):
+        job.write("チューナーは使える状態なので、そのままにします(新しいファームウェアは、次にチューナーをつなぎ直したときから使われます)")
+        return
+    if tuner_usb():
+        reconnect_tuner(job)
+    else:
+        job.write("チューナーが見つかりません。USB に差すと、自動でファームウェアが読み込まれます")
+
+
+def _usb_reset(dev, job):
+    """USB のリセット(機器を一度つなぎ直したのと同じ合図)。電源は切らない。"""
+    import fcntl
+    base = f"/sys/bus/usb/devices/{dev}"
+    with open(base + "/busnum") as f:
+        bus = int(f.read())
+    with open(base + "/devnum") as f:
+        num = int(f.read())
+    path = f"/dev/bus/usb/{bus:03d}/{num:03d}"
+    job.write(f"USB のリセット: {dev}({path})")
+    with open(path, "wb") as f:
+        fcntl.ioctl(f, 0x5514)      # USBDEVFS_RESET
+
+
+def _root_usb_paths():
+    """システムのディスク(/ と /boot/firmware)がつながっている USB の場所。電源を切ってはいけない。"""
+    out = set()
+    for mnt in ("/", "/boot/firmware"):
+        src = sh(f"findmnt -no SOURCE {mnt}").strip()
+        if not src.startswith("/dev/"):
+            continue
+        disk = sh(f"lsblk -no PKNAME {src}").strip() or os.path.basename(src)
+        real = os.path.realpath(f"/sys/block/{disk}")
+        for part in real.split("/"):
+            if re.match(r"^\d+-[\d.]+$", part):
+                out.add(part)
+    return out
+
+
+def _port_power_cycle(dev, job):
+    """ハブが「差し込み口ごとの電源」に対応しているときだけ、チューナーの差し込み口の電源を入れ直す(uhubctl)。
+    システムのディスクと同じ差し込み口・まとめて切れるハブ(ganged)では行わない。"""
+    if "-" not in dev:
+        return False
+    hub, port = dev.rsplit(".", 1) if "." in dev else dev.split("-", 1)    # 3-2.2 → ハブ 3-2 の 2 番 / 3-1 → ルート 3 の 1 番
+    roots = _root_usb_paths()
+    # 同じハブにシステムのディスクがあるときはしない(「差し込み口ごと」と名乗っていても、実際はまとめて切れるハブがある)
+    if any(r == hub or r.startswith(hub + ".") or r.rsplit(".", 1)[0] == hub or "." not in r and "." not in dev
+           and r.split("-")[0] == hub for r in roots):
+        job.write("システムのディスクと同じハブにつながっているので、電源の入れ直しはしません(ディスクの電源まで切れるおそれがあるため)")
+        return False
+    if not shutil.which("uhubctl"):
+        run("DEBIAN_FRONTEND=noninteractive apt-get install -y uhubctl", job, check=False, timeout=300)
+    if not shutil.which("uhubctl"):
+        return False
+    info = sh(f"uhubctl -l {hub}")
+    if "ppps" not in info:
+        job.write(f"ハブ {hub} は差し込み口ごとの電源の入れ直しに対応していません")
+        return False
+    job.write(f"ハブ {hub} の差し込み口 {port} の電源を入れ直します")
+    run(f"uhubctl -l {hub} -p {port} -a cycle -d 3", job, check=False, timeout=60)
+    return True
+
+
+def reconnect_tuner(job):
+    """チューナーをつなぎ直す(抜き差しできない人向け):地デジを止める → USB のリセット →
+    (対応ハブなら)差し込み口の電源の入れ直し → 使える状態を確かめて地デジを起こす。"""
+    dev = tuner_usb()
+    if not dev:
+        raise RuntimeError("チューナーが USB に見つかりません。差さっているか、別の差し込み口で試してください")
+    running = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", "mfs-mirakurun"],
+                             capture_output=True, text=True).stdout.strip() == "true"
+    if running:
+        job.write("地デジ(Mirakurun)をいったん止めます")
+        subprocess.run(["docker", "stop", "mfs-mirakurun"], capture_output=True, timeout=120)
+    ok = False
+    try:
+        for step in ("reset", "power"):
+            try:
+                if step == "reset":
+                    _usb_reset(dev, job)
+                elif not _port_power_cycle(dev, job):
+                    break
+            except OSError as e:
+                job.write(f"  できませんでした({e})")
+                continue
+            for _ in range(15):
+                time.sleep(1)
+                if os.path.exists(DVB_DEV):
+                    ok = True
+                    break
+            if ok:
+                break
+            dev = tuner_usb() or dev
+    finally:
+        if running:
+            subprocess.run(["docker", "start", "mfs-mirakurun"], capture_output=True, timeout=120)
+            job.write("地デジ(Mirakurun)を起動し直しました")
+    if ok:
+        job.write("チューナーが使える状態に戻りました")
+        return
+    raise RuntimeError("ソフトでは戻せませんでした。チューナーを USB から抜いて 10 秒待ち、差し直してください"
+                       "(Pi を再起動しても USB の電源は切れないことが多いので、抜き差しか、Pi の電源を一度切ってください)")
 
 
 def _firmware_from_os(job):
@@ -317,7 +458,7 @@ def fetch_firmware(job):
     if _firmware_from_os(job):
         p = next(p for p in FIRMWARE_ANY if os.path.exists(p))
         job.write(f"{p} を使います(OS のパッケージ)")
-        run("modprobe -r smsusb; modprobe smsusb", job, check=False)
+        _after_firmware(job)
         return
     raise RuntimeError("取得できませんでした。メーカーの旧ドライバのページ(" + OLD_DRIVER_PAGE + ")から"
                        "「PX-S1UD Windows7/Vista/XP 32bit/64bit ドライバ」の zip を落とし、中の isdbt_rio.inp を"

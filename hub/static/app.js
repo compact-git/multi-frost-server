@@ -492,7 +492,8 @@ function cardBody(m) {
     const c = m.check || {};
     const ok = b => `<span class="chip ${b ? "ok" : "ng"}">${b ? "OK" : "—"}</span>`;
     return `<table>
-      <tr><td>${t("tv_tuner")}</td><td>${ok(c.tuner && c.dvb)}</td></tr>
+      <tr><td>${t("tv_tuner")}</td><td>${ok(c.tuner && c.dvb)}${c.tuner ? ` <button data-act="tv-reconnect">${t("tv_reconnect")}</button>` : ""}
+        ${c.stuck ? `<div class="tip warn">${t("tv_stuck")}</div>` : ""}</td></tr>
       <tr><td>${t("tv_fw")}</td><td>${ok(c.firmware)} <button data-act="fw-fetch">${t("tv_fw_fetch")}</button>
         <button data-act="fw-file">${t("tv_fw_upload")}</button><input type="file" class="hidden" data-fw></td></tr>
       <tr><td>${t("tv_reader")}</td><td>${ok(c.reader)} ${m.enabled ? `<button data-act="tv-card">${t("tv_cardtest")}</button>` : ""}<div data-tvcard class="muted"></div></td></tr>
@@ -751,6 +752,7 @@ function bindCard(m) {
       });
     } catch (e) { toast(e.message); }
   });
+  act("tv-reconnect", async () => { const r = await post("/api/tv/reconnect"); showJob(r.job); });
   act("fw-fetch", async () => { const r = await post("/api/tv/firmware/fetch"); showJob(r.job); });
   act("fw-file", () => card.querySelector("[data-fw]").click());
   const fw = card.querySelector("[data-fw]");

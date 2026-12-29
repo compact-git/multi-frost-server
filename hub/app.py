@@ -869,6 +869,8 @@ class Handler(BaseHTTPRequestHandler):
             if err:
                 return self.err(err)
             return self.send_json({"job": start_job("system:hostname", hostname.rename, name).id})
+        if p == "/api/tv/reconnect":
+            return self.send_json({"job": start_job("tv:reconnect", modules.reconnect_tuner).id})
         if p == "/api/tv/firmware/fetch":
             return self.send_json({"job": start_job("tv:firmware", modules.fetch_firmware).id})
         if p == "/api/audio/test":
