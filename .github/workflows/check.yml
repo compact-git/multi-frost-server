@@ -36,6 +36,18 @@ jobs:
           done
       - name: sd setup zips
         run: python3 tools/build-sd-zips.py dist && ls -l dist
+      - name: blocklists reachable (HaGeZi, Adblock format)
+        run: |
+          cd hub && python3 - <<'PY'
+          import urllib.request, adblock
+          files = list(adblock.HAGEZI.values()) + list(adblock.HAGEZI_TIF.values()) + list(adblock.HAGEZI_EXTRA.values()) + list(adblock.NATIVE.values())
+          for f in files:
+              u = adblock.HAGEZI_BASE + f
+              with urllib.request.urlopen(urllib.request.Request(u, headers={"Range": "bytes=0-4095"}), timeout=60) as r:
+                  head = r.read(4096).decode("utf-8", "replace")
+              assert "||" in head and "^" in head, (u, head[:200])
+              print("ok", f)
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: sd-setup-zips

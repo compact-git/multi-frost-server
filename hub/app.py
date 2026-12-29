@@ -57,7 +57,9 @@ SETTING_KEYS = {
     "immich": {"ml", "external"},
     "irl": {"srtla", "obs_host", "obs_port", "obs_password", "auto_switch", "only_streaming", "scene_live", "scene_low",
             "scene_brb", "low_kbps", "low_sec", "brb_sec", "back_sec", "media_source", "public_host"},
-    "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists"},
+    "adblock": {"password", "upstream", "upstream_custom", "firebog", "custom_lists", "hagezi", "hagezi_tif", "hagezi_popupads", "hagezi_fake",
+                "native_amazon", "native_apple", "native_samsung", "native_winoffice", "native_lgwebos", "native_xiaomi",
+                "native_tiktok", "native_huawei", "native_roku", "native_vivo", "native_oppo"},
     "game": {"audio_device"},
     "assistant": {"llm", "groq_key", "gemini_key", "groq_model", "gemini_model", "lang_llm", "stt_model",
                   "voice_ja", "voice_en", "mic", "speaker", "wakeword", "threshold", "duck_radio", "follow_sec", "lang", "web_reply",
@@ -1149,6 +1151,16 @@ def main():
             adblock.ensure_host_dns()   # 広告ブロックを使っているとき、Pi 自身の名前解決を Pi-hole → 1.1.1.1 に
         except Exception:  # noqa: BLE001
             pass
+
+        def ab_lists_check():
+            # リストの設定(キットの既定を含む)が前回の反映と違えば、読み込み直す(v0.9.107 で HaGeZi を足したとき など)
+            time.sleep(120)
+            try:
+                if module_cfg(load_config(), "adblock")["enabled"] and adblock.lists_changed() and adblock.status().get("running"):
+                    start_job("adblock:lists", adblock.sync_lists)
+            except Exception:  # noqa: BLE001
+                pass
+        threading.Thread(target=ab_lists_check, daemon=True).start()
     try:
         core.write_container_resolv()   # ホストのネットワークで動くコンテナ用の DNS(起動中のコンテナにも反映)
     except Exception:  # noqa: BLE001

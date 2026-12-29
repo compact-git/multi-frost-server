@@ -50,6 +50,11 @@
   "use": "広告ブロック"
  },
  {
+  "name": "HaGeZi DNS Blocklists",
+  "license": "GPL-3.0",
+  "use": "広告ブロックのリスト(Pi-hole が読み込む。取得するだけで、キットには含めない)"
+ },
+ {
   "name": "openmediavault 8",
   "license": "GPL-3.0",
   "use": "NAS"

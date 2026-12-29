@@ -30,6 +30,40 @@ def firebog_level(s):
     if v is False or v in ("false", "off", "none"):
         return "off"
     return v if v in FIREBOG else "tick"
+# HaGeZi の DNS ブロックリスト(GPL-3.0、https://github.com/hagezi/dns-blocklists)。Adblock 形式(Pi-hole v6 で読める)
+HAGEZI_BASE = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/"
+HAGEZI = {      # 広告・追跡・詐欺などをまとめた本体(強いほど止めるが、見たいものまで止まることが増える)
+    "light": "light.txt", "multi": "multi.txt", "pro": "pro.txt", "pro.plus": "pro.plus.txt", "ultimate": "ultimate.txt",
+}
+HAGEZI_DEFAULT = "pro"          # 作者のおすすめ(よく止まり、困ることが少ない)
+HAGEZI_TIF = {"mini": "tif.mini.txt", "medium": "tif.medium.txt", "full": "tif.txt"}   # 危険なサイト(詐欺・ウイルス・フィッシング)
+TIF_DEFAULT = "medium"
+HAGEZI_EXTRA = {"popupads": "popupads.txt", "fake": "fake.txt"}
+# 機器・サービスが勝手に送る情報(テレビ・スマホ・パソコンなど)
+NATIVE = {"amazon": "native.amazon.txt", "apple": "native.apple.txt", "samsung": "native.samsung.txt",
+          "winoffice": "native.winoffice.txt", "lgwebos": "native.lgwebos.txt", "xiaomi": "native.xiaomi.txt",
+          "tiktok": "native.tiktok.txt", "huawei": "native.huawei.txt", "roku": "native.roku.txt",
+          "vivo": "native.vivo.txt", "oppo": "native.oppo-realme.txt"}
+
+
+def hagezi_urls(s):
+    """設定から、HaGeZi のリストの URL。"""
+    urls = []
+    lv = s.get("hagezi", HAGEZI_DEFAULT)
+    if lv in HAGEZI:
+        urls.append(HAGEZI_BASE + HAGEZI[lv])
+    tif = s.get("hagezi_tif", TIF_DEFAULT)
+    if tif in HAGEZI_TIF:
+        urls.append(HAGEZI_BASE + HAGEZI_TIF[tif])
+    for k, f in HAGEZI_EXTRA.items():
+        if s.get("hagezi_" + k) is True:
+            urls.append(HAGEZI_BASE + f)
+    for k, f in NATIVE.items():
+        if s.get("native_" + k) is True:
+            urls.append(HAGEZI_BASE + f)
+    return urls
+
+
 UPSTREAMS = {
     "google": "8.8.8.8;8.8.4.4",
     "cloudflare": "1.1.1.1;1.0.0.1",
@@ -140,6 +174,10 @@ def wanted_lists(job=None):
             if job:
                 job.write(f"Firebog のリストを取得できませんでした({e})。前回の登録を使います")
             return None
+    hz = hagezi_urls(s)
+    if hz and job:
+        job.write(f"HaGeZi のリスト: {len(hz)} 件")
+    urls += [u for u in hz if u not in urls]
     for l in (s.get("custom_lists") or "").splitlines():
         l = l.strip()
         if l.startswith(("http://", "https://")) and l not in urls:
@@ -162,7 +200,35 @@ def sync_lists(job):
             _sql(job, f"INSERT OR IGNORE INTO adlist (address, enabled, comment) VALUES {values};")
     job.write("リストを読み込み直しています(数分かかります)")
     run(["docker", "exec", CONTAINER, "pihole", "-g"], job, check=False, timeout=1800)
+    _save_sig()
     job.write("リストを更新しました")
+
+
+SIG_FILE = os.path.join(STATE_DIR, "adblock", "lists-sig.json")
+SIG_KEYS = ("firebog", "custom_lists", "hagezi", "hagezi_tif") + tuple("hagezi_" + k for k in HAGEZI_EXTRA) + tuple("native_" + k for k in NATIVE)
+
+
+def _sig():
+    s = settings()
+    return {k: s.get(k) for k in SIG_KEYS} | {"_v": 2}
+
+
+def _save_sig():
+    try:
+        os.makedirs(os.path.dirname(SIG_FILE), exist_ok=True)
+        with open(SIG_FILE, "w", encoding="utf-8") as f:
+            json.dump(_sig(), f)
+    except OSError:
+        pass
+
+
+def lists_changed():
+    """リストの設定(キットの既定を含む)が、最後に反映したときと違うか。キットの更新で既定が変わったときも True。"""
+    try:
+        with open(SIG_FILE, encoding="utf-8") as f:
+            return json.load(f) != _sig()
+    except (OSError, ValueError):
+        return True
 
 
 # ------------------------------------------------------------------ Pi-hole の API

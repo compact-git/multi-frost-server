@@ -551,6 +551,17 @@ function cardBody(m) {
         return [["tick", t("ab_fb_tick")], ["nocross", t("ab_fb_nocross")], ["all", t("ab_fb_all")], ["off", t("ab_fb_off")]]
           .map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`).join(""); })()}</select></label>
       <p class="muted">${t("ab_fb_d")}</p>
+      <label>${t("ab_hz")}<select data-k="hagezi">${(() => { const cur = S.hagezi === undefined ? "pro" : (S.hagezi || "off");
+        return ["light", "multi", "pro", "pro.plus", "ultimate", "off"].map(v => `<option value="${v}" ${cur === v ? "selected" : ""}>${t("ab_hz_" + v.replace(".", "_"))}</option>`).join(""); })()}</select></label>
+      <p class="muted">${t("ab_hz_d")}</p>
+      <label>${t("ab_tif")}<select data-k="hagezi_tif">${(() => { const cur = S.hagezi_tif === undefined ? "medium" : (S.hagezi_tif || "off");
+        return ["mini", "medium", "full", "off"].map(v => `<option value="${v}" ${cur === v ? "selected" : ""}>${t("ab_tif_" + v)}</option>`).join(""); })()}</select></label>
+      <p class="muted">${t("ab_tif_d")}</p>
+      <label class="chk"><input type="checkbox" data-k="hagezi_popupads" ${S.hagezi_popupads === true ? "checked" : ""}><span>${t("ab_popup")}</span></label>
+      <label class="chk"><input type="checkbox" data-k="hagezi_fake" ${S.hagezi_fake === true ? "checked" : ""}><span>${t("ab_fake")}</span></label>
+      <details><summary>${t("ab_native")}</summary><p class="muted">${t("ab_native_d")}</p>
+        ${[["amazon", "Amazon(Fire TV・Echo・Kindle)"], ["apple", "Apple(iPhone・Mac)"], ["samsung", "Samsung"], ["winoffice", "Windows・Office"], ["lgwebos", "LG のテレビ(webOS)"], ["xiaomi", "Xiaomi"], ["tiktok", "TikTok"], ["huawei", "Huawei"], ["roku", "Roku"], ["vivo", "vivo"], ["oppo", "OPPO・realme"]]
+          .map(([k, l]) => `<label class="chk"><input type="checkbox" data-k="native_${k}" ${S["native_" + k] === true ? "checked" : ""}><span>${esc(l)}</span></label>`).join("")}</details>
       <label>${t("ab_custom_lists")}<textarea data-k="custom_lists" rows="3" placeholder="https://...">${esc(S.custom_lists)}</textarea></label>
       <div class="row"><button data-act="save">${t("save")}</button>${m.enabled ? `<button data-act="ab-apply">${t("ab_apply")}</button>` : ""}</div>
       <p class="muted">${t("ab_notes")}</p></details>`;

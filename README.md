@@ -1,4 +1,4 @@
-# Multi Frost Server v0.9.106
+# Multi Frost Server v0.9.107
 
 Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキットです。
 機能はどれも、ブラウザの管理画面から ON / OFF できます。
@@ -82,7 +82,7 @@ Raspberry Pi 5(Pi 4 も可)1台に、次の機能をまとめて載せるキッ�
 Raspberry Pi OS Lite 64bit に新しく入れるのが前提です。Raspberry Pi で 64bit の Raspberry Pi OS(Debian 13 trixie)なら、既存の環境にも次の 1 行で入れられますが、動作は確かめておらず自己責任です(元に戻す手順はないので、先にバックアップを)。Multi Frost Server は Raspberry Pi 専用です(ふつうのパソコンには、単独キットの Linux 版を使います)。
 
 ```
-curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.106/install.sh | sudo bash -s -- --tag v0.9.106 --edition multi
+curl -fsSL https://raw.githubusercontent.com/compact-git/multi-frost-server/v0.9.107/install.sh | sudo bash -s -- --tag v0.9.107 --edition multi
 ```
 
 - 80 番(管理画面)を使い、広告ブロックを ON にすると 53 番(Pi-hole)を使います(systemd-resolved の受け口を止め、Pi 自身の名前の引き方も変えます)
@@ -230,6 +230,7 @@ NAS(openmediavault)は、本体を外すと Pi のネットワーク・共有の
 1. カードの「設定」で Pi-hole の管理パスワードを決めて保存し、ON にします。
 2. ON にすると、ブロックリストを登録して読み込みます(数分かかります)。
    - Firebog のブロックリストを「おすすめ(Ticked・約30件、初期値)」「標準(Non-crossed・約45件)」「すべて(All・約55件)」「使わない」から選べます。多いほど広告をよく止めますが、見たいページまで止まることが増えます。追加のリストも画面で登録できます。キットが登録したリストは、設定を変えると自動で入れ替わります。Pi-hole の画面で自分で足したリストには触れません。
+   - **HaGeZi のブロックリスト**(v0.9.107 から、GPL-3.0、https://github.com/hagezi/dns-blocklists ):Adblock 形式で読み込みます。強さは Light / Normal / **Pro(初期値・作者のおすすめ)** / Pro++ / Ultimate / 使わない。危険なサイト(Threat Intelligence Feeds)は mini / **medium(初期値)** / full / 使わない。ほかに Pop-Up Ads・Fake と、機器が勝手に送る情報のリスト(Amazon・Apple・Samsung・Windows/Office・LG webOS・Xiaomi・TikTok・Huawei・Roku・vivo・OPPO/realme)を選べます。リストの設定(キットの既定を含む)が前回の反映と違うときは、管理画面の起動の 2 分後に自動で読み込み直します(キットの更新で既定が変わったときも)。Pi-hole は週に 1 回、リストを自分で取り直します
 3. ルーターで Pi の IP アドレスを固定(DHCP の予約)し、ルーターの DNS サーバーを Pi の IP アドレスに設定します。これで家中の端末で広告が止まります。
 
 - Pi の中で systemd-resolved が DNS の 53 番を使っている場合は、ON にしたときにその受け口(127.0.0.53)だけを止めて Pi-hole に譲ります(Pi 自身の名前解決はそのまま使えます)。OFF にすると元に戻します。このとき Pi 自身の名前解決は、ルーターではなく Pi-hole(127.0.0.1)を先に、予備に 1.1.1.1 を使います(ルーターの DNS が EDNS に FORMERR を返す機種でも、クラウドストレージなどが名前を引けるように)。
@@ -575,7 +576,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
    - `.github/workflows/check.yml` が、push のたびに次を自動で確かめます:種類(multi・irl・mc・patrol)× 置き場所(pi・linux)ごとに管理画面のプログラムが読み込めるか、IRL・マイクラの compose、Ubuntu 24.04(x86_64・arm64)で `install.sh --edition irl|mc|patrol` が最後まで通って管理画面が答えるか・更新で種類が保たれるか・Linux 版が Multi に切り替わらないか。準備ツールの zip も成果物(artifact)として残します。
 2. mirror ワークフローを1回実行します。GHCR のパッケージは非公開で作られるので、各パッケージの設定で「Public」に切り替えます。
 
-## 7. 実機での確認が必要な項目(v0.9.106 時点で未検証)
+## 7. 実機での確認が必要な項目(v0.9.107 時点で未検証)
 
 - [ ] 単独キット(Pi 版):IRL・MC・Patrol の SD 準備ツールで Pi に入れ、その機能のカードだけが出るか・ネットワークの設定が使えるか。単独キットの上で `install.sh --edition multi` を実行し、設定とデータを残したまま Multi になるか
 - [ ] 単独キット(Linux 版):実機の Ubuntu / Debian で入れて使えるか(自動の確認は GitHub の Ubuntu 24.04 だけ)。更新の「このキットに関係する変更」の表示
@@ -627,6 +628,7 @@ VPN Frost SE(compact-git/vpn-frost-server)は、VPN のカードのスイッチ�
 - [ ] カード・見出しを隠す:ホームから消える、並べ替えで薄く出て「表示」で戻る、「非表示のカード:N」を押すと並べ替えに入る
 - [ ] Immich v4:新しく入れたとき・v2.7.5(Postgres 14)から更新したとき(管理画面の起動後に自動で作り直し、データベースは 19 へ移る)、スマホの v4 アプリでつながる
 - [ ] OMV の画面:再起動のあとも nginx が起動する(WriteCache で消えた /var/log/nginx を LogsDirectory で作る)
+- [ ] 広告ブロックの HaGeZi のリスト:更新後に自動で読み込み直し、ブロックするドメインの数が増えるか(Pi-hole v6 が Adblock 形式を読めるか)。強さを変えて「設定を反映する」、機器のリスト
 - [ ] Patrol の管理者画面の「更新」ボタン(Patrol v1.3.1 以降):押すと Multi が入れ直し、Patrol の「更新」タブに結果が出るか
 - [ ] 迷惑メール監視の AI(Patrol v1.3.0):カードの「Pi の上の AI」で mfs-patrol-ai が起動し、Patrol の管理者画面の「AI」でモデルを取得・「AI を確かめる」が通るか。OFF に戻すとコンテナが消えるか
 - [ ] 迷惑メール監視:Pi の上でのコンテナの組み立てと起動(mfs-patrol-app・mfs-patrol-filter)、管理パスワードの設定、個人用画面での登録と監視、家族向けのページのボタン、新しいタグ(v1.2.1 など)を自動で見つけて入れ直すか
