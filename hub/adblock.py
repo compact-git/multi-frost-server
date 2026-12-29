@@ -46,6 +46,11 @@ NATIVE = {"amazon": "native.amazon.txt", "apple": "native.apple.txt", "samsung":
           "vivo": "native.vivo.txt", "oppo": "native.oppo-realme.txt"}
 
 
+# はじめから許可しておくドメイン(Pi-hole の許可リスト。完全一致・comment='mfs')。リストに載っていても止めない
+# t.co:X(旧 Twitter)の短縮 URL。止めると、X に貼られたリンクが開けなくなる
+DEFAULT_ALLOW = ["t.co"]
+
+
 def hagezi_urls(s):
     """設定から、HaGeZi のリストの URL。"""
     urls = []
@@ -198,6 +203,13 @@ def sync_lists(job):
         _sql(job, f"DELETE FROM adlist WHERE comment='mfs' AND address NOT IN ({keep});")
         if values:
             _sql(job, f"INSERT OR IGNORE INTO adlist (address, enabled, comment) VALUES {values};")
+    # はじめから許可しておくドメイン(type 0 = 完全一致の許可)。キットが入れた分だけ入れ替え、自分で足したものには触れない
+    allow = ",".join(f"'{d}'" for d in DEFAULT_ALLOW) or "''"
+    _sql(job, f"DELETE FROM domainlist WHERE comment='mfs' AND type=0 AND domain NOT IN ({allow});")
+    if DEFAULT_ALLOW:
+        _sql(job, "INSERT OR IGNORE INTO domainlist (type, domain, enabled, comment) VALUES "
+                  + ",".join(f"(0,'{d}',1,'mfs')" for d in DEFAULT_ALLOW) + ";")
+        job.write("はじめから許可するドメイン: " + ", ".join(DEFAULT_ALLOW))
     job.write("リストを読み込み直しています(数分かかります)")
     run(["docker", "exec", CONTAINER, "pihole", "-g"], job, check=False, timeout=1800)
     _save_sig()
@@ -210,7 +222,7 @@ SIG_KEYS = ("firebog", "custom_lists", "hagezi", "hagezi_tif") + tuple("hagezi_"
 
 def _sig():
     s = settings()
-    return {k: s.get(k) for k in SIG_KEYS} | {"_v": 2}
+    return {k: s.get(k) for k in SIG_KEYS} | {"_v": 3, "_allow": DEFAULT_ALLOW}
 
 
 def _save_sig():
